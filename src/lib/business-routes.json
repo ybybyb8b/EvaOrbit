@@ -1,5 +1,9 @@
 [
   {
+    "pattern": "^/api/weather/(today|forecast)$",
+    "methods": ["GET"]
+  },
+  {
     "pattern": "^/api/calendar-events$",
     "methods": [
       "GET"

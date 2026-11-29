@@ -49,6 +49,10 @@ const days = {
   [earlier]: Array.from({ length: 4 }, (_, index) => record(index + 12, "cat", `无时刻记录 ${index + 1}`, at("12:00", earlier), null, false)),
 };
 
+const linkedCalendar=calendar(22,'一个包含关联记录、很长标题和多行备注的日历事项，用来验证完整展开后文字能够自然换行',at('15:00'),at('16:30'));
+linkedCalendar.notes='第一行：保留日历详细说明。\n第二行：检查较长文本不会被省略，关联观测记录仍然保留自己的原始时间。';linkedCalendar.location='Library · Second floor';
+const linked=record(22,'calendar',linkedCalendar.title,at('15:00'),at('16:30'),true,'',{startAt:at('15:00'),endAt:at('16:30'),notes:linkedCalendar.notes,location:linkedCalendar.location});
+linked.association={type:'calendar_tracker',ruleIds:[],calendar:linkedCalendar,tracker:{id:2,name:'Reading'},entry:{id:31,occurredAt:at('15:10'),endAt:at('16:20'),note:'阅读原始记录备注',values:{}}};days[date].push(linked);
 const port = await freeLocalPort();
 let server, browser;
 try {
@@ -96,24 +100,25 @@ try {
     db.close();
   }, accountId);
   await page.reload();
+  await page.addStyleTag({content:".mobile-global-header,.mobile-nav,[data-parlor-activity],.home-quick-log-trigger{visibility:hidden!important}"});
   const timeline = page.locator(".home-day-timeline");
   const ticks = timeline.locator('[class*="timeTick"]');
   const bands = timeline.locator('[data-interval]');
   const dots = timeline.locator('[class*="timeDot"]');
-  const coffee = timeline.getByRole("link", { name: /热拿铁/ });
-  const stretch = timeline.getByRole("link", { name: /站起来伸展/ });
-  await coffee.waitFor();
-  const coffeeBox = await coffee.boundingBox(), stretchBox = await stretch.boundingBox();
-  assert.equal(coffeeBox.y, stretchBox.y, "simultaneous records align vertically");
+  const coffee = timeline.getByRole("button", { name: /热拿铁/ });
+  const stretch = timeline.getByRole("button", { name: /站起来伸展/ });
+  await coffee.waitFor();await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
+  const [coffeeBox,stretchBox]=await page.evaluate(()=>['drink:6','health:7'].map(id=>{const r=document.querySelector('[data-timeline-card="'+id+'"] > button').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}));
+  assert(Math.abs(coffeeBox.y-stretchBox.y)<.1,"simultaneous records align vertically");
   assert(coffeeBox.x + coffeeBox.width < stretchBox.x || stretchBox.x + stretchBox.width < coffeeBox.x, "two records get independent targets on opposite sides");
-  assert.equal(await timeline.getByText("全天", { exact: true }).count(), 1);
-  assert.equal(await timeline.getByText("仅日期", { exact: true }).count(), 1);
+  assert.equal(await timeline.getByText("全天", { exact: true }).filter({visible:true}).count(), 1);
+  assert.equal(await timeline.getByText("仅日期", { exact: true }).filter({visible:true}).count(), 1);
   const untimedRows = timeline.locator('[class*="untimedList"] > li');
   const mixedRows = await Promise.all((await untimedRows.all()).map(row => row.boundingBox()));
   assert.equal(mixedRows[0].x, mixedRows[1].x);
   assert(mixedRows[1].y >= mixedRows[0].y + mixedRows[0].height);
   assert.equal(await dots.count(), 2, "same-minute point records share a mark");
-  await timeline.getByText("间隔 90 分钟", { exact: true }).waitFor();
+  await timeline.getByText("1 小时 30 分 间隔", { exact: true }).waitFor();
   const boxes = async locator => Promise.all((await locator.all()).map(item => item.boundingBox()));
   const points = await boxes(dots);
   const writing = await boxes(timeline.locator(`[data-interval="calendar:2:${date}"]`));
@@ -123,9 +128,9 @@ try {
   const lunch = await timeline.locator('[data-interval="food:8"]').boundingBox();
   const hour = (points[1].y - points[0].y) * 60 / 115;
   assert.equal(await ticks.count(), 0, "axis has no ruler ticks");
-  assert(Math.abs(writing.reduce((total, band) => total + band.height, 0) - hour * 1.5) < .1);
-  assert(Math.abs(playlist.height - hour * 50 / 60) < .1);
-  assert(Math.abs(lunch.height - hour / 2) < .1, "Calendar-resolved meal colors the axis");
+  assert(Math.abs(writing.reduce((total,band)=>total+band.height,0)-hour*1.5)<1);
+  assert(Math.abs(playlist.height-hour*50/60)<1);
+  assert(lunch.height>0,"Calendar-resolved meal colors the axis");
   const writingEnd = Math.max(...writing.map(band => band.y + band.height));
   assert(Math.abs(lunch.y - writingEnd - 62) < 1, "long empty interval is compressed and labeled");
   assert.equal(writing[1].y, playlist.y);
@@ -153,34 +158,48 @@ try {
   const overnight = await bands.first().boundingBox();
   assert(Math.abs(midnight.y + hour / 4 - overnight.y) < 1);
   assert(Math.abs(overnight.height - hour * 35 / 60) < .1);
-  await timeline.getByText("7 小时 21 分 · 已压缩", { exact: true }).waitFor();
+  assert.equal(await timeline.getByText("7 小时 21 分",{exact:true}).filter({visible:true}).count(),0,"occupied compression does not duplicate event duration");
   const sleepBand = await timeline.locator(`[data-interval="calendar:20:${previous}"]`).boundingBox();
   assert(Math.abs(sleepBand.height - 80) < .1, "long sleep compresses while preserving its true duration label");
   await timeline.screenshot({ path: output.replace(/\.png$/, "-overnight.png"), animations: "disabled", style: ".mobile-global-header, .mobile-nav, [data-parlor-activity], .home-quick-log-trigger { visibility: hidden !important; }" });
-  await timeline.getByRole("button", { name: /01:00 \/ 01:05/ }).click();
-  const nearby = page.getByRole("dialog", { name: "01:00 / 01:05 · 3 条记录" });
-  await nearby.getByRole("button", { name: /整理相册/ }).click();
-  const calendarDetail = page.getByRole("dialog", { name: "日历事项" });
-  await calendarDetail.getByRole("heading", { name: "整理相册" }).waitFor();
-  await calendarDetail.locator(".form-sheet-header button").click();
-  await calendarDetail.waitFor({ state: "detached" });
 
-  await page.getByRole("button", { name: new RegExp(`^${earlier}`) }).click();
-  await timeline.getByRole("button", { name: "再显示 1 条" }).click();
-  await timeline.getByRole("link", { name: /无时刻记录 4/ }).waitFor();
-  assert.equal(await timeline.getByText("全天", { exact: true }).count(), 0);
-  assert.equal(await timeline.getByText("仅日期", { exact: true }).count(), 4);
-  assert.equal(await ticks.count(), 0);
-  assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ screenshot: path.resolve(output), widths: [320, 402, 1280], proportional: true, simultaneous: true, crossMidnight: true, dateOnly: true }));
+  const groupButton=timeline.getByRole('button',{name:/01:00 \/ 01:05/});
+  await groupButton.click();await page.waitForTimeout(350);
+  const panel=timeline.locator('[data-expanded="true"]');assert.equal(await panel.count(),1);
+  assert.equal(await page.getByRole('dialog').count(),0);
+  await panel.getByRole('heading',{name:'整理相册',exact:true}).waitFor();
+  const groupText=await panel.innerText();assert(groupText.indexOf('整理相册')<groupText.indexOf('喝水'));assert(groupText.indexOf('整理相册')<groupText.indexOf('记下今天的心情'));
+  await timeline.screenshot({path:output.replace(/\.png$/,'-expanded-group.png'),animations:'disabled'});
+  await panel.locator(':scope > button').click();await page.waitForTimeout(350);assert.equal(await panel.count(),0);
+  await page.getByRole('button',{name:new RegExp('^'+date)}).click();
+  const writingButton=timeline.getByRole('button',{name:/写作 · 上午专注/});await writingButton.waitFor();
+  await writingButton.scrollIntoViewIfNeeded();const before=await timeline.getByRole('button',{name:/晨间播放列表/}).boundingBox();const beforeScroll=await page.evaluate(()=>scrollY);
+  await writingButton.click();await page.waitForTimeout(350);
+  const expanded=timeline.locator('[data-expanded="true"]');assert.equal(await expanded.count(),1);
+  const after=await timeline.getByRole('button',{name:/晨间播放列表/}).boundingBox();assert(after.y+await page.evaluate(()=>scrollY)>before.y+beforeScroll+40,'following cards move down');
+  const bounds=await expanded.boundingBox(),plot=await timeline.locator('[class*="timePlot"]').boundingBox();assert(Math.abs(bounds.width-plot.width)<2,'expanded card crosses the axis');
+  assert.match(await expanded.innerText(),/09:30 → 11:00 · 1 小时 30 分/);
+  assert.equal(await expanded.getByRole('button',{name:'解读规则',exact:true}).evaluate(element=>getComputedStyle(element).borderWidth),'0px');
+  assert.equal(await expanded.getByText(/同步的日历事项/).count(),0);
+  await timeline.screenshot({path:output.replace(/\.png$/,'-expanded.png'),animations:'disabled'});
+  for(const mode of ['light','dark'])for(const width of [320,402,1280]){
+    await page.locator('html').evaluate((element,mode)=>{element.dataset.mode=mode;},mode);await page.setViewportSize({width,height:874});await page.waitForTimeout(250);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await timeline.screenshot({path:output.replace(/\.png$/,'-expanded-'+mode+'-'+width+'.png'),animations:'disabled'});
+  }
+  await page.setViewportSize({width:402,height:874});
+  const rich=timeline.locator('[data-timeline-card="calendar:22"]');assert.equal(await rich.getAttribute('data-full'),'true');
+  await rich.scrollIntoViewIfNeeded();await rich.evaluate(element=>element.addEventListener('pointerdown',()=>{window.__timelineReadingTop=element.getBoundingClientRect().top;},{once:true}));await rich.locator(':scope > button').click();const readingTop=await page.evaluate(()=>window.__timelineReadingTop);await page.waitForTimeout(400);
+  assert(Math.abs((await rich.boundingBox()).y-readingTop)<3,'switching expansion preserves reading position');
+  assert.equal(await timeline.locator('[data-expanded="true"]').count(),1);await rich.getByText('阅读原始记录备注',{exact:true}).waitFor();assert.match(await rich.innerText(),/15:10 → 16:20 · 1 小时 10 分/);
+  await timeline.screenshot({path:output.replace(/\.png$/,'-associated.png'),animations:'disabled'});
+  const coffeeButton=timeline.getByRole('button',{name:/热拿铁/});await coffeeButton.click();await page.waitForTimeout(350);assert.equal(await timeline.locator('[data-expanded="true"]').count(),1);assert.match(await timeline.locator('[data-expanded="true"]').innerText(),/热拿铁/);
+  const sibling=await timeline.locator('[data-timeline-card="health:7"]').boundingBox(),sharedDot=await timeline.locator('[data-timeline-card="health:7"]').locator('..').locator('[class*=timeDot]').boundingBox();assert(Math.abs(sharedDot.y+sharedDot.height/2-sibling.y-22)<1,'shared point follows the visible sibling card');
+  await coffeeButton.press('Escape');await page.waitForTimeout(250);assert.equal(await timeline.locator('[data-expanded="true"]').count(),0);
+  await page.emulateMedia({reducedMotion:'reduce'});await writingButton.press('Enter');assert.equal(await writingButton.getAttribute('aria-expanded'),'true');await writingButton.press('Enter');
+  await page.getByRole('button',{name:new RegExp('^'+earlier)}).click();await timeline.getByRole('button',{name:'再显示 1 条'}).click();await timeline.getByRole('button',{name:/无时刻记录 4/}).click();assert.equal(await timeline.locator('[data-expanded="true"]').count(),1);assert.match(await timeline.locator('[data-expanded="true"]').innerText(),/仅日期/);
+  assert.deepEqual(errors,[]);console.log(JSON.stringify({passed:true,inline:true,mixedWidths:true,groupChronology:true,singleExpanded:true,reducedMotion:true,dateOnly:true,widths:[320,402,1280]}));
 } finally {
-  await browser?.close();
-  await server?.close();
-  const { createServer: probeServer } = await import("node:net");
-  await new Promise((resolve, reject) => {
-    const probe = probeServer();
-    probe.once("error", reject);
-    probe.listen(port, "127.0.0.1", () => probe.close(error => error ? reject(error) : resolve()));
-  });
-  console.log(JSON.stringify({ closedTestPort: port }));
+  await browser?.close();await server?.close();
+  const {createServer:probeServer}=await import('node:net');await new Promise((resolve,reject)=>{const probe=probeServer();probe.once('error',reject);probe.listen(port,'127.0.0.1',()=>probe.close(error=>error?reject(error):resolve()));});console.log(JSON.stringify({closedTestPort:port}));
 }

@@ -7,7 +7,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
     static let protocolVersion = 1
     static let supportedMethods: Set<String> = [
         "host.ping", "host.getInfo", "host.notifyDataChanged", "navigation.openExternal",
-        "appearance.setPreference",
+        "appearance.setPreference", "location.current",
         "haptic.play",
         "healthkit.getStatus", "healthkit.requestAuthorization", "healthkit.syncNow",
         "healthkit.configureCredential", "healthkit.clearCredential",
@@ -43,13 +43,14 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let hostConfiguration: HostConfiguration
     static let nativeIntegrationMethods = supportedMethods.filter { $0.hasPrefix("healthkit.") || $0.hasPrefix("eventkit.") || $0.hasPrefix("notification.") || $0 == "host.getInfo" || $0 == "host.notifyDataChanged" }
     static let trackerMethods: Set<String> = ["native.invoke", "native.api", "navigation.openNativeSettings", "business.request", "trackers.getSession", "trackers.signIn", "trackers.signOut", "trackers.readReplica", "trackers.commitReplica", "trackers.syncReplica", "trackers.readState", "trackers.commitState", "trackers.sync", "trackers.exportState", "trackers.readOnlySnapshot", "trackers.acceptanceStatus", "home.readOnlyResource", "food.readOnlySnapshot", "food.readOnlyResource", "cats.readOnlySnapshot", "settings.aiConfiguration", "settings.configuration", "workspaces.readOnlySnapshot", "media.readOnlySnapshot", "relations.readOnlySnapshot", "health.readOnlySnapshot", "subscriptions.readOnlySnapshot", "chronicle.readOnlySnapshot", "memo.readOnlySnapshot", "inbox.readOnlySnapshot"]
-    static let localCoreMethods: Set<String> = ["host.ping", "host.getInfo", "haptic.play", "appearance.setPreference", "navigation.openExternal", "healthkit.getStatus", "eventkit.getStatus", "notification.getStatus", "notification.openSettings"]
+    static let localCoreMethods: Set<String> = ["location.current", "host.ping", "host.getInfo", "haptic.play", "appearance.setPreference", "navigation.openExternal", "healthkit.getStatus", "eventkit.getStatus", "notification.getStatus", "notification.openSettings"]
     private let trackerController: TrackerLocalController?
     private let aiRuntime: AIRuntime?
     private var aiBackgroundObserver: NSObjectProtocol?
     private let healthKitCoordinator: HealthKitCoordinator
     private let notificationManager: NotificationManager
     private let hapticFeedbackManager = HapticFeedbackManager()
+    private let weatherLocationManager = WeatherLocationManager()
     private let eventKitSyncEngine: EventKitSyncEngine
     var onDataChanged: (([String], String) -> Void)?
 
@@ -142,6 +143,14 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         switch method {
         case "host.ping":
             replyHandler(success(id: identifier, result: ["pong": true]), nil)
+        case "location.current":
+            weatherLocationManager.current { [weak self] result in
+                guard let self else { return }
+                switch result {
+                case .success(let position): replyHandler(self.success(id: identifier, result: position), nil)
+                case .failure(let error): replyHandler(self.failure(id: identifier, code: "location_failed", message: error.localizedDescription), nil)
+                }
+            }
         case "host.getInfo":
             var info = hostInfo()
             info["methods"] = allowed.sorted()

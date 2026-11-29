@@ -29,6 +29,7 @@ targets:
       - sdk: HealthKit.framework
       - sdk: UserNotifications.framework
       - sdk: EventKit.framework
+      - sdk: CoreLocation.framework
       - sdk: Security.framework
       - sdk: libsqlite3.tbd
     info:
@@ -50,6 +51,7 @@ targets:
         NSRemindersFullAccessUsageDescription: EvaOrbit syncs tasks and alarms only with reminder lists you select.
         NSCalendarsUsageDescription: EvaOrbit syncs events only with calendars you select.
         NSRemindersUsageDescription: EvaOrbit syncs tasks and alarms only with reminder lists you select.
+        NSLocationWhenInUseUsageDescription: EvaOrbit uses your location to show local weather when you open Home or refresh weather. Your location is not tracked in the background.
         UILaunchScreen:
           UIColorName: LoadingBackground
         UIRequiresFullScreen: true

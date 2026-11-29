@@ -64,6 +64,8 @@
 
 ## Home
 
+- **当地天气**：[HomeWeather](../src/components/home-weather.tsx) 共用顶部入口与居中详情；账户隔离设备缓存，每天首次进入单次定位并获取彩云实况／当天温度范围，未来小时／多日预报仅按钮请求。服务端 `/api/weather/{today|forecast}` 使用 `CAIYUN_WEATHER_TOKEN`，本地复用账户绑定 `business.request`。Native 可选 `location.current` 提供前台单次 CoreLocation；无新 entitlement 或业务表。配置、旧 IPA 降级与原生验收边界见 [维护契约](IOS_NATIVE_MAINTENANCE.md#home-天气源码候选)。
+
 - **Timeline 关联规则**：`/settings/timeline-association` 管理账户偏好 `ui_preferences.timeline_association`；[匹配与投影](../src/lib/timeline-association.ts) 由 [读取服务](../src/lib/services/timeline-association.ts) 接入 Home 日/月及 Timeline。首期仅 Calendar ↔ 指定 Tracker；完整 ID 分页、双向唯一匹配、跨日投影，仅影响展示。餐次算法保持独立，原始记录和统计不变。Web／本地共享设置与详情，未同步 Tracker 不参与服务端投影。契约与发布顺序见 [Timeline 关联规则](TIMELINE_ASSOCIATION.md)。
 
 - **完成事项汇总**：Home 按完成日期读取普通 Tasks 与 Reminder occurrence，复用 Timeline 中的护理、家务、订阅付款和用药事实。`home-completions.ts` 按来源身份去重。普通任务可取消勾选，完成日期可更正，Tracker 提醒显示为已处理。Web 与本地快照共享 DTO，兼容旧快照。

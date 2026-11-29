@@ -591,3 +591,13 @@ Vercel resource optimization: EventKit reads only enabled domains. Optional mapp
 Bark 的「打开 Host」现在发送 `evaorbit-trackers-poc://open/<页面路径>`，明确唤起本地版，避免和旧 Web Host 的 `evaorbit://` 争抢。设备 Key 与 open_in_host 偏好不变，无需重新绑定 Bark；已发出的旧通知仍保留原链接。新链接须安装本次新版 IPA 后使用，旧本地 IPA 虽注册该 scheme 但尚无对应路由接收。
 
 本地版继续使用 `com.evaorbit.nativehost.trackerspoc` 和原 scheme，显示名称改为 EvaOrbit；按原链路覆盖安装保留 SQLite／队列。Swift 验证允许的路径后只向可信本地页面投递内存中的 `evaorbit:open-path` 事件，React 在账户恢复／登录完成后消费一次，保留 query／fragment；冷启动仍加载包内页面，不切换到线上 Web。网页 Host 继续使用原协议。没有新增 Bridge 方法、权限、framework 或 entitlement；需要 Web 部署和新 IPA，真实 Bark 点按／冷启动留待手机验收。
+
+## Home 天气（源码候选）
+
+Home 顶部天气共用 HomeWeather，使用 Reicon 图标及现有 centered-modal FormSheet。每天按设备本地日期首次打开时单次定位并请求实况与当天日预报；之后读取账户隔离的设备缓存，手动点击重新定位刷新。自动尝试日期也会保留，失败后不在每次挂载时重试；无存储能力时由进程内状态去重。未来 24 小时和三天预报仅由按钮触发，刷新基础天气会清除旧预报，避免混用不同位置。
+
+服务端配置 CAIYUN_WEATHER_TOKEN，GET /api/weather/today 与 /api/weather/forecast 经过既有认证和账户绑定 business.request；分别调用彩云 v2.6 realtime + daily(dailysteps=1)、hourly(hourlysteps=24) + daily(dailysteps=3)，不调用综合接口。GPS 在大陆转换为 GCJ-02，港澳台及其他地区保留 WGS84；显示定位坐标而不额外调用逆地理编码服务。无数据库迁移、后台轮询或离线写队列。
+
+Native bridge v1 新增可选 location.current，仅可信主框架可用；CoreLocation.framework + NSLocationWhenInUseUsageDescription 实现前台单次定位，25 秒超时，拒绝后提示系统设置，进入后台中断。按用户明确要求，首次进入 Home 会触发定位授权；后续按每日缓存规则获取，不持续追踪。浏览器使用 Geolocation API。旧 IPA 显示升级提示，不回退到不支持的本地网页定位。没有新增 entitlement，Personal Team、patched xtool、构建签名及安装链保持原样。
+
+需配置 Token 并先发布 Web/API，再按既有链路重建覆盖安装 IPA。Windows 的模拟定位与天气数据不能代替 macOS Swift 编译、XCTest 或 iPhone 16 Pro 首次授权／拒绝恢复／后台中断的真机验收。
