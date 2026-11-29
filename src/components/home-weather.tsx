@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Sun, Moon, Cloud, CloudSun, MoonCloud, CloudRain, CloudFog, Snowflake, Wind } from "reicon-react";
 import { FormSheet } from "./form-sheet";
 import { useBusinessRequest } from "./business-request-context";
@@ -17,6 +17,8 @@ export function HomeWeather({cacheScope, english}: {cacheScope: string; english:
   const request=useBusinessRequest(),[data,setData]=useState<WeatherToday|null>(null),[forecast,setForecast]=useState<WeatherForecast|null>(null);
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[forecastBusy,setForecastBusy]=useState(false),[error,setError]=useState(""),[forecastError,setForecastError]=useState("");
   const [warmth,setWarmth]=useState<WarmthPreference>("balanced");
+  const [section,setSection]=useState<"weather"|"outfit">("weather");
+  const pagesId=useId(),carouselRef=useRef<HTMLDivElement>(null);
   const mounted=useRef(false),refreshing=useRef(false),forecasting=useRef(false),version=useRef(0);
   const t=(en:string,zh:string)=>english?en:zh;
   const refresh=useCallback(async()=>{
@@ -54,18 +56,31 @@ export function HomeWeather({cacheScope, english}: {cacheScope: string; english:
     setWarmth(value);
     try {localStorage.setItem(`eo:weather-warmth:${cacheScope}`,value);}catch{/* Preference still works for the current visit. */}
   }
+  function selectSection(value:"weather"|"outfit"){
+    setSection(value);
+    const carousel=carouselRef.current;
+    carousel?.scrollTo({left:value==="weather"?0:carousel.clientWidth});
+  }
   return <>
-    <button type="button" className={styles.trigger} onClick={()=>{setOpen(true);void refresh();}} aria-haspopup="dialog" aria-label={t("Open weather and refresh","打开天气并刷新")} aria-busy={busy}>
+    <button type="button" className={styles.trigger} onClick={()=>{setSection("weather");setOpen(true);void refresh();}} aria-haspopup="dialog" aria-label={t("Open weather and refresh","打开天气并刷新")} aria-busy={busy}>
       <WeatherIcon code={data?.realtime.skycon??"CLOUDY"}/>
       <span>{data?`${weatherLabel(data.realtime.skycon,english)} ${range?`${Math.round(range.min)}～${Math.round(range.max)}°C`:degrees(data.realtime.temperature)}`:busy?t("Locating · loading weather…","定位并获取天气…"):t("Tap for local weather","点击获取当地天气")}</span>
       {data&&(error||stale)&&<span className={styles.cached}>{t("cached","缓存")}</span>}
     </button>
     {open&&<FormSheet className={`centered-modal ${styles.sheet}`} title={t("Local weather","当地天气")} dirty={false} onClose={()=>setOpen(false)}>
       <div className={styles.content}>
+        <div className={styles.carousel} ref={carouselRef} role="region" aria-roledescription={t("carousel","轮播")} aria-label={t("Weather and outfit","天气与穿搭")} tabIndex={0} onScroll={event=>{
+          const element=event.currentTarget;
+          setSection(Math.round(element.scrollLeft/element.clientWidth)===0?"weather":"outfit");
+        }} onKeyDown={event=>{
+          if(event.target!==event.currentTarget)return;
+          if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
+          event.preventDefault();
+          selectSection(event.key==="Home"||event.key==="ArrowLeft"?"weather":"outfit");
+        }}>
+        <div className={styles.page} id={`${pagesId}-weather`} role="group" aria-label={t("Weather","天气")} aria-roledescription={t("slide","分页")} aria-hidden={section!=="weather"}><div className={styles.weatherColumn} inert={section!=="weather"}>
         <div className={styles.status} role="status">{busy?t("Updating your location and weather…","正在更新位置与天气…"):data?`${t("Updated","更新于")} ${stamp(data.capturedAt)}`:t("Weather uses your current location.","天气将使用你的当前位置。")}</div>
         {error&&<p className={styles.error} role="alert">{error}</p>}
-        <div className={styles.layout}>
-        <div className={styles.weatherColumn}>
         {data&&<>
           <div className={styles.summary}><WeatherIcon code={data.realtime.skycon} size={32}/><div><strong>{degrees(data.realtime.temperature)}</strong><span>{weatherLabel(data.realtime.skycon,english)}{range?` · ${Math.round(range.min)}～${Math.round(range.max)}°C`:""}</span></div></div>
           <p className={styles.status}>{t("Weather at","天气位置")} {data.position.latitude.toFixed(3)}, {data.position.longitude.toFixed(3)}{stale?` · ${t("Previous weather","上次天气")}`:""}</p>
@@ -81,8 +96,10 @@ export function HomeWeather({cacheScope, english}: {cacheScope: string; english:
           {data.dailyUnavailable&&<p className={styles.status}>{t("Today's range is unavailable. Current weather is shown.","当天温度范围暂不可用，当前显示实况。")}</p>}
         </>}
         <div className={styles.actions}><button type="button" className="button secondary" disabled={busy||forecastBusy} onClick={()=>void refresh()}>{t("Refresh weather","刷新天气")}</button><button type="button" className="button primary" disabled={!data||busy||forecastBusy} onClick={()=>void loadForecast()}>{forecastBusy?t("Loading forecast…","正在请求预报…"):forecast?t("Refresh forecast","刷新天气预报"):t("Request forecast","请求天气预报")}</button></div>
-        </div>
-        <section className={styles.outfit} aria-label={t("Outfit suggestions","推荐穿搭")}>
+        {forecastError&&<p className={styles.error} role="alert">{forecastError}</p>}
+        {forecast&&<ForecastView forecast={forecast} english={english} timezone={data?.timezone} stamp={stamp}/>}
+        </div></div>
+        <section className={styles.page} id={`${pagesId}-outfit`} role="group" aria-label={t("Outfit","穿搭")} aria-roledescription={t("slide","分页")} aria-hidden={section!=="outfit"}><div className={styles.outfit} inert={section!=="outfit"}>
           <div className={styles.outfitHeading}><h3>{t("What to wear","推荐穿搭")}</h3><span>{t("For you","按体感调整")}</span></div>
           <div className="choice-select"><div className={`choice-capsules ${styles.warmth}`} role="group" aria-label={t("Temperature preference","冷热偏好")}>
             {([['cold','Feel cold','怕冷'],['balanced','Balanced','适中'],['hot','Feel warm','怕热']] as const).map(([value,en,zh])=><button key={value} type="button" aria-pressed={warmth===value} onClick={()=>chooseWarmth(value)}>{t(en,zh)}</button>)}
@@ -92,18 +109,26 @@ export function HomeWeather({cacheScope, english}: {cacheScope: string; english:
             <dl className={styles.outfitList}>{outfit.items.map(item=><div key={item.key}><dt>{item.label}</dt><dd>{item.text}</dd></div>)}</dl>
             <div className={styles.outfitNotes}><h4>{t("Adjust for your outing","出行调整")}</h4>{outfit.notes.map(note=><p key={note}>{note}</p>)}</div>
           </>:<p className={styles.status}>{t("Suggestions appear once local weather is available.","获取当地天气后，会自动生成穿搭建议。")}</p>}
-        </section>
+        </div></section>
         </div>
-        {forecastError&&<p className={styles.error} role="alert">{forecastError}</p>}
-        {forecast&&<section className={styles.forecast} aria-label={t("Forecast","天气预报")}>
-          <h3>{t("Next 24 hours","未来 24 小时")}</h3><div className={styles.hours} tabIndex={0}>
-            {forecast.hourly.temperature.map(hour=><div key={hour.datetime}><time dateTime={hour.datetime}>{new Intl.DateTimeFormat(english?"en":"zh-CN",{hour:"2-digit",hourCycle:"h23",timeZone:data?.timezone}).format(new Date(hour.datetime))}</time><WeatherIcon code={forecast.hourly.skycon.find(s=>s.datetime===hour.datetime)?.value??"CLOUDY"}/><span>{degrees(hour.value)}</span></div>)}
-          </div>
-          <h3>{t("Daily forecast","未来天气")}</h3><div className={styles.days}>{forecast.daily.temperature.map(day=><div key={day.date}><time dateTime={day.date}>{day.date.slice(5,10)}</time><span><WeatherIcon code={forecast.daily.skycon.find(s=>s.date===day.date)?.value??"CLOUDY"}/>{weatherLabel(forecast.daily.skycon.find(s=>s.date===day.date)?.value??"CLOUDY",english)}</span><span>{Math.round(day.min)}～{Math.round(day.max)}°C</span></div>)}</div>
-          <p className={styles.status}>{t("Forecast updated","预报更新于")} {stamp(forecast.capturedAt)}</p>
-        </section>}
-        <p className={styles.source}>{t("Weather by Caiyun · Forecast loads only on request","彩云天气 · 未来预报仅在点击后请求")}</p>
+        <div className={styles.footer}>
+        <p className={styles.source}>{section==="weather"?t("Weather by Caiyun · Forecast loads only on request","彩云天气 · 未来预报仅在点击后请求"):t("Based on available weather · Adjust for your comfort","参考已获取天气 · 请按实际体感增减衣物")}</p>
+        <div className={styles.dots} role="group" aria-label={t("Choose page","选择分页")}>
+          {([['weather','Show weather','显示天气'],['outfit','Show outfit','显示穿搭']] as const).map(([value,en,zh])=><button key={value} type="button" aria-label={t(en,zh)} aria-current={section===value?"true":undefined} aria-controls={`${pagesId}-${value}`} onClick={()=>selectSection(value)}><span aria-hidden="true"/></button>)}
+        </div>
+        </div>
       </div>
     </FormSheet>}
   </>;
+}
+
+function ForecastView({forecast,english,timezone,stamp}:{forecast:WeatherForecast;english:boolean;timezone?:string;stamp:(value:string)=>string}){
+  const t=(en:string,zh:string)=>english?en:zh;
+  return <section className={styles.forecast} aria-label={t("Forecast","天气预报")}>
+          <h3>{t("Next 24 hours","未来 24 小时")}</h3><div className={styles.hours} tabIndex={0}>
+            {forecast.hourly.temperature.map(hour=><div key={hour.datetime}><time dateTime={hour.datetime}>{new Intl.DateTimeFormat(english?"en":"zh-CN",{hour:"2-digit",hourCycle:"h23",timeZone:timezone}).format(new Date(hour.datetime))}</time><WeatherIcon code={forecast.hourly.skycon.find(s=>s.datetime===hour.datetime)?.value??"CLOUDY"}/><span>{degrees(hour.value)}</span></div>)}
+          </div>
+          <h3>{t("Daily forecast","未来天气")}</h3><div className={styles.days}>{forecast.daily.temperature.map(day=><div key={day.date}><time dateTime={day.date}>{day.date.slice(5,10)}</time><span><WeatherIcon code={forecast.daily.skycon.find(s=>s.date===day.date)?.value??"CLOUDY"}/>{weatherLabel(forecast.daily.skycon.find(s=>s.date===day.date)?.value??"CLOUDY",english)}</span><span>{Math.round(day.min)}～{Math.round(day.max)}°C</span></div>)}</div>
+          <p className={styles.status}>{t("Forecast updated","预报更新于")} {stamp(forecast.capturedAt)}</p>
+        </section>;
 }
