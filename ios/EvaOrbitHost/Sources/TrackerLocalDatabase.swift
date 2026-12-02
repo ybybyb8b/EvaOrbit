@@ -19,6 +19,7 @@ enum TrackerLocalError: LocalizedError {
 // reducer runs in both Windows preview and the Host; no duplicate Swift rules.
 actor TrackerLocalDatabase {
     private let database: OpaquePointer
+    private var acceptanceBackups: [String: [String: Any]] = [:]
     private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     static func live() throws -> TrackerLocalDatabase {
@@ -465,7 +466,7 @@ actor TrackerLocalDatabase {
             }
         }
         for detail in details {
-            guard let person = detail["person"] as? [String: Any], let id = person["id"] as? Int, ids.contains(id), detailIds.insert(id).inserted, let events = detail["events"] as? [[String: Any]], events.count < 500, let notes = detail["memoryNotes"] as? [[String: Any]], notes.count < 1000, let balance = detail["balance"] as? [String: Any], balance["socialMinor"] is Int, balance["settlementMinor"] is Int else { throw TrackerLocalError.invalid }
+            guard let person = detail["person"] as? [String: Any], let id = person["id"] as? Int, ids.contains(id), detailIds.insert(id).inserted, let events = detail["events"] as? [[String: Any]], events.count <= 10000, let notes = detail["memoryNotes"] as? [[String: Any]], notes.count <= 10000, let balance = detail["balance"] as? [String: Any], balance["socialMinor"] is Int, balance["settlementMinor"] is Int else { throw TrackerLocalError.invalid }
             var eventIds = Set<Int>(), noteIds = Set<Int>()
             for event in events {
                 guard let key = event["id"] as? Int, key > 0, key <= 9007199254740991, eventIds.insert(key).inserted, event["occurredAt"] is String, event["occurredHasExplicitTime"] is Bool, event["parties"] is [[String: Any]], event["items"] is [[String: Any]], event["flows"] is [[String: Any]] else { throw TrackerLocalError.invalid }
@@ -614,16 +615,43 @@ actor TrackerLocalDatabase {
         }
     }
 
+    private func acceptanceBackupFiles(_ directory: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey]).filter { file in
+            let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            return file.pathExtension == "sqlite3" && UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil && values.isRegularFile == true && values.isSymbolicLink != true
+        }
+    }
+
+    func storageUsage(accountId: String) throws -> [String: Any] {
+        try requireAccount(accountId)
+        guard let filename = sqlite3_db_filename(database, "main") else { throw TrackerLocalError.storage }
+        let file = URL(fileURLWithPath: String(cString: filename))
+        func size(_ url: URL) -> Int { (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 }
+        let directory = file.deletingLastPathComponent().appendingPathComponent("AcceptanceBackups", isDirectory: true)
+        let backups = try acceptanceBackupFiles(directory)
+        let tables = ["tracker_readonly_cache", "home_readonly_cache", "inbox_readonly_cache", "memo_readonly_cache", "chronicle_readonly_cache", "workspace_readonly_cache", "media_readonly_cache", "relations_readonly_cache", "health_readonly_cache", "subscriptions_readonly_cache", "cats_readonly_cache", "food_readonly_cache", "food_resource_cache"]
+        let sums = tables.map { "SELECT COALESCE(SUM(length(snapshot_json)),0) AS bytes FROM \($0)" } + ["SELECT COALESCE(SUM(length(response_json)),0) AS bytes FROM online_business_cache"]
+        let query = try statement("SELECT SUM(bytes) FROM (" + sums.joined(separator: " UNION ALL ") + ")")
+        defer { sqlite3_finalize(query) }
+        guard sqlite3_step(query) == SQLITE_ROW else { throw TrackerLocalError.storage }
+        return ["databaseBytes": size(file) + size(URL(fileURLWithPath: file.path + "-wal")) + size(URL(fileURLWithPath: file.path + "-shm")), "cacheBytes": sqlite3_column_int64(query, 0), "backupBytes": backups.reduce(0) { $0 + size($1) }, "backupCount": backups.count]
+    }
+
     // SQLite's online backup includes WAL contents. Never copy only the .sqlite3 file.
     func acceptanceBackup(accountId: String) throws -> [String: Any] {
         try requireAccount(accountId)
+        if let receipt = acceptanceBackups[accountId] { return receipt }
         guard let filename = sqlite3_db_filename(database, "main") else { throw TrackerLocalError.storage }
         let directory = URL(fileURLWithPath: String(cString: filename)).deletingLastPathComponent().appendingPathComponent("AcceptanceBackups", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
         let target = directory.appendingPathComponent(UUID().uuidString + ".sqlite3")
         var destination: OpaquePointer?
         guard sqlite3_open_v2(target.path, &destination, SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let destination else { if let destination { sqlite3_close(destination) }; throw TrackerLocalError.storage }
-        defer { sqlite3_close(destination) }
+        var verified = false
+        defer {
+            sqlite3_close(destination)
+            if !verified { try? FileManager.default.removeItem(at: target) }
+        }
         guard let backup = sqlite3_backup_init(destination, "main", database, "main") else { throw TrackerLocalError.storage }
         let copied = sqlite3_backup_step(backup, -1), finished = sqlite3_backup_finish(backup)
         guard copied == SQLITE_DONE, finished == SQLITE_OK else { throw TrackerLocalError.storage }
@@ -632,8 +660,29 @@ actor TrackerLocalDatabase {
         defer { sqlite3_finalize(check) }
         guard sqlite3_step(check) == SQLITE_ROW, let result = sqlite3_column_text(check, 0), String(cString: result) == "ok" else { throw TrackerLocalError.storage }
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: target.path)
+        verified = true
+        // Keep the new verified copy and at most one older copy, within 256 MiB.
+        // A single oversized newest backup is retained rather than losing recovery.
+        var retainedBytes = (try target.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
+        var retainedCount = 1
+        let older = try acceptanceBackupFiles(directory).filter { $0 != target }.sorted {
+            let left = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let right = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return left == right ? $0.lastPathComponent > $1.lastPathComponent : left > right
+        }
+        for file in older {
+            let bytes = (try file.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
+            if retainedCount < 2 && retainedBytes + bytes <= 256 * 1024 * 1024 {
+                retainedCount += 1; retainedBytes += bytes
+            } else {
+                // Only generated regular files directly inside AcceptanceBackups.
+                try FileManager.default.removeItem(at: file)
+            }
+        }
         let original = try read(accountId: accountId) as? [String: Any]
         let outbox = original?["outbox"] as? [[String: Any]] ?? []
-        return ["readOnly": true, "backupFile": target.lastPathComponent, "sqliteVerified": true, "pending": outbox.count, "frozen": outbox.filter { $0["wire"] != nil }.count, "revision": original?["revision"] as? Int ?? 0]
+        let receipt: [String: Any] = ["readOnly": true, "backupFile": target.lastPathComponent, "sqliteVerified": true, "pending": outbox.count, "frozen": outbox.filter { $0["wire"] != nil }.count, "revision": original?["revision"] as? Int ?? 0]
+        acceptanceBackups[accountId] = receipt
+        return receipt
     }
 }

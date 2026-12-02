@@ -208,12 +208,12 @@ export interface EvaOrbitRepository {
   getRelationPerson(id: number): Promise<RelationPerson | null>;
   createRelationPerson(input: NewRelationPerson): Promise<RelationPerson>;
   updateRelationPerson(id: number, input: RelationPersonPatch): Promise<RelationPerson | null>;
-  listRelationEvents(input?: { personId?: number; from?: string; to?: string; limit?: number }): Promise<RelationEvent[]>;
+  listRelationEvents(input?: { personId?: number; from?: string; to?: string; limit?: number; beforeId?: number }): Promise<RelationEvent[]>;
   getRelationEvent(id: number): Promise<RelationEvent | null>;
   createRelationEvent(input: RelationEventInput): Promise<RelationEvent>;
   updateRelationEvent(id: number, input: RelationEventInput): Promise<RelationEvent | null>;
   deleteRelationEvent(id: number): Promise<boolean>;
-  listPersonMemoryNotes(personId: number): Promise<PersonMemoryNote[]>;
+  listPersonMemoryNotes(personId: number, page?: { beforeId: number; limit: number }): Promise<PersonMemoryNote[]>;
   getPersonMemoryNote(id: number): Promise<PersonMemoryNote | null>;
   createPersonMemoryNote(personId: number, content: string): Promise<PersonMemoryNote>;
   updatePersonMemoryNote(id: number, content: string): Promise<PersonMemoryNote | null>;

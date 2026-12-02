@@ -501,7 +501,9 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                     throw TrackerLocalError.readOnly
                 case "trackers.acceptanceStatus":
                     guard let account = parameters["accountId"] as? String else { throw TrackerLocalError.invalid }
-                    result = try await controller.acceptanceStatus(accountId: account)
+                    var receipt = try await controller.acceptanceStatus(accountId: account)
+                    receipt["storage"] = try await controller.database.storageUsage(accountId: account)
+                    result = receipt
                 case "trackers.readOnlySnapshot":
                     guard let account = parameters["accountId"] as? String, let refresh = parameters["refresh"] as? Bool else { throw TrackerLocalError.invalid }
                     result = try await controller.readOnlySnapshot(accountId: account, refresh: refresh)

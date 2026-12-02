@@ -14,7 +14,8 @@ import type { Tracker } from "@/lib/types";
 import { AppleIntegrationSection } from "@/app/settings/apple-integration/section";
 import { AppleHealthSection } from "@/app/health/apple-health-section";
 import { NativeNotificationControl } from "@/components/native-notification-control";
-import { BackupExportCard } from "@/app/settings/data-backup/backup-export-card";
+import { AccountBackupSettings } from "@/components/account-backup-settings";
+import { SettingsDetail } from "@/components/settings-detail";
 import { LocalBackAction } from "./navigation-header";
 import { ErrorNotice } from "@/components/error-notice";
 import { PageHeading } from "@/components/page-heading";
@@ -31,13 +32,13 @@ export function SettingsWorkspace({ account, platform, onSignIn, onSignOut }: { 
   const { english } = useLocale();
   const nativeEnabled=useLocalNativeEnabled();
   const localRoute=useContext(LocalRouteContext);
-  const [section, setSection] = useState(useLocalInitialPath("/settings").split(/[?#]/, 1)[0].replace(/^\/settings$/, "")), [error, setError] = useState("");
+  const [section, setSection] = useState(useLocalInitialPath("/settings").split(/[?#]/, 1)[0].replace(/^\/settings$/, ""));
   const request = useCallback((path: RequestInfo | URL, init?: RequestInit) => {
     if (typeof path !== "string") return Promise.reject(new Error("Unsupported settings request"));
     return platform.settingsConfiguration(account, path, init);
   }, [platform, account]);
   const aiRequest = useCallback((path: string, init?: RequestInit) => platform.aiConfiguration(account, path, init), [platform, account]);
-  function navigate(path: string) { if(path.startsWith("/ai")){localRoute.navigate(path);return;} setError(""); setSection(path); window.scrollTo({ top: 0, behavior: "instant" }); }
+  function navigate(path: string) { if(path.startsWith("/ai")){localRoute.navigate(path);return;} setSection(path); window.scrollTo({ top: 0, behavior: "instant" }); }
   async function exportLocal() {
     if (platform.native) { await nativeCall("trackers.exportState"); return; }
     const state = await browserTrackerExport(account);
@@ -47,19 +48,19 @@ export function SettingsWorkspace({ account, platform, onSignIn, onSignOut }: { 
   }
   const back = <LocalBackAction onBack={section ? () => navigate("") : undefined} />;
   const web = (path: string) => <a className="button secondary" href={`https://eva-orbit.vercel.app${path}`} target="_blank" rel="noreferrer">{english ? "Manage on Web" : "在网页版管理"}</a>;
-  const detail = (title: string, children: ReactNode) => <div className="page settings-detail-page local-settings">{back}<PageHeading eyebrow="" title={title} />{children}</div>;
+  const detail = (title: string, children: ReactNode) => <>{back}<SettingsDetail embedded title={title} className="local-settings">{children}</SettingsDetail></>;
   const nativeNote = !nativeEnabled&&<p className="muted">{english ? "Connect with the primary account to edit these settings. Test accounts can view device status." : "请联网并使用主账号编辑这些设置。测试账号可查看设备状态。"}</p>;
 
   if (section === "/settings/data-sync") return <>{back}<LocalSyncManager key={account.accountId} account={account} platform={platform}/></>;
-  if (section === "/settings/app-appearance") return detail(english ? "App & Appearance" : "应用与外观", <div className="provider-card"><AppearanceSettings localOnly /></div>);
+  if (section === "/settings/app-appearance") return detail(english ? "App & Appearance" : "应用与外观", <AppearanceSettings localOnly />);
   if (section === "/settings/life-day") return <>{back}<LifeDaySettings request={request} embedded /></>;
   if (section === "/settings/ai-connection") return <ParlorSettings accountId={account.accountId} back={back} providerRequest={aiRequest}/>;
   if (section === "/settings/calendar-interpretation") return <>{back}<LocalCalendarSettings request={request} onAppleIntegration={() => navigate("/settings/apple-integration")} /></>;
   if (section === "/settings/timeline-association") return <>{back}<LocalTimelineAssociationSettings key={account.accountId} request={request} onSaved={() => { try { localStorage.setItem(`eo:timeline-association-saved:${account.accountId}`, String(Date.now())); } catch { /* Home still refreshes on entry. */ } window.dispatchEvent(new Event("eo:online-business-changed")); }} /></>;
-  if (section === "/settings/health-native") return detail(english ? "Health & Native" : "健康与原生能力", <><AppleHealthSection readOnly={!nativeEnabled} />{nativeNote}</>);
+  if (section === "/settings/health-native") return detail(english ? "Apple Health" : "Apple 健康", <><AppleHealthSection readOnly={!nativeEnabled} />{nativeNote}</>);
   if (section === "/settings/apple-integration") return detail(english ? "Apple Integration" : "Apple 日历与提醒事项", <><AppleIntegrationSection readOnly={!nativeEnabled} />{nativeNote}</>);
   if (section === "/settings/notifications") return detail(english ? "Notifications" : "通知", <><div className="notification-channels"><NativeNotificationControl readOnly={!nativeEnabled} /></div><section className="notification-channel"><h2>{english ? "Reminder rules & delivery" : "提醒规则与投递"}</h2><p>{english ? "Manage Bark, browser push, reminder rules and delivery history with your online account." : "Bark、网页推送、提醒规则与投递历史由在线账户管理。"}</p>{web("/settings/notifications")}</section>{nativeNote}</>);
-  if (section === "/settings/data-backup") return detail(english ? "Data & Backup" : "数据与备份", <><AccountSettings email={account.email} onSwitch={onSignIn} onSignOut={async()=>{await platform.signOut();onSignOut();}}/>{error&&<ErrorNotice>{error}</ErrorNotice>}<div className="settings-summary"><section><span>{english ? "Cloud data" : "云端数据"}</span><strong>Supabase Postgres</strong></section><section><span>{english ? "On this device" : "本机存储"}</span><strong>{platform.native ? "SQLite" : "IndexedDB"}</strong></section><section><span>{english ? "Access" : "访问方式"}</span><strong>{english ? "Private account · RLS" : "私人账户 · RLS"}</strong></section></div><button type="button" className="button secondary" onClick={()=>navigate("/settings/data-sync")}>{english?"Manage data & sync":"管理数据与同步"}</button><BackupExportCard onExport={exportLocal} /><section className="legacy-data-settings"><div><h2>{english ? "Cloud backup & preserved data" : "云端备份与保留数据"}</h2><p>{english ? "Export full cloud business data or access legacy Memory on Web. Local unsynced drafts are included only in the local Tracker export above." : "前往网页版导出完整云端业务数据或访问旧 Memory。未同步本机草稿仅包含在上方的本机 Tracker 导出中。"}</p></div>{web("/settings/data-backup")}</section></>);
+  if (section === "/settings/data-backup") return detail(english ? "Account & Backup" : "账户与备份", <AccountBackupSettings account={<AccountSettings email={account.email} onSwitch={onSignIn} onSignOut={async()=>{await platform.signOut();onSignOut();}}/>} onExport={exportLocal} onSync={()=>navigate("/settings/data-sync")} />);
 
   return <>{back}<SettingsDirectory onNavigate={navigate} /></>;
 }

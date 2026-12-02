@@ -7,14 +7,17 @@ import {NativeEvaSettings} from "./native-eva-settings";
 import {ParlorErrorNotice} from "./parlor-error-notice";
 import {Icon} from "./icons";
 import {ImageUploadField} from "./image-upload-field";
-import {ChevronRight,ArrowLeft2} from "reicon-react";
+import {ChevronRight} from "reicon-react";
 import {showActionToast} from "./action-toast";
 import styles from "./parlor.module.css";
 import {ParlorAppearanceSheet,ParlorAppearanceControls,useParlorAppearance} from "./parlor-appearance-sheet";
 import {ParlorContext} from "./parlor-context";
 import {ParlorMemory,ParlorBackup} from "./parlor-memory";
 import {Disclosure} from "./disclosure";
+import {PageHeading} from "./page-heading";
 
+const descriptions: Record<string,string> = {appearance:"Avatars, backgrounds and message bubbles",providers:"Connections, credentials and text models",personas:"Identity and conversation preferences",memory:"Long-term memory and persona scope",context:"History, summaries and context budget",groups:"Participants and discussion rounds",tools:"Not available yet",usage:"Where to find usage and cost",privacy:"On-device storage and backups"};
+const sectionGroups = [{title:"Conversation",zh:"对话体验",ids:["appearance","personas","groups"]},{title:"Models & intelligence",zh:"模型与智能",ids:["providers","memory","context","tools","usage"]},{title:"Data & privacy",zh:"数据与隐私",ids:["privacy"]}];
 const sections=[
   {id:"appearance",name:"Chat Appearance",zh:"聊天外观",description:"头像、背景与分段气泡",icon:"settings"},
   {id:"providers",name:"Providers & Models",zh:"服务商与模型",description:"连接、密钥与文本模型",icon:"ai"},
@@ -24,7 +27,7 @@ const sections=[
   {id:"groups",name:"Group Chat",zh:"群聊",description:"参与人格与讨论轮次",icon:"people"},
   {id:"tools",name:"Tools & Permissions",zh:"工具与权限",description:"生活数据访问与操作授权",icon:"settings"},
   {id:"usage",name:"Usage & Cost",zh:"用量与费用",description:"请求、Token 与价格记录",icon:"insights"},
-  {id:"privacy",name:"Data & Privacy",zh:"数据与隐私",description:"本机存储、外观与数据边界",icon:"settings"},
+  {id:"privacy",name:"Data & Privacy",zh:"数据与隐私",description:"本机存储与备份范围",icon:"settings"},
 ] as const;
 
 export function ParlorSettings({accountId,back,initialSection="",appearance,onConversation}:{accountId?:string|null;back:ReactNode;initialSection?:string;providerRequest?:(path:string,init?:RequestInit)=>Promise<Response>;appearance?:ReactNode;onConversation?:(id:string)=>void}) {
@@ -34,18 +37,22 @@ export function ParlorSettings({accountId,back,initialSection="",appearance,onCo
   useEffect(()=>{let active=true;const load=()=>{if(native&&accountId)void evaCall<EvaState>(accountId,"ai.getState").then(value=>{if(active)setState(value);}).catch(reason=>{if(active)setError(reason.message);});};const update=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.accountId===accountId&&detail.eventType!=="progress")load();};load();window.addEventListener("evaorbit:ai",update);return()=>{active=false;window.removeEventListener("evaorbit:ai",update);};},[native,accountId]);
   const selected=sections.find(s=>s.id===section);
   const pending=!["appearance","providers","personas","memory","context","groups","usage","privacy"].includes(section);
-  return <section className={styles.settingsPage} data-parlor-settings>
-    <header className={styles.settingsHeader}>{section?<button className={styles.back} aria-label={t("All Parlor settings","返回 Parlor 设置")} onClick={()=>setSection("")}><ArrowLeft2 className="icon" weight="Outline"/></button>:back}<div><span className={styles.roomLabel}>Parlor</span><h1 data-no-translate>{selected?(selected.id==="appearance"?t(selected.name,selected.zh):selected.name):t("Settings","设置")}</h1></div></header>
+  return <section className={`page settings-detail-page ${styles.settingsPage}`} data-parlor-settings>
+    <div className={styles.settingsBack}>{section?<button className="text-button" onClick={()=>setSection("")}>{t("All Parlor settings","返回 Parlor 设置")}</button>:back}</div>
+    <PageHeading eyebrow="" title={selected?t(selected.name,selected.zh):t("Parlor settings","Parlor 设置")} description={selected?t(descriptions[selected.id],selected.description):t("Customize conversations, models and on-device data.","管理对话体验、模型与本机数据。")} />
     {error&&<ParlorErrorNotice inline error={error}/>}
     {!section?<><nav className={styles.settingsDirectory} aria-label={t("Parlor settings","Parlor 设置")}>
-      {sections.map(s=><button key={s.id} onClick={()=>setSection(s.id)} className={styles.settingsItem}><Icon name={s.icon}/><span><strong data-no-translate>{s.id==="appearance"?t(s.name,s.zh):s.name}</strong></span><ChevronRight className="icon" weight="Outline"/></button>)}
+      {sectionGroups.map(group=><Disclosure key={group.title} className="settings-help" title={t(group.title,group.zh)} description={group.ids.filter(id=>id!=="tools").map(id=>{const item=sections.find(s=>s.id===id)!;return t(item.name,item.zh);}).join(" · ")}>
+        {sections.filter(s=>group.ids.includes(s.id)).map(s=><button key={s.id} disabled={s.id==="tools"} onClick={()=>setSection(s.id)} className={styles.settingsItem}><Icon name={s.icon}/><span><strong>{t(s.name,s.zh)}</strong><small>{t(descriptions[s.id],s.id==="tools"?"尚未开放":s.description)}</small></span><ChevronRight className="icon" weight="Outline"/></button>)}
+      </Disclosure>)}
+
     </nav></>:<div className={styles.settingsContent}>
       {section==="appearance"&&accountId&&<ParlorAppearancePage accountId={accountId}/>}
       {section==="providers"&&(native&&accountId?<NativeEvaSettings accountId={accountId}/>:<p>{t("Update Host to connect models","更新 Host 后连接模型")}</p>)}
       {section==="personas"&&(native&&accountId?(state?<PersonaManager accountId={accountId} state={state}/>:<p role="status">{t("Loading persona…","正在读取人格…")}</p>):<p>{t("Update Host to edit personas","更新 Host 后编辑人格")}</p>)}
       {section==="groups"&&<div className={styles.groupParticipants}>{state?.groups?.map(group=><button className="button secondary" key={group.id} onClick={()=>onConversation?.(group.id)} disabled={!onConversation}>{group.title} · {group.participants.length} · {group.mode==="discussion"?"Discussion":"Parallel"}</button>)}{!state?.groups?.length&&<p className={styles.caption}>{t("No groups yet","还没有群聊")}</p>}</div>}
       {section==="memory"&&(native&&accountId&&state?<ParlorMemory accountId={accountId} state={state} onConversation={onConversation}/>:<p>{t("Update Host to manage memories","更新 Host 后管理记忆")}</p>)}
-      {section==="context"&&native&&accountId&&state&&<ParlorContext accountId={accountId} state={state}/>}
+      {section==="context"&&(native&&accountId&&state?<ParlorContext accountId={accountId} state={state}/>:<p>{t(native?"Loading context…":"Update Host to manage context",native?"正在读取上下文…":"更新 Host 后管理上下文")}</p>)}
       {pending&&<p className={styles.caption}>{t("Not available yet","尚未开放")}</p>}
       {section==="usage"&&<p className={styles.caption}>{memoryProcessingSupported?t("Chat usage is in response details; memory processing usage is in Memory settings.","聊天用量见回答详情；记忆整理用量见 Memory 设置。"):t("Usage is in response details","用量见回答详情")}</p>}
       {section==="privacy"&&<div className={styles.info}><dl className={styles.storage}><div><dt>{t("Chats & personas","聊天与人格")}</dt><dd>{t("On device","本机")}</dd></div><div><dt>{t("Credentials","凭据")}</dt><dd>Keychain</dd></div></dl>{appearance}{native&&accountId&&state&&<ParlorBackup accountId={accountId} state={state}/>}</div>}

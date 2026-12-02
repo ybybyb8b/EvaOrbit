@@ -18,26 +18,14 @@ function WidgetStack({ cacheScope }: { cacheScope: string }) {
   const key = `eo:personal-widget-stack:${cacheScope}`;
   const [config,setConfig] = useState<WidgetStackConfig | null>(null), [editing,setEditing] = useState(false), [error,setError] = useState("");
   const viewport = useRef<HTMLDivElement>(null), railThumb = useRef<HTMLSpanElement>(null), navigating = useRef(false), previous = useRef<string[]>([]);
-  const spring = useRef<number | null>(null), settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null), touching = useRef(false), railPointer = useRef(false);
-  const stopSpring = useCallback(() => {
-    if(spring.current !== null)cancelAnimationFrame(spring.current);
-    spring.current=null;
-    if(settleTimer.current !== null)clearTimeout(settleTimer.current);
+  const railPointer=useRef(false);
+  const wheelBurst=useRef({delta:0,locked:false}),wheelTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const resetWheel=useCallback(()=>{if(wheelTimer.current!==null)clearTimeout(wheelTimer.current);wheelTimer.current=null;wheelBurst.current={delta:0,locked:false};},[]);
+  const scrollToWidget=useCallback((target:number,animate:boolean)=>{
+    const element=viewport.current;if(!element)return;
+    element.scrollTo({top:target,behavior:animate&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
   },[]);
-  const scrollToWidget = useCallback((target:number,animate:boolean) => {
-    stopSpring();const element=viewport.current;if(!element)return;
-    if(!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches){element.scrollTop=target;return;}
-    let position=element.scrollTop,velocity=0,last=performance.now();const started=last;
-    const step=(now:number) => {
-      // A damped spring (mass 1, stiffness 100, damping 10); accelerated time keeps capture responsive.
-      const dt=Math.min((now-last)/1000,.025)*2;last=now;
-      velocity+=(-100*(position-target)-10*velocity)*dt;position+=velocity*dt;
-      if(now-started>600 || Math.abs(position-target)<.25 && Math.abs(velocity)<1){element.scrollTop=target;spring.current=null;return;}
-      element.scrollTop=position;spring.current=requestAnimationFrame(step);
-    };
-    spring.current=requestAnimationFrame(step);
-  },[stopSpring]);
-  useEffect(() => stopSpring,[stopSpring]);
+  useEffect(()=>resetWheel,[resetWheel]);
   const moveRail = useCallback((position:number,count:number) => {
     const thumb=railThumb.current;
     if(!thumb?.parentElement)return;
@@ -83,12 +71,12 @@ function WidgetStack({ cacheScope }: { cacheScope: string }) {
   useLayoutEffect(() => {
     if(!viewport.current || !widgets?.length)return;
     if(previous.current.join("|") !== order) {
-      stopSpring();
+      resetWheel();
       navigating.current=true;viewport.current.scrollTop=active * viewport.current.clientHeight;previous.current=ids;
       moveRail(active,ids.length);
       const frame=requestAnimationFrame(() => {navigating.current=false;});return () => cancelAnimationFrame(frame);
     }
-  },[order,active,ids,widgets,moveRail,stopSpring]);
+  },[order,active,ids,widgets,moveRail,resetWheel]);
   const alignViewport = useEffectEvent(() => {
     const element=viewport.current;
     if(!element?.clientHeight)return;
@@ -104,29 +92,40 @@ function WidgetStack({ cacheScope }: { cacheScope: string }) {
   },[hasWidgets]);
   function select(index:number, animate:boolean) {
     if(!viewport.current || !widgets?.[index] || !config)return;
-    setInstant(!animate);
+    resetWheel();setInstant(!animate);
     if(!animate)moveRail(index,widgets.length);
     scrollToWidget(index*viewport.current.clientHeight,animate);
     if(!animate)commit({...config,activeId:widgets[index].id});
   }
-  function settle() {
-    if(spring.current !== null || touching.current)return;
-    if(settleTimer.current !== null)clearTimeout(settleTimer.current);
-    settleTimer.current=setTimeout(() => {
-      const element=viewport.current;if(!element || touching.current)return;
-      const target=Math.round(element.scrollTop/element.clientHeight)*element.clientHeight;
-      if(Math.abs(target-element.scrollTop)>.5)scrollToWidget(target,true);
-    },90);
-  }
+  useEffect(()=>{
+    const element=viewport.current;if(!element)return;
+    const wheel=(event:WheelEvent)=>{
+      if(event.ctrlKey||Math.abs(event.deltaX)>Math.abs(event.deltaY)||!event.deltaY||element.children.length<2)return;
+      const nested=event.target instanceof Element?event.target.closest<HTMLElement>(`.${styles.status}`):null;
+      if(nested&&nested.scrollHeight>nested.clientHeight&&(event.deltaY<0?nested.scrollTop>0:nested.scrollTop+nested.clientHeight<nested.scrollHeight))return;
+      event.preventDefault();
+      if(wheelTimer.current!==null)clearTimeout(wheelTimer.current);
+      // Treat the inertial wheel tail as part of the same gesture, not more page turns.
+      wheelTimer.current=setTimeout(resetWheel,200);
+      const burst=wheelBurst.current;if(burst.locked)return;
+      burst.delta+=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?element.clientHeight:1);
+      if(Math.abs(burst.delta)<18)return;
+      burst.locked=true;
+      const index=Math.round(element.scrollTop/element.clientHeight);
+      const next=Math.max(0,Math.min(element.children.length-1,index+Math.sign(burst.delta)));
+      scrollToWidget(next*element.clientHeight,true);
+    };
+    element.addEventListener('wheel',wheel,{passive:false});
+    return()=>{element.removeEventListener('wheel',wheel);resetWheel();};
+  },[hasWidgets,scrollToWidget,resetWheel]);
   return <section className={styles.stack} aria-label={english ? "Personal Widget Stack" : "日常小组件叠放"}>
     {error && <ErrorNotice>{error}<button type="button" className="text-button" onClick={() => setAttempt(value => value+1)}>{english ? "Retry" : "重试"}</button></ErrorNotice>}
     {!config ? <p role="status">{english ? "Loading your widgets…" : "正在读取小组件…"}</p> : widgets?.length ? <div className={styles.deck} data-instant={instant}>
-      <div className={styles.viewport} ref={viewport} data-pull-refresh-disabled onPointerDown={() => {stopSpring();setInstant(false);}} onTouchStart={() => {touching.current=true;}} onTouchEnd={() => {touching.current=false;settle();}} onTouchCancel={() => {touching.current=false;settle();}} onWheel={() => {stopSpring();setInstant(false);}} onScroll={event => {
+      <div className={styles.viewport} ref={viewport} data-pull-refresh-disabled onPointerDown={() => {resetWheel();setInstant(false);}} onTouchStart={() => {resetWheel();setInstant(false);}} onScroll={event => {
         if(navigating.current || !config)return;
         const position=event.currentTarget.scrollTop/event.currentTarget.clientHeight;
         moveRail(position,widgets.length);
         for(const [index,card] of Array.from(event.currentTarget.children).entries())(card as HTMLElement).style.opacity=String(1-Math.min(.24,Math.abs(index-position)*.24));
-        settle();
         const index=Math.max(0,Math.min(widgets.length-1,Math.round(position)));
         if(widgets[index].id !== config.activeId)commit({...config,activeId:widgets[index].id});
       }} onKeyDown={event => {if(event.target !== event.currentTarget)return;if(event.key === "ArrowDown" || event.key === "ArrowUp"){event.preventDefault();select(Math.max(0,Math.min(widgets.length-1,active+(event.key === "ArrowDown"?1:-1))),false);}}} tabIndex={0} aria-label={english ? "Swipe up or down to change widgets" : "上下滑动切换组件"}>

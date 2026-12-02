@@ -102,6 +102,20 @@ try {
   assert.notEqual((await config()).widgets[0].id,saved.widgets[0].id);assert.equal((await config()).activeId,saved.activeId);
   await handles.nth(0).press('ArrowDown');assert.equal((await config()).widgets.length,7);
   await page.getByRole('tab',{name:'My Stack',exact:true}).press('ArrowRight');assert.equal(await page.getByRole('tab',{name:'Add Widgets',exact:true}).getAttribute('aria-selected'),'true');await page.getByRole('tab',{name:'Add Widgets',exact:true}).press('ArrowLeft');await page.screenshot({path:'tmp/personal-stack-acrylic-editor-mobile.png'});await close();
+  // An inertial wheel burst advances once even with seven widgets; a fresh gesture advances again.
+  await select(0);await stack.hover();await page.mouse.wheel(0,1500);
+  for(const delta of [700,350,180,90,45]){await page.waitForTimeout(40);await page.mouse.wheel(0,delta);}
+  await page.waitForTimeout(600);assert.equal((await config()).activeId,(await config()).widgets[1].id);
+  await stack.hover();await page.mouse.wheel(0,1600);await page.waitForTimeout(600);assert.equal((await config()).activeId,(await config()).widgets[2].id);
+  await stack.hover();await page.mouse.wheel(0,-1700);await page.waitForTimeout(600);assert.equal((await config()).activeId,(await config()).widgets[1].id);
+  const snapViewport=stack.getByLabel('Swipe up or down to change widgets',{exact:true});
+  const touchScroll=await context.newCDPSession(page);
+  await select(0);await snapViewport.scrollIntoViewIfNeeded();let touchBox=await snapViewport.boundingBox();
+  await touchScroll.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:touchBox.x+30,y:touchBox.y+touchBox.height-10}]});
+  for(let step=1;step<=5;step++){await touchScroll.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:touchBox.x+30,y:touchBox.y+touchBox.height-10-step*22}]});await page.waitForTimeout(12);}
+  await touchScroll.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await page.waitForTimeout(1000);const touchPosition=await snapViewport.evaluate(element=>element.scrollTop/element.clientHeight);assert(Math.abs(touchPosition-1)<.01,'fast touch flick stops at the next widget');
+  await touchScroll.detach();
   saved=await config();const dayIndex=saved.widgets.findIndex(w=>w.type==='days');await select(dayIndex);await active().getByText('days to go',{exact:true}).waitFor();await capture('days');const selected=(await config()).activeId;await page.reload({waitUntil:'networkidle'});await active().getByRole('heading',{name:'Dinner with friends',exact:true}).waitFor();assert.equal((await config()).activeId,selected);
   saved=await config();const catIndex=saved.widgets.findIndex(w=>w.type==='cat-care');await select(catIndex);await active().getByText(/^Brush fur/).waitFor();await capture('cat-care');const doneSize=await active().getByRole('button',{name:'Done',exact:true}).boundingBox();assert(doneSize.height<=28&&doneSize.width<55);await active().getByRole('button',{name:'Done',exact:true}).click();await active().getByText(/Last done · Brush fur/).waitFor();await active().getByText(/^Nail trim/).waitFor();await active().getByRole('button',{name:'Done',exact:true}).click();await active().getByText(/Last done · Nail trim/).waitFor();
   await page.screenshot({path:'tmp/personal-stack-acrylic-cat-care-mobile.png',fullPage:true});await select(saved.widgets.findIndex(w=>w.type==='training'));await active().getByText('50 min',{exact:true}).waitFor();await capture('training');assert.equal(await active().getByRole('link',{name:'Open',exact:true}).getAttribute('href'),'/health?view=training');
@@ -124,8 +138,8 @@ try {
     await page.setViewportSize({width,height:width===1440?1000:874});
     await page.locator('html').evaluate((element,mode)=>{element.dataset.mode=mode;},mode);
     const palette=await stack.evaluate(element=>({ivory:getComputedStyle(element).getPropertyValue('--widget-ivory').trim(),surface:getComputedStyle(element).getPropertyValue('--surface-card').trim()}));
-    assert.equal(palette.ivory,mode==='light'?'250 248 243':'39 54 66');
-    assert.equal(palette.surface,mode==='light'?'#faf8f3':'#302c34');
+    assert.equal(palette.ivory,mode==='light'?'250 248 243':'44 44 44');
+    assert.equal(palette.surface,mode==='light'?'#faf8f3':'#2c2c2c');
     await page.screenshot({path:'tmp/home-stack-natural-oat-'+mode+'-'+width+'.png',fullPage:true});
   }
   await page.locator('html').evaluate(element=>{delete element.dataset.vintageColorway;});
@@ -137,6 +151,6 @@ try {
   // Local Tracker writes use the real queue and validate the same Bristol/amount fields.
   const local=await context.newPage();local.on('pageerror',e=>errors.push(String(e)));await local.clock.setFixedTime(new Date('2026-11-27T04:00:00Z'));await local.goto(url+'/?local=1',{waitUntil:'networkidle'});await local.getByRole('button',{name:'Record Poo',exact:true}).waitFor();await local.getByRole('button',{name:'Record Poo',exact:true}).click();await local.locator('.centered-modal[data-state="open"]').waitFor();await local.getByRole('radio',{name:'3',exact:true}).check();await local.getByRole('group',{name:'Amount',exact:true}).getByRole('button',{name:'Large',exact:true}).click();await local.getByRole('group',{name:'Ease',exact:true}).getByRole('button',{name:'Easy',exact:true}).click();assert.equal(await local.getByRole('checkbox',{name:'Abdominal pain',exact:true}).isChecked(),false);await local.getByRole('button',{name:'Save record',exact:true}).click();await local.locator('.form-sheet-layer').waitFor({state:'detached'});await local.getByText(/Bristol type: 3 · Amount: Large/).waitFor();await local.getByText(/Ease: 顺畅/).waitFor();await local.getByRole('link',{name:'Poo',exact:true}).click();await local.getByRole('heading',{name:'Poo',exact:true}).waitFor();
   await local.locator('.tracker-entry-actions summary').first().click();await local.getByRole('button',{name:'Edit',exact:true}).first().click();await local.locator('#tracker-entry-form textarea').waitFor();assert.equal(await local.getByRole('radio').count(),0);assert.equal(await local.locator('#tracker-entry-form textarea').count(),1);
-  assert.deepEqual(errors,[]);console.log(JSON.stringify({passed:true,widgets:4,multipleInstances:true,touchDrag:true,mouseDrag:true,positionRestored:true,reducedMotion:true,trackerEntries:entries.length,careCompletions:2,themeFollowsVintage:true,modes:2,widths:[402,1440],localTrackerSaveAndNavigation:true,cloudWrites:0}));
+  assert.deepEqual(errors,[]);console.log(JSON.stringify({passed:true,nativeSnap:true,wheelBurstSingleStep:true,touchFlickSingleStep:true,widgets:4,multipleInstances:true,touchDrag:true,mouseDrag:true,positionRestored:true,reducedMotion:true,trackerEntries:entries.length,careCompletions:2,themeFollowsVintage:true,modes:2,widths:[402,1440],localTrackerSaveAndNavigation:true,cloudWrites:0}));
   await context.close();
 } finally {await browser?.close();await server.close();}

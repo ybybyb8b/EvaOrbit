@@ -38,7 +38,7 @@
 .records { flex-direction:row;align-items:center;gap:16px; }
 .records .tileCopy { margin-top:0; }
 :global(html[data-mode="dark"]) .tile {
-  --tile-surface:color-mix(in srgb,var(--tile-tone,var(--accent-primary)) 18%,var(--surface-card));
+  --tile-surface:color-mix(in srgb,var(--tile-tone,var(--accent-primary)) var(--health-tile-accent-mix,18%),var(--surface-card));
   background:linear-gradient(140deg,color-mix(in srgb,var(--tile-surface) 80%,var(--surface-raised)),var(--tile-surface) 60%,color-mix(in srgb,var(--tile-surface) 85%,var(--surface-canvas)));
   box-shadow:0 8px 20px rgb(var(--shadow-rgb) / .14);
 }

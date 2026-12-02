@@ -1,4 +1,5 @@
 "use client";
+import { Disclosure } from "@/components/disclosure";
 import {nativeApiFetch} from "@/lib/native-api";
 import { ErrorNotice } from "@/components/error-notice";
 import { useLocale } from "@/components/locale-controller";
@@ -112,12 +113,22 @@ export function AppleHealthSection({ readOnly = false }: { readOnly?: boolean } 
 
   return <section ref={copyScope} className="apple-health-section" aria-labelledby="apple-health-title">
     <div className="apple-health-heading">
-      <div><span className="eyebrow">APPLE HEALTH</span><h2 id="apple-health-title">Energy, weight, menstrual flow & sleep</h2><p>Sleep retains intervals and stages. Heart Rate, Resting Heart Rate and HRV are requested read-only and stay sync disabled by default.</p></div>
+      <div><h2 id="apple-health-title">{english ? "Health connection" : "健康数据连接"}</h2><p>Sleep retains intervals and stages. Heart Rate, Resting Heart Rate and HRV are requested read-only and stay sync disabled by default.</p></div>
       <span className={`status-pill ${nativeHost ? "" : "disabled"}`}>{nativeHost ? "Native Host" : "Web only"}</span>
     </div>
     {!nativeHost && <p className="apple-health-fallback">Open this page inside the EvaOrbit iOS app to connect Apple Health.</p>}
+    {error && <><ErrorNotice>{error}</ErrorNotice><button className="button secondary" disabled={busy} onClick={() => void refresh()}>{english ? "Retry" : "重试"}</button></>}
     {nativeHost && status && <>
-      <div className="apple-health-status-grid">
+      <p role="status">{english ? !status.available ? "HealthKit is unavailable on this device." : !status.authorizationRequested ? "Health access has not been requested." : status.hasReadData ? "Health data has been read on this device." : "Access requested; no health data read yet." : !status.available ? "此设备无法使用 HealthKit。" : !status.authorizationRequested ? "尚未请求健康数据权限。" : status.hasReadData ? "本机已读取到健康数据。" : "已请求权限，尚未读取到健康数据。"}</p>
+      {status.lastError && <ErrorNotice inline className="apple-health-error" details={status.lastError}>{english ? "The last Apple Health sync failed." : "上次 Apple 健康同步失败。"}</ErrorNotice>}
+
+      {message && <ToastNotice message={message} onShown={() => setMessage("")} />}
+      {!readOnly && <div className="apple-health-actions">
+        {status.available && (!status.authorizationRequested || !status.credentialConfigured) && <button className="button primary" disabled={busy} onClick={() => void connect()}>{busy ? "Connecting…" : status.credentialConfigured ? "Update Health Access" : "Connect / Request Access"}</button>}
+        {status.available && status.authorizationRequested && <button className="button secondary" disabled={busy} onClick={() => void syncNow()}>{busy ? "Syncing…" : "Sync Now"}</button>}
+
+      </div>}
+      <Disclosure className="settings-help" title={english ? "Sync details & supported data" : "同步详情与支持的数据"} description={english ? "Downloads, uploads and data types" : "下载、上传与数据类型"}>      <div className="apple-health-status-grid">
         <Status label="HealthKit" value={status.available ? "Available" : "Unavailable"} />
         <Status label="Access requested" value={status.authorizationRequested ? "Yes" : "No"} />
         <Status label="Data read" value={status.hasReadData ? "Yes" : "Not yet"} />
@@ -126,14 +137,8 @@ export function AppleHealthSection({ readOnly = false }: { readOnly?: boolean } 
         <Status label="Last upload" value={formatTime(status.lastSuccessfulUpload)} />
       </div>
       <div className="apple-health-metrics">{status.metrics.map((metric) => <div key={metric.metric}><strong>{metric.name}</strong><span>{status.backgroundDelivery[metric.metric] === "sync_disabled" ? "Read capability ready · Sync disabled" : `Background delivery: ${status.backgroundDelivery[metric.metric]?.replaceAll("_", " ") ?? "not requested"}`}</span></div>)}</div>
-      {status.lastError && <ErrorNotice inline className="apple-health-error" details={status.lastError}>{english ? "The last Apple Health sync failed." : "上次 Apple 健康同步失败。"}</ErrorNotice>}
-      {error && <ErrorNotice>{error}</ErrorNotice>}
-      {message && <ToastNotice message={message} onShown={() => setMessage("")} />}
-      {!readOnly && <div className="apple-health-actions">
-        {status.available && (!status.authorizationRequested || !status.credentialConfigured) && <button className="button primary" disabled={busy} onClick={() => void connect()}>{busy ? "Connecting…" : status.credentialConfigured ? "Update Health Access" : "Connect / Request Access"}</button>}
-        {status.available && status.authorizationRequested && <button className="button secondary" disabled={busy} onClick={() => void syncNow()}>{busy ? "Syncing…" : "Sync Now"}</button>}
-        {status.credentialConfigured && <button className="text-button" disabled={busy} onClick={() => void disconnect()}>Revoke native upload</button>}
-      </div>}
+</Disclosure>
+      {!readOnly && status.credentialConfigured && <Disclosure className="settings-help" title={english ? "Connection management" : "连接管理"}><button className="text-button danger-text" disabled={busy} onClick={() => void disconnect()}>{english ? "Revoke native upload" : "撤销本机上传凭证"}</button></Disclosure>}
       <p className="apple-health-privacy-note">HealthKit does not reveal whether read access was granted per metric. “Data read” changes only after EvaOrbit successfully receives samples.</p>
     </>}
   </section>;

@@ -2,6 +2,7 @@
 import {NoteTextarea} from "@/components/note-textarea";
 import {useFormPreview,FormPreviewNotice} from "./form-preview";
 import {ChoiceSelect} from "./choice-select";
+import {Disclosure} from "./disclosure";
 import {SearchableSelect} from "./searchable-select";
 import {ImageUploadField} from "./image-upload-field";
 import {Icon} from "./icons";
@@ -49,6 +50,18 @@ export function MediaFields({draft,setDraft,coverFile,setCoverFile,series,needsC
   const rating=<label className="field"><span id={ratingLabelId}>Rating</span><ChoiceSelect aria-labelledby={ratingLabelId} value={draft.rating} onChange={event=>setDraft({...draft,rating:event.target.value as MediaDraft["rating"]})}><option value="">No rating</option>{mediaRatings.map(value=><option value={value} key={value}>{value}</option>)}</ChoiceSelect></label>;
   const linkSeries=!episodic&&!draft.seriesChoice&&!linkingSeries&&
     <button className={styles.linkSeries} type="button" onClick={()=>setLinkingSeries(true)}><Icon name="plus"/>{english?"Link a series":"关联系列"}</button>;
+  const seriesFields=<div className={styles.series}>
+    <div className="field"><span>{seriesLabel}</span><SearchableSelect
+      value={draft.seriesChoice} label={seriesLabel}
+      options={[{value:"",label:"None"},...series.map(item=>({value:String(item.id),label:item.name})),{value:"__new__",label:"Create new series…"}]}
+      onValueChange={value=>setDraft({...draft,seriesChoice:value})}/>
+    </div>
+    {draft.seriesChoice==="__new__"&&<label className="field"><span>New series name</span><input required maxLength={200} value={draft.newSeries} onChange={event=>setDraft({...draft,newSeries:event.target.value})}/></label>}
+    {episodic&&<div className={styles.pair}>
+      <label className="field"><span>Season number</span><input type="number" min="1" max="999" value={draft.seasonNumber} onChange={event=>setDraft({...draft,seasonNumber:event.target.value})}/></label>
+      <label className="field"><span>Season title</span><input maxLength={120} value={draft.seasonTitle} onChange={event=>setDraft({...draft,seasonTitle:event.target.value})}/></label>
+    </div>}
+  </div>;
   return <>{preview&&<FormPreviewNotice/>}<div className={`${styles.fields} field-focus-surface`}>
       <ImageUploadField className="field wide" shape="portrait" title={english?"Cover":"封面"} file={coverFile}
         thumbnail={coverPreview} hasImage={Boolean(coverFile||coverPreview)} maxBytes={MAX_AVATAR_BYTES}
@@ -61,18 +74,11 @@ export function MediaFields({draft,setDraft,coverFile,setCoverFile,series,needsC
         {!(episodic&&draft.seriesChoice)&&<small className={styles.titleHint}>{english?"Either title is enough.":"原名或译名填一个即可。"}</small>}
       </div>
       <label className="field"><span>Type</span><ChoiceSelect value={draft.mediaType} onChange={event=>{const mediaType=event.target.value as MediaType;setDraft({...draft,mediaType,...(!["tv","anime"].includes(mediaType)?{seasonNumber:"",seasonTitle:""}:{})});}}>{mediaTypes.map(item=><option value={item.value} key={item.value}>{item.label}</option>)}</ChoiceSelect></label>
-      {(episodic||draft.seriesChoice||linkingSeries)&&<div className={styles.series}>
-        <div className="field"><span>{seriesLabel}</span><SearchableSelect
-          value={draft.seriesChoice} label={seriesLabel}
-          options={[{value:"",label:"None"},...series.map(item=>({value:String(item.id),label:item.name})),{value:"__new__",label:"Create new series…"}]}
-          onValueChange={value=>setDraft({...draft,seriesChoice:value})}/>
-        </div>
-        {draft.seriesChoice==="__new__"&&<label className="field"><span>New series name</span><input required maxLength={200} value={draft.newSeries} onChange={event=>setDraft({...draft,newSeries:event.target.value})}/></label>}
-        {episodic&&<div className={styles.pair}>
-          <label className="field"><span>Season number</span><input type="number" min="1" max="999" value={draft.seasonNumber} onChange={event=>setDraft({...draft,seasonNumber:event.target.value})}/></label>
-          <label className="field"><span>Season title</span><input maxLength={120} value={draft.seasonTitle} onChange={event=>setDraft({...draft,seasonTitle:event.target.value})}/></label>
-        </div>}
-      </div>}
+      {episodic?<Disclosure title={english?"Series & season":"系列与季度"}
+        description={[(draft.seriesChoice==="__new__"?draft.newSeries:series.find(item=>String(item.id)===draft.seriesChoice)?.name),draft.seasonNumber&&(english?`Season ${draft.seasonNumber}`:`第 ${draft.seasonNumber} 季`),draft.seasonTitle].filter(Boolean).join(" · ")}
+        defaultOpen={Boolean(draft.seriesChoice||draft.seasonNumber||draft.seasonTitle)}>
+        {seriesFields}
+      </Disclosure>:(draft.seriesChoice||linkingSeries)?seriesFields:null}
       {completed&&(needsCompletion?<div className={`${styles.pair} ${styles.completion}`}>
         <div className="field">
           <label className="field"><span>Completed date</span><input required type="date" value={draft.watchedDate} onChange={event=>setDraft({...draft,watchedDate:event.target.value})}/></label>

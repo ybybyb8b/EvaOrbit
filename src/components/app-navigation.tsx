@@ -8,26 +8,26 @@ import {isFoodDrinkPath} from "@/lib/page-navigation";
 export type NavigationLinkProps=ComponentProps<"a">&{href:string};
 type NavigationProps={pathname:string;LinkComponent:ComponentType<NavigationLinkProps>;allowedPaths?:ReadonlySet<string>;aiLabel?:string};
 const navigationGroups = [
-  { label: "LIFE", items: [
-    { href: "/days", label: "Days", zh: "如期", icon: "calendar" as const },
-    { href: "/trackers", label: "Trackers", zh: "观测", icon: "tracker" as const },
-    { href: "/food-drink", label: "Food & Drink", zh: "Food & Drink", icon: "foodDrink" as const },
-    { href: "/subscriptions", label: "Subscriptions", zh: "订阅", icon: "calendar" as const },
-    { href: "/health", label: "Health", zh: "体征", icon: "health" as const },
-    { href: "/cats", label: "Cats", zh: "咪子", icon: "cats" as const },
-  ] },
-  { label: "ARCHIVE", items: [
-    { href: "/chronicle", label: "Chronicle", zh: "纪事", icon: "chronicle" as const },
-    { href: "/relations", label: "Relations", zh: "她们", icon: "people" as const },
-    { href: "/media", label: "Media", zh: "展架", icon: "media" as const },
-    { href: "/memo", label: "Echo", icon: "memory" as const },
-  ] },
-  { label: "SPACE", items: [
+  { label: "DAILY", zh: "日常", items: [
     { href: "/", label: "Home", zh: "首页", icon: "home" as const },
     { href: "/inbox", label: "Inbox", zh: "散落", icon: "inbox" as const },
     { href: "/tasks", label: "Tasks", zh: "待办", icon: "tasks" as const },
+    { href: "/trackers", label: "Trackers", zh: "观测", icon: "tracker" as const },
     { href: "/ai", label: "Parlor", icon: "ai" as const },
     { href: "/projects", label: "Projects", zh: "工坊", icon: "projects" as const },
+  ] },
+  { label: "LIFE", zh: "生活", items: [
+    { href: "/days", label: "Days", zh: "如期", icon: "calendar" as const },
+    { href: "/food-drink", label: "Food & Drink", zh: "Food & Drink", icon: "foodDrink" as const },
+    { href: "/health", label: "Health", zh: "体征", icon: "health" as const },
+    { href: "/cats", label: "Cats", zh: "咪子", icon: "cats" as const },
+    { href: "/relations", label: "Relations", zh: "她们", icon: "people" as const },
+    { href: "/subscriptions", label: "Subscriptions", zh: "订阅", icon: "calendar" as const },
+  ] },
+  { label: "COLLECTIONS", zh: "记录与收藏", items: [
+    { href: "/chronicle", label: "Chronicle", zh: "纪事", icon: "chronicle" as const },
+    { href: "/memo", label: "Echo", icon: "memory" as const },
+    { href: "/media", label: "Media", zh: "展架", icon: "media" as const },
   ] },
 ];
 
@@ -44,7 +44,7 @@ export function AppSidebar({pathname,LinkComponent:Link,allowedPaths,brandImage,
           <span><strong>EvaOrbit</strong><small>{english ? "MY QUIET SPACE" : "我的安静空间"}</small></span>
         </Link>
         <nav className="main-nav" aria-label={english ? "Main navigation" : "主导航"}>
-          {groups.map((group) => <div className="nav-group" key={group.label}><span className="nav-group-label">{english ? group.label : group.label === "SPACE" ? "空间" : group.label === "LIFE" ? "生活" : "档案"}</span>{group.items.map((item) => {
+          {groups.map((group) => <div className="nav-group" key={group.label}><span className="nav-group-label">{english ? group.label : group.zh}</span>{group.items.map((item) => {
             const active = item.href === "/food-drink" ? isFoodDrinkPath(pathname) : item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             return <Link key={item.href} href={item.href} className={active ? "active" : ""} aria-current={active?"page":undefined} aria-label={item.href==="/ai"?aiLabel:english?item.label:item.zh??item.label}><ReiconGlyph name={item.href==="/subscriptions"?"subscriptions":item.icon}/><span>{item.href === "/ai" ? aiLabel : english ? item.label : item.zh ?? item.label}</span></Link>;
           })}</div>)}
@@ -148,12 +148,13 @@ export function SpacesNavigation({pathname,LinkComponent:Link,allowedPaths,rende
           <header><strong>{english ? "All Spaces" : "总览"}</strong><button type="button" aria-label={english ? "Close spaces" : "关闭空间导航"} onClick={closeSpacesDrawer}><Icon name="close" /></button></header>
           <nav aria-label={english ? "All spaces" : "总览"}>
             {groups.filter(group=>group.items.some(item=>item.href!=="/")).map((group) => <section key={group.label}>
-              <span>{english ? group.label : group.label === "SPACE" ? "空间" : group.label === "LIFE" ? "生活" : "档案"}</span>
+              <span>{english ? group.label : group.zh}</span>
               {group.items.filter((item) => item.href !== "/").map((item) => {
                 const active = item.href === "/food-drink" ? isFoodDrinkPath(pathname) : pathname.startsWith(item.href);
                 return <Link href={item.href} className={active ? "active" : ""} onClick={closeSpacesDrawer} aria-current={active?"page":undefined} key={item.href}><ReiconGlyph name={item.href==="/subscriptions"?"subscriptions":item.icon}/><strong>{item.href === "/ai" ? aiLabel : english ? item.label : item.zh ?? item.label}</strong></Link>;
               })}
             </section>)}
+            <section><span>{english ? "APP" : "应用"}</span><Link href="/settings" className={pathname.startsWith("/settings") ? "active" : ""} aria-current={pathname.startsWith("/settings") ? "page" : undefined} onClick={closeSpacesDrawer}><ReiconGlyph name="settings"/><strong>{english ? "Settings" : "设置"}</strong></Link></section>
           </nav>
         </aside>
       </div>}

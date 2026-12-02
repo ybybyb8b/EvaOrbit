@@ -1,4 +1,5 @@
 @import "./vintage-theme.css";
+@import "../components/settings-detail.css";
 .relation-open-advances{margin-top:9px;padding:16px 18px;border-radius:16px;background:var(--surface-warm)}.relation-open-advances article{min-height:44px;border-bottom:1px solid rgb(var(--border-rgb) / .1);display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px}.relation-open-advances article:last-child{border:0}.relation-archive{margin-top:32px;color:var(--danger)}
 .home-journal-readonly-fields { display:contents; border:0; padding:0; margin:0; min-width:0; }
 :root {
@@ -4551,6 +4552,37 @@ html[data-mode="dark"] .form-sheet-body > .editor-card {
 }
 
 /* Settings is a directory, not a card dashboard. */
+.appearance-floating-toggle { display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font:500 14px/1.5 var(--font-ui),var(--font-zh),sans-serif; }
+.appearance-floating-toggle + p { margin:4px 0 0;max-width:65ch;font:400 12px/1.6 var(--font-ui),var(--font-zh),sans-serif; }
+.settings-directory {
+  display:grid;
+  gap:26px;
+  padding:0;
+  background:transparent;
+}
+.settings-directory-group { min-width:0; }
+.settings-directory-group > h2 {
+  margin:0 0 10px;
+  padding:0 14px;
+  font:600 15px/1.5 var(--font-ui),var(--font-zh),sans-serif;
+  color:var(--text-secondary);
+}
+.settings-directory-list {
+  padding:5px;
+  display:grid;
+  gap:2px;
+  border-radius:var(--radius-content);
+  background:rgb(var(--surface-card-rgb) / .42);
+}
+.settings-directory .settings-directory-item {
+  min-height:76px;
+  padding:12px 14px;
+  grid-template-columns:42px minmax(0,1fr) auto;
+  gap:14px;
+}
+.settings-directory .settings-directory-copy > strong { font-size:15px; }
+.settings-directory .settings-directory-copy > span { font-size:12px; }
+.settings-directory .settings-directory-item:focus-visible { outline:2px solid var(--focus-ring);outline-offset:-2px; }
 .settings-directory-page .settings-directory-item,
 .settings-directory-page .settings-directory-item:hover {
   background:transparent;

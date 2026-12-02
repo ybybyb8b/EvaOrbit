@@ -126,7 +126,8 @@ export async function withRelationsReadOnlyRepository<T>(action:()=>Promise<T>):
     if(typeof key!=="string"||!allowed.has(key))throw new Error("Relations read-only aggregation refused a repository operation");
     return async(...args:unknown[])=>{
       const result=await Reflect.get(target,key).apply(target,args);
-      if(Array.isArray(result)&&result.length>=(key==="listRelationEvents"?500:1000))throw new Error("Relations reached a read limit; previous cache preserved. Complete pagination is required before displaying balances.");
+      const paged=key==="listRelationEvents"?typeof (args[0] as {beforeId?:number}|undefined)?.beforeId==="number":key==="listPersonMemoryNotes"&&Boolean(args[1]);
+      if(!paged&&Array.isArray(result)&&result.length>=(key==="listRelationEvents"?500:1000))throw new Error("Relations reached a read limit; previous cache preserved. Complete pagination is required before displaying balances.");
       return result;
     };
   }}),action);

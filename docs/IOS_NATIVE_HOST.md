@@ -1,5 +1,18 @@
 # EvaOrbit iOS Native Host：Windows / WSL 安装与续签 Runbook
 
+## 缓存与存储修复候选（2026-12-03）
+
+安全验收仍使用包含 WAL 的 SQLite backup 和 quick_check；同一数据库实例内按账户合并重复备份，校验成功后才轮换 AcceptanceBackups 中自动生成的 UUID.sqlite3 普通文件。保留最新一份及至多一份旧副本，合计目标 256 MiB；最新单份超过预算时仍保留它。其他文件、符号链接、业务数据库、旧 state、新 replica 和两套 outbox 均不清理。升级后首次访问缓存时处理历史累积备份；当前实现须有空间先完成新备份，磁盘完全耗尽时不会先删恢复副本。
+
+既有 trackers.acceptanceStatus 成功响应可选增加 storage（业务数据库含 WAL/SHM 的文件字节、缓存 JSON 字节、自动备份份数和字节），由存储与安全折叠区显示；它不代表整个 App 的总占用，也不包含独立 AI/Health 数据库。Bridge 仍为 v1，无新方法、权限、framework、entitlement 或签名链变更，旧 IPA 缺少统计字段时照常显示原信息。
+
+Relations 快照沿用 v1/账户隔离/8 MiB 总上限，改为通过 Repository 的稳定 ID 游标按 250 条读取完整往来和笔记。余额及最近往来均从同一完整事件集派生，最多 100 人物、10000 个唯一事件、每人物 10000 条笔记；超限、损坏或账户不符保留旧快照。大于 64 KiB 的照片只对离线副本生成至多 256px WebP，原图不变；安装新版 Host 后支持超过旧 500/1000 行边界的缓存。旧 Host 会拒绝超出旧边界的快照，继续保留旧缓存，不显示截断余额。
+
+Days 与 Memory Graph 纳入统一数据与同步清单；Days 下载列表、分类和带版本的照片背景，Graph 复用既有离线接口，全部更新后可离线查看。状态检查只读取设备缓存；Days 无下载时间字段时不虚构时间，缺图或被共享缓存逐出时显示部分下载。
+
+本轮为源码候选：Node 完整回归 918 通过、15 环境条件跳过，Web/本地前端构建、类型检查、本次文件 ESLint 和缓存浏览器回归（402/1280）通过；全仓 ESLint 扫描历史生成的 src/local-trackers/tmp 大文件时内存耗尽，未记为通过。既有 relations-offline-browser 脚本仍断言表单全部只读，与当前在线写模式不符；本轮 scripts/native-cache-browser.mjs 验证当前缓存链路。Swift XCTest、macOS 编译及 iPhone 16 Pro 的实际占用/升级验收未运行。无 SQL migration。需要先发布兼容 Web/API，再按原签名链构建并覆盖安装 IPA；禁止卸载来清缓存。
+
+
 ## 当前打包方式（2026-11-27）
 
 `iOS Native Host` 工作流现仅生成本地 Native Host IPA，自动及手动入口均固定本地模式，不再传 `local_trackers`。仍使用 `com.evaorbit.nativehost.trackerspoc`、`evaorbit-trackers-poc` 和原 ad-hoc → patched xtool 免费 Team 重签 → Windows/WSL 覆盖安装链；保留既有数据库和队列。`run_native_tests` 可选、默认 false，SIWC 实验入口仍限测试分支的手动运行。隔离 Supabase 检查通过后才进入 macOS 打包。以下关于可选 Web Host 或 `local_trackers` 参数的内容仅为历史记录。

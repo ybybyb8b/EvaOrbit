@@ -83,35 +83,48 @@ html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway="
   --colorway-date-shell-material:linear-gradient(180deg,rgb(250 248 243 / .48),rgb(250 248 243 / .9));
   --colorway-date-shell-selected:rgb(250 248 243 / .97);
   --colorway-date-disc-ink:#594c5e;--colorway-date-selected-shadow:rgb(71 57 75 / .17);
-  --colorway-preview-light:#f1eee6;--colorway-preview-dark:#25232a;
+  --colorway-preview-light:#f1eee6;--colorway-preview-dark:#222222;
 }
+/* Neutral charcoal owns large surfaces; Plum and Mist Blue remain visible accents. */
 html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-colorway="oat-plum"] {
-  --surface-canvas:#25232a;--surface-card:#302c34;--surface-raised:#3d3742;
-  --surface-soft:#3b3541;--surface-tint:#354453;--surface-warm:#3b3541;
-  --surface-accent-soft:#443a49;--surface-lavender:#3b3541;
-  --text-primary:#eee8df;--text-secondary:#cbc1cf;--text-tertiary:#bab0bf;
-  --text-editorial:#eee8df;--text-overline:#cbc1cf;
-  --accent-primary:#d5c5dd;--accent-strong:#e8d9ef;--accent-on:#302635;
-  --accent-rgb:213 197 221;--surface-card-rgb:48 44 52;--surface-raised-rgb:61 55 66;
-  --surface-shell-rgb:37 35 42;--surface-header-rgb:37 35 42;
-  --surface-tint-rgb:53 68 83;--surface-warm-rgb:59 53 65;--surface-chat-rgb:37 35 42;
-  --calendar-ribbon-rgb:213 197 221;
-  --border-default:#574e5d;--border-control:#a08daa;--border-strong:#a08daa;--focus-ring:#d5c5dd;
-  --vintage-glass:rgb(120 145 172 / .23);--vintage-glass-edge:rgb(226 219 237 / .17);
-  --vintage-disc:#3d3742;--vintage-disc-ink:#eee8df;--vintage-disc-selected:#5e4868;
-  --vintage-due:#443a49;--vintage-due-ink:#d5c5dd;--vintage-nav:rgb(79 94 111 / .53);
-  --action-primary:#5e4868;--action-primary-hover:#70577c;--action-primary-ink:#f9f7f1;
-  --home-log-surface:#5e4868;--home-log-hover:#70577c;--home-log-ink:#f9f7f1;
-  --log-accent-surface:#5e4868;--log-accent-hover:#70577c;--log-accent-ink:#f9f7f1;
-  --state-info:#bdcfe2;--surface-info:#354453;--surface-success:#344139;--surface-warning:#473e2e;
-  --colorway-widget-ivory:39 54 66;--colorway-widget-tint:109 145 177;
-  --colorway-widget-ink:#eee8df;--colorway-widget-muted:#cbc1cf;
-  --colorway-widget-edge:173 185 202;--colorway-widget-rail-thumb:189 207 226;
-  --colorway-nav-material:linear-gradient(180deg,rgb(79 94 111 / .34),rgb(48 44 52 / .42));
-  --colorway-nav-text:#cbc1cf;--colorway-nav-accent:#d5c5dd;--colorway-log-disc:#5e4868;
-  --colorway-date-shell-material:linear-gradient(180deg,rgb(120 145 172 / .15),rgb(79 94 111 / .26));
-  --colorway-date-shell-selected:rgb(61 55 66 / .96);
-  --colorway-date-disc-ink:#cbc1cf;--colorway-date-selected-shadow:rgb(94 72 104 / .2);
+  --surface-canvas:#222222;--surface-card:#2c2c2c;--surface-raised:#363636;
+  --surface-soft:#333333;--surface-tint:#3a3a3a;--surface-warm:#333333;
+  --surface-accent-soft:#3b373d;--surface-lavender:#353535;
+  --text-primary:#e8e5df;--text-secondary:#c6c3c8;--text-tertiary:#b0adb3;
+  --text-editorial:#e8e5df;--text-overline:#c6c3c8;
+  --accent-primary:#d4c0d8;--accent-strong:#e4d7e6;--accent-on:#29262c;
+  --accent-rgb:212 192 216;--surface-card-rgb:44 44 44;--surface-raised-rgb:54 54 54;
+  --surface-shell-rgb:34 34 34;--surface-header-rgb:34 34 34;
+  --surface-tint-rgb:58 58 58;--surface-warm-rgb:51 51 51;--surface-chat-rgb:34 34 34;
+  --calendar-ribbon-rgb:212 192 216;
+  --border-default:#4b4b4b;--border-control:#948d98;--border-strong:#948d98;--focus-ring:#d4c0d8;
+  --vintage-glass:rgb(145 148 152 / .23);--vintage-glass-edge:rgb(226 226 226 / .17);
+  --vintage-disc:#363636;--vintage-disc-ink:#e8e5df;--vintage-disc-selected:#705875;
+  --vintage-due:#383638;--vintage-due-ink:#d4c0d8;--vintage-nav:rgb(94 94 94 / .53);
+  --action-primary:#705875;--action-primary-hover:#806685;--action-primary-ink:#f9f7f1;
+  --home-log-surface:#705875;--home-log-hover:#806685;--home-log-ink:#f9f7f1;
+  --log-accent-surface:#705875;--log-accent-hover:#806685;--log-accent-ink:#f9f7f1;
+  --state-info:#bdcfe2;--surface-info:color-mix(in srgb,var(--state-info) 16%,var(--surface-card));--surface-success:#344139;--surface-warning:#473e2e;
+  --colorway-selection-surface:var(--state-info);--colorway-selection-ink:#47394b;--health-tile-accent-mix:0%;
+  --colorway-widget-ivory:44 44 44;--colorway-widget-tint:113 115 119;
+  --colorway-widget-ink:#e8e5df;--colorway-widget-muted:#c6c3c8;
+  --colorway-widget-edge:190 190 190;--colorway-widget-rail-thumb:189 207 226;
+  --colorway-widget-action:var(--state-info);--colorway-widget-action-ink:var(--colorway-selection-ink);
+  --colorway-widget-action-hover:color-mix(in srgb,var(--state-info) 90%,var(--surface-raised));
+  --colorway-nav-material:linear-gradient(180deg,rgb(79 79 79 / .34),rgb(44 44 44 / .42));
+  --colorway-nav-text:#c6c3c8;--colorway-nav-accent:#d4c0d8;--colorway-log-disc:#705875;
+  --colorway-date-shell-material:linear-gradient(180deg,rgb(130 130 130 / .15),rgb(94 94 94 / .26));
+  --colorway-date-shell-selected:rgb(54 54 54 / .96);
+  --colorway-date-disc-ink:#c6c3c8;--colorway-date-selected-shadow:rgb(112 88 117 / .2);
+}
+html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-colorway="oat-plum"] .button.primary {
+  background:linear-gradient(180deg,color-mix(in srgb,var(--action-primary) 94%,transparent),var(--action-primary));
+  color:var(--action-primary-ink);
+}
+@media(hover:hover) {
+  html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-colorway="oat-plum"] .button.primary:hover:not(:disabled) {
+    background:linear-gradient(180deg,color-mix(in srgb,var(--action-primary-hover) 94%,transparent),var(--action-primary-hover));
+  }
 }
 .appearance-option-grid.colorway-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .appearance-option-grid.colorway-options button { grid-template-columns:1fr; }
@@ -162,12 +175,12 @@ html[data-design-theme="vintage"][data-theme][data-mode] .form-sheet-panel {
 }
 /* A few selected chips carry Mist Blue; writing surfaces and larger rows stay neutral. */
 html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway="oat-plum"] .form-sheet-panel {
-  --form-selection-surface:color-mix(in srgb,var(--surface-tint) 60%,var(--surface-card));
+  --form-selection-surface:var(--colorway-selection-surface,color-mix(in srgb,var(--surface-tint) 60%,var(--surface-card)));
 }
 html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway="oat-plum"] .form-sheet-panel :is(
   .choice-capsules > button[aria-pressed="true"],.input-selected-tags > button
 ) {
-  background-color:var(--form-selection-surface);color:var(--text-primary);
+  background-color:var(--form-selection-surface);color:var(--colorway-selection-ink,var(--text-primary));
 }
 html[data-design-theme="vintage"][data-theme][data-mode] :is(.form-sheet-header,.form-sheet-body,.form-sheet-footer),
 html[data-design-theme="vintage"][data-theme][data-mode] .form-sheet-body > .editor-card {

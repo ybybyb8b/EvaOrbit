@@ -16,7 +16,7 @@ import type { UiLanguage } from "@/lib/locale";
 import { playNativeHaptic } from "@/lib/native-haptics";
 import { EVAORBIT_TIME_ZONE, dateInEvaOrbit, dateRange, shiftDate } from "@/lib/time";
 import { periodDayForDate } from "@/lib/timeline";
-import { buildCalendarTimelineEvents, calendarTimelineRangeLabel, timelineDurationLabel } from "@/lib/calendar-timeline";
+import { buildCalendarTimelineEvents, calendarTimelineRangeLabel } from "@/lib/calendar-timeline";
 import { TimelineAssociationSheet } from "./timeline-association-sheet";
 import { HomeDayTimeline, type TimelineEntryView } from "./home-day-timeline";
 import type { FoodLog, CalendarEvent, TimelineEvent, TimelineMonthSummary } from "@/lib/types";
@@ -213,33 +213,20 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     return <button type="button" key={date} className={selected === date ? "selected" : ""} data-today={date === today} data-before-today={date < today} data-has-record={count > 0} data-highlighted={daySummary?.highlighted === true} data-outside-month={date.slice(0, 7) !== month} data-period={Boolean(context)} aria-current={date === today ? "date" : undefined} aria-pressed={selected === date} aria-label={`${date}${periodLabel}${count ? english ? `, ${count} entries` : `，${count} 条记录` : english ? ", no entries" : "，没有记录"}`} onClick={() => selectCalendarDate(date)}><span className={`${capsuleStyles.pill} home-date-pill`}><span className={`${capsuleStyles.weekday} home-date-weekday`}>{weekday}</span><strong>{Number(date.slice(-2))}</strong>{indicator}</span></button>;
   }
 
-  function renderTimelineEntry(item: TimelineEvent, view: TimelineEntryView, onOpen?: () => void) {
-    const source = sourceMeta[item.sourceType];
-    const calendar = item.sourceType === "calendar";
+  function renderTimelineEntry(item: TimelineEvent, view: TimelineEntryView) {
+    const source = sourceMeta[item.sourceType], calendar = item.sourceType === "calendar";
     const meal = item.metadata.calendarMeal as FoodLog["calendarMeal"];
-    const start = meal?.startAt ?? item.occurredAt;
-    const end = meal?.endAt ?? item.endAt;
+    const start = meal?.startAt ?? item.occurredAt, end = meal?.endAt ?? item.endAt;
     const hasDuration = Boolean(end && Date.parse(end) > Date.parse(start));
-    const time = view === "untimed" || ((view === "summary" || view === "axis") && !item.hasExplicitTime && !meal) ? null : calendar ? calendarTimelineRangeLabel(item, english, selected) :
-      hasDuration ? `${timeLabel(start)}–${timeLabel(end!)}` : timeLabel(start);
-    const association = item.association;
-    const detail = association ? `${association.tracker.name} · ${english ? "2 associated records" : "2 条关联记录"}` : detailFor(item, english);
-    const sourceLabel = english ? source.en : source.zh;
-    const tentative = calendar && item.metadata.status === "tentative" ? english ? "Tentative" : "待定" : null;
-    const subtitle = (view === "axis" || view === "summary") ? [time?.split(" · ")[0], tentative,
-      detail || (hasDuration ? null : sourceLabel)].filter(Boolean).join(" · ") : [time, sourceLabel,
-      tentative, meal && view === "details" ? timelineDurationLabel(item) : null,
-      meal ? english ? "Time from Calendar" : "时间来自日历" : null, detail].filter(Boolean).join(" · ");
-    const content = <span className={capsuleStyles.entryCopy}><strong className="user-content">{titleFor(item, english)}</strong><small className="user-content">{subtitle}</small></span>;
-    if(view === "summary") return content;
-    const className = `${capsuleStyles.timelineEntry} home-timeline-entry`;
-    if (calendar || meal || association) return <button type="button" id={calendar ? `calendar-event-${item.sourceId}` : undefined} className={className} aria-haspopup="dialog" onClick={() => {
-      onOpen?.();
-      if (association) setAssociationDetail(association);
-      else if (meal) setMealDetail(item);
-      else setCalendarDetail(item);
-    }}>{content}</button>;
-    return <Link href={item.href} className={className}>{content}</Link>;
+    const time = view === "untimed" ? null : calendar ? calendarTimelineRangeLabel(item, english, selected) :
+      [hasDuration ? timeLabel(start) + "–" + timeLabel(end!) : timeLabel(start),
+        hasDuration ? homeDurationLabel(Math.round((Date.parse(end!) - Date.parse(start)) / 60000), english) : null].filter(Boolean).join(" · ");
+    const tentative = calendar && item.metadata.status === "tentative";
+    return <span className={capsuleStyles.entryCopy}>
+      <span className={capsuleStyles.listSource}>{english ? source.en : source.zh}{tentative ? english ? " · Tentative" : " · 待定" : ""}</span>
+      <strong className="user-content">{titleFor(item, english)}</strong>
+      {time && <small>{time}</small>}
+    </span>;
   }
 
   function renderTimelineDetails(item:TimelineEvent,showTitle:boolean) {
@@ -292,7 +279,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
       <section className="home-day-timeline" aria-busy={loadingDate === selected}>
         <header className="home-day-heading"><h2>{english ? "Timeline" : "时间轴"}</h2></header>
         {periodContext && <div className="home-period-context"><strong>{english ? "Period" : "经期"}</strong><span>{english ? `Day ${periodContext.day}` : `第 ${periodContext.day} 天`}</span>{periodFlow && typeof periodFlow.metadata.flow === "string" && flowLabels[periodFlow.metadata.flow] && <span>{english ? flowLabels[periodFlow.metadata.flow].en : flowLabels[periodFlow.metadata.flow].zh}</span>}{periodDose && <span>{english ? `${periodDose.title} recorded` : `已记录 ${periodDose.title}`}</span>}</div>}
-        {events.length ? <HomeDayTimeline key={selected} date={selected} events={events} english={english} timeLabel={timeLabel} titleFor={item => titleFor(item, english)} renderEntry={renderTimelineEntry} renderDetails={renderTimelineDetails} /> : <p className="home-today-empty">{english ? "No timeline records on this day" : "这一天还没有时间轴记录"}</p>}
+        {events.length ? <HomeDayTimeline key={selected} date={selected} events={events} english={english} timeLabel={timeLabel} renderEntry={renderTimelineEntry} renderDetails={renderTimelineDetails} /> : <p className="home-today-empty">{english ? "No timeline records on this day" : "这一天还没有时间轴记录"}</p>}
       </section>
     </>}
     <BottomLogScope selectedDate={selected} onSaved={refreshTasks} />

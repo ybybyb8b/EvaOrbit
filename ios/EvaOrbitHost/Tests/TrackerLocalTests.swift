@@ -149,6 +149,52 @@ final class TrackerLocalTests: XCTestCase {
         catch {}
     }
 
+    @MainActor func testSafetyBackupsRotateAfterVerificationAndPreserveBothQueues() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = directory.appendingPathComponent("trackers.sqlite3").path
+        let account = "10000000-0000-4000-8000-000000000001"
+        let database = try TrackerLocalDatabase(path: path)
+        try await database.setAccount(id: account, email: "test@example.invalid")
+        let original: [String: Any] = ["schemaVersion": 1, "accountId": account, "revision": 1, "records": [], "outbox": [["mutationId": "keep-frozen", "wire": ["payload": ["note": "keep"]]]]]
+        let legacySaved = try await database.commit(accountId: account, expectedRevision: 0, state: original)
+        let replicaSaved = try await database.commit(accountId: account, expectedRevision: 0, state: original, replica: true)
+        XCTAssertTrue(legacySaved); XCTAssertTrue(replicaSaved)
+        let initial = try await database.acceptanceBackup(accountId: account)
+        let backups = directory.appendingPathComponent("AcceptanceBackups")
+        let source = backups.appendingPathComponent(try XCTUnwrap(initial["backupFile"] as? String))
+        for _ in 0..<6 { try FileManager.default.copyItem(at: source, to: backups.appendingPathComponent(UUID().uuidString + ".sqlite3")) }
+        let oversized = backups.appendingPathComponent(UUID().uuidString + ".sqlite3")
+        XCTAssertTrue(FileManager.default.createFile(atPath: oversized.path, contents: Data()))
+        let sparse = try FileHandle(forWritingTo: oversized)
+        try sparse.truncate(atOffset: 257 * 1024 * 1024)
+        try sparse.close()
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: oversized.path)
+        let unrelated = backups.appendingPathComponent("manual-recovery.sqlite3")
+        try Data("keep unrelated files".utf8).write(to: unrelated)
+        let link = backups.appendingPathComponent(UUID().uuidString + ".sqlite3")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: unrelated)
+        // A cold open runs cleanup of legacy accumulated backups.
+        let reopened = try TrackerLocalDatabase(path: path)
+        let receipt = try await reopened.acceptanceBackup(accountId: account)
+        let repeated = try await reopened.acceptanceBackup(accountId: account)
+        XCTAssertEqual(receipt["backupFile"] as? String, repeated["backupFile"] as? String)
+        let usage = try await reopened.storageUsage(accountId: account)
+        XCTAssertEqual(usage["backupCount"] as? Int, 2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oversized.path), "A large old copy must not exhaust the backup budget")
+        XCTAssertTrue((usage["backupBytes"] as? Int ?? 0) > 0)
+        XCTAssertTrue((usage["databaseBytes"] as? Int ?? 0) > 0)
+        XCTAssertEqual(usage["cacheBytes"] as? Int64, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unrelated.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: link.path))
+        let retained = try TrackerLocalDatabase(path: backups.appendingPathComponent(try XCTUnwrap(receipt["backupFile"] as? String)).path)
+        let legacy = try await retained.read(accountId: account) as? NSDictionary
+        let replica = try await retained.read(accountId: account, replica: true) as? NSDictionary
+        XCTAssertEqual(legacy, original as NSDictionary); XCTAssertEqual(replica, original as NSDictionary)
+        do { _ = try await reopened.storageUsage(accountId: "other-account"); XCTFail("Storage inspection must check the account") } catch TrackerLocalError.account {}
+    }
+
     @MainActor func testReadOnlyCacheAndBackupNeverReplaceTheExistingQueue() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

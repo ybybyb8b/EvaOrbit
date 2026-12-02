@@ -6,9 +6,11 @@ import {FormSheet} from "./form-sheet";
 import {ParlorErrorNotice} from "./parlor-error-notice";
 import {Icon} from "./icons";
 import styles from "./parlor-activity.module.css";
+import {useFloatingBallPreference} from "./floating-ball-preference";
 
 export function ParlorActivity({scope,supported,inConversation=false,onNavigate}:{scope:string;supported:boolean;inConversation?:boolean;onNavigate:(path:string)=>void}) {
   const {english}=useLocale(),t=(en:string,zh:string)=>english?en:zh;
+  const {visible}=useFloatingBallPreference();
   const [data,setData]=useState<EvaState|null>(null),[error,setError]=useState("");
   const [open,setOpen]=useState(false),[covered,setCovered]=useState(false),[hint,setHint]=useState(false);
   const [position,setPosition]=useState({x:0,y:0}),[dragging,setDragging]=useState(false);
@@ -78,7 +80,7 @@ export function ParlorActivity({scope,supported,inConversation=false,onNavigate}
   function showStatus(){setOpen(true);void refresh();}
   function navigate(id?:string){setOpen(false);onNavigate(id?`/ai?conversation=${id}`:"/ai");}
   return <>
-    <button ref={button} type="button" className={styles.floating} data-parlor-activity data-native-eva={supported||undefined} data-tone={tone} data-dragging={dragging} hidden={inConversation||covered||!position.x} style={{transform:`translate3d(${position.x}px,${position.y}px,0)`}} aria-label={`Parlor · ${label}`} title={t("Open Parlor. Press and hold for status.","打开 Parlor，长按查看状态。")}
+    <button ref={button} type="button" className={styles.floating} data-parlor-activity data-native-eva={supported||undefined} data-tone={tone} data-dragging={dragging} hidden={!visible||inConversation||covered||!position.x} style={{transform:`translate3d(${position.x}px,${position.y}px,0)`}} aria-label={`Parlor · ${label}`} title={t("Open Parlor. Press and hold for status.","打开 Parlor，长按查看状态。")}
       onPointerDown={event=>{if(event.button!==0)return;drag.current={x:event.clientX,y:event.clientY,startX:position.x,startY:position.y,startedAt:event.timeStamp,moved:false};suppress.current=false;event.currentTarget.setPointerCapture(event.pointerId);setDragging(true);}} onPointerMove={move} onPointerUp={event=>release(event)} onPointerCancel={event=>release(event,true)} onContextMenu={event=>{event.preventDefault();if(!drag.current)showStatus();}} onClick={event=>{if(suppress.current&&event.detail!==0){suppress.current=false;return;}navigate(data?.active?.conversationId??data?.activeMessages?.[0]?.conversationId??data?.discussions?.find(d=>d.status==="running"||d.status==="summarizing")?.conversationId);}}>
       <span className={styles.mark}><Icon name="ai" variant="stroke"/></span><span className={styles.statusDot}/>{thinking&&<span className={styles.dots} aria-hidden="true"><i/><i/><i/></span>}{error&&<span className={styles.badge}>!</span>}<span className={styles.label} data-visible={hint} data-left={position.x<100}>{label}</span>
     </button>

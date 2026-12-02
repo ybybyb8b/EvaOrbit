@@ -25,6 +25,7 @@ import {validateFoodSnapshot,type FoodReadonlySnapshot} from "../lib/food-readon
 import {foodResourceKey,validateFoodResource,type FoodReadonlyResource,type FoodResourceKind} from "../lib/food-readonly-resource";
 
 export type LocalAccount = { accountId: string; email: string };
+export type LocalStorageUsage = {databaseBytes:number;cacheBytes:number;backupBytes:number;backupCount:number};
 export type TrackerPlatform = {
   businessRequest(account:LocalAccount,path:string,init?:RequestInit & { cacheOnly?: boolean }):Promise<Response>;
   settingsConfiguration(account:LocalAccount,path:string,init?:RequestInit):Promise<Response>;
@@ -48,7 +49,7 @@ export type TrackerPlatform = {
   sync(request: TrackerSyncRequest): Promise<TrackerSyncResponse>;
   readOnly(account: LocalAccount): boolean;
   refreshReadonly(account: LocalAccount): Promise<void>;
-  inspection(account: LocalAccount): Promise<{ pending: number; frozen: number; sqliteVerified?: boolean; backupFile?: string }>;
+  inspection(account: LocalAccount): Promise<{ pending: number; frozen: number; sqliteVerified?: boolean; backupFile?: string; storage?:LocalStorageUsage }>;
   homeResource(account: LocalAccount, kind: HomeResourceKind, key: string, refresh?: boolean): Promise<HomeReadonlyResource | null>;
 };
 

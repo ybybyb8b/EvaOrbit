@@ -22,6 +22,6 @@
     root.dataset.englishFont = ["zen", "ibm", "polyamine", "cormorant"].includes(preferredEnglishFont) ? preferredEnglishFont : preferredEnglishFont === null && localBaseline ? "ibm" : "zen";
     root.style.colorScheme = mode;
     const oat = colorway === "oat-plum";
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", mode === "dark" ? oat ? "#25232a" : "#202124" : oat ? "#f1eee6" : "#f2f3f5");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", mode === "dark" ? oat ? "#222222" : "#202124" : oat ? "#f1eee6" : "#f2f3f5");
   } catch {}
 })();

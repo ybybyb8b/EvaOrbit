@@ -23,7 +23,7 @@ export function validateRelationsSnapshot(value:RelationsReadonlySnapshot,accoun
   const seen=new Set<number>();
   for(const detail of value.details){
     const person=detail?.person,summary=people.get(person?.id);
-    if(!summary||seen.has(person.id)||personFields.some(key=>person[key]!==summary[key])||!Array.isArray(detail.events)||detail.events.length>=500||!Array.isArray(detail.memoryNotes)||detail.memoryNotes.length>=1000)fail();
+    if(!summary||seen.has(person.id)||personFields.some(key=>person[key]!==summary[key])||!Array.isArray(detail.events)||detail.events.length>10000||!Array.isArray(detail.memoryNotes)||detail.memoryNotes.length>10000)fail();
     seen.add(person.id);const eventIds=new Set<number>();
     for(const event of detail.events){
       if(!event||!id(event.id)||eventIds.has(event.id)||!timestamp(event.occurredAt)||typeof event.occurredHasExplicitTime!=="boolean"||!timestamp(event.createdAt)||!timestamp(event.updatedAt)||!nullableText(event.note)||!["expense","gift","repayment","favor","interaction"].includes(event.eventType)||!(event.isInPerson===null||typeof event.isInPerson==="boolean")||!Array.isArray(event.parties)||!Array.isArray(event.flows)||!Array.isArray(event.items))fail();
@@ -50,7 +50,7 @@ export function validateRelationsSnapshot(value:RelationsReadonlySnapshot,accoun
     const same=(a:RelationEvent["parties"][number],b:RelationEvent["parties"][number])=>a.partyType===b.partyType&&a.personId===b.personId;
     if(!same(party(source.event,source.flow.fromPartyId),party(event,flow.toPartyId))||!same(party(source.event,source.flow.toPartyId),party(event,flow.fromPartyId)))fail();
   }
-  if(events.size>=500)fail();
+  if(events.size>10000)fail();
   const repayments=new Map<number,number>();
   for(const {flow} of flows.values())if(flow.settlesFlowId!==null)repayments.set(flow.settlesFlowId,(repayments.get(flow.settlesFlowId)??0)+flow.amountMinor);
   for(const {flow} of flows.values())if(flow.flowType==="advance"&&(repayments.get(flow.id)??0)>flow.amountMinor)fail();

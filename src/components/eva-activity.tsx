@@ -12,6 +12,7 @@ import { FormSheet } from "./form-sheet";
 import { Icon } from "./icons";
 import { EvaFeedbackDetails } from "./eva-feedback-details";
 import styles from "./eva-activity.module.css";
+import { useFloatingBallPreference } from "./floating-ball-preference";
 
 type Phase = "sending" | "unknown" | "rejected";
 type Entry = { id: string; job?: EvaJob; phase?: Phase; error?: string; startedAt: number; stalled?: boolean };
@@ -22,6 +23,7 @@ const pending = (entry: Entry) => entry.phase === "unknown" || !entry.job || ["q
 
 export function EvaActivityProvider({ scope, enabled = true, onNavigate, children }: { scope: string; enabled?: boolean; onNavigate: (href: string) => void; children: ReactNode }) {
   const request = useBusinessRequest(), { english } = useLocale();
+  const { visible } = useFloatingBallPreference();
   const [entries, setEntries] = useState<Entry[]>([]), [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [connectionError, setConnectionError] = useState("");
   const [expanded, setExpanded] = useState(true), [otherModal, setOtherModal] = useState(false), [activeId, setActiveId] = useState<string>();
@@ -125,7 +127,7 @@ export function EvaActivityProvider({ scope, enabled = true, onNavigate, childre
     finally { if (alive.current) setBusy(false); }
   }
   return <Context.Provider value={enabled ? activity : null}>{children}
-    {ready && enabled && entry && !open && !otherModal && <button ref={button} type="button" className={styles.floating} data-eva-activity data-tone={tone} data-dragging={dragging} style={{ transform: `translate3d(${position.x}px,${position.y}px,0)` }} aria-label={`${label}${entries.length > 1 ? ` · ${entries.length}` : ""}`} aria-haspopup="dialog"
+    {visible && ready && enabled && entry && !open && !otherModal && <button ref={button} type="button" className={styles.floating} data-eva-activity data-tone={tone} data-dragging={dragging} style={{ transform: `translate3d(${position.x}px,${position.y}px,0)` }} aria-label={`${label}${entries.length > 1 ? ` · ${entries.length}` : ""}`} aria-haspopup="dialog"
       onPointerDown={event => { if (event.button !== 0) return; drag.current = { x: event.clientX, y: event.clientY, originX: position.x, originY: position.y, moved: false }; suppressClick.current = false; event.currentTarget.setPointerCapture(event.pointerId); setDragging(true); }} onPointerMove={move} onPointerUp={release} onPointerCancel={event => { release(event); suppressClick.current = true; }}
       onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } setActiveId(entry.id); setOpen(true); }}>
       <span className={styles.orbit} aria-hidden="true" /><span className={styles.mark}><Icon name={tone === "done" ? "check" : tone === "review" || tone === "error" ? "notifications" : "ai"} variant="stroke" /></span>

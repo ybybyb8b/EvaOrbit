@@ -3,6 +3,12 @@ import type { UiLanguage } from "@/lib/locale";
 type CopyPair = readonly [zh: string, en: string];
 
 const UI_COPY: CopyPair[] = [
+  ["管理账户、同步状态与数据导出。", "Manage your account, sync status and data exports."],
+  ["管理 Apple 健康权限与数据同步。", "Manage Apple Health access and data sync."],
+  ["选择需要同步的日历与提醒事项列表。", "Choose calendars and reminder lists to sync."],
+  ["Apple 日历与提醒事项", "Calendar & Reminders"],
+  ["Apple 连接", "Apple connections"], ["同步规则与后台更新", "Sync rules & background updates"],
+  ["账户与备份", "Account & Backup"], ["Apple 健康", "Apple Health"],
   ["跟随 Apple 日历颜色", "Follow Apple color"], ["雾蓝", "Mist blue"], ["鼠尾草绿", "Sage"], ["灰粉", "Dusty rose"], ["燕麦", "Oat"], ["灰紫", "Lilac"], ["自选颜色", "Custom color"],
   ["如期", "Days"],
   ["筛选", "Filters"], ["收藏库", "Collection"], ["作品", "Works"], ["观看记录", "Viewings"], ["尚无观看记录。", "No viewings recorded yet."],

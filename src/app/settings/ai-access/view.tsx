@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Clock, Link2 } from "reicon-react";
-import { PageHeading } from "@/components/page-heading";
+import { ChevronRight, Link2 } from "reicon-react";
+import { SettingsDetail } from "@/components/settings-detail";
 import { ErrorNotice } from "@/components/error-notice";
 import { Disclosure } from "@/components/disclosure";
 import { dateInEvaOrbit } from "@/lib/time";
@@ -78,9 +78,9 @@ function ScopePicker({ title, choices, selected, all, change, locked }: {
   </fieldset>;
 }
 
-function Editor({ connection, permissions, projects, trackers, onSaved }: {
+function Editor({ connection, permissions, projects, trackers, onSaved, onHistory }: {
   connection: AgentConnection; permissions: AgentPermission[]; projects: Choice[]; trackers: Choice[];
-  onSaved: (message: string) => void;
+  onSaved: (message: string) => void; onHistory: () => void;
 }) {
   const router = useRouter();
   const original = savedPolicy(connection.policy, permissions);
@@ -132,7 +132,7 @@ function Editor({ connection, permissions, projects, trackers, onSaved }: {
       {connection.state === "active" && <button className="button secondary" type="button" disabled={pending} onClick={() => apply("pause")}>暂停访问</button>}
       {connection.state === "paused" && <button className="button secondary" type="button" disabled={pending} onClick={() => apply("resume")}>恢复访问</button>}
       <button className={styles.revoke} type="button" disabled={pending} onClick={() => setReview("revoke")}>撤销连接</button>
-      <a className={styles.historyLink} href="#agent-history">查看访问记录</a>
+      <button type="button" className={`text-button ${styles.historyLink}`} onClick={onHistory}>查看访问记录</button>
     </div>
     {review === "revoke" && <section role="group" aria-label="确认撤销" className={styles.review}>
       <h3>撤销 {connection.name} 的访问？</h3>
@@ -146,14 +146,14 @@ function Editor({ connection, permissions, projects, trackers, onSaved }: {
       <button className="button secondary" type="button" disabled={pending} onClick={() => setDraft({ ...emptyPolicy,
         permissions: ["inbox:create", "inbox:search", "inbox:get"] })}>载入 Hermes 收件权限</button>}
     <form className={styles.form} onSubmit={(event) => { event.preventDefault(); setFeedback(undefined); setReview("save"); }}>
-      <h3>允许的功能</h3>
+      <Disclosure className={styles.disclosure} title="功能权限" description={`已选择 ${selected.length} 项权限`}>
       <div className={styles.featureGrid}>{commonFeatures.map(feature)}</div>
       <Disclosure className={styles.disclosure} title="更多功能" trailing={selectedMore > 0 ? `已在 ${selectedMore} 个模块授权` : undefined}>
         <div className={styles.featureGrid}>{moreFeatures.map(feature)}</div>
       </Disclosure>
+      </Disclosure>
       <p className={styles.quiet}>永久删除、付款和正式记忆写入由你在 EvaOrbit 中操作。</p>
-      {(anyProjects || anyTrackers || anyInbox) && <section className={styles.ranges} aria-label="数据范围">
-        <h3>数据范围</h3>
+      {(anyProjects || anyTrackers || anyInbox) && <Disclosure className={styles.disclosure} title="数据范围" description="项目、Tracker 与收件访问范围">
         {anyProjects && <ScopePicker title="项目" choices={projects} selected={draft.projectIds} all={draft.allProjects}
           change={(projectIds, allProjects) => patch({ projectIds, allProjects })} locked={pending} />}
         {anyTrackers && <ScopePicker title="Tracker" choices={trackers} selected={draft.trackerIds} all={draft.allTrackers}
@@ -168,7 +168,7 @@ function Editor({ connection, permissions, projects, trackers, onSaved }: {
           </label>)}</div>
           <p>项目验收仍在 EvaOrbit 网页中由用户确认。</p>
         </fieldset>}
-      </section>}
+      </Disclosure>}
       <Disclosure className={styles.disclosure} title="连接名称与有效期">
         <div className={styles.advancedGrid}>
           <label className="field"><span>显示名称</span><input value={name} maxLength={100} required disabled={pending} onChange={(event) => setName(event.target.value)} /></label>
@@ -194,13 +194,13 @@ function Editor({ connection, permissions, projects, trackers, onSaved }: {
 export function AiAccessView(props: ViewProps) {
   const { connections, selectedId, permissions, lastSeen, events, nextBefore, onHistoryPage } = props;
   const selected = connections.find(({ client_id }) => client_id === selectedId);
+  const [historyOpen, setHistoryOpen] = useState(onHistoryPage);
   const [feedback, setFeedback] = useState<AccessActionState>();
   const [saved, setSaved] = useState<{ clientId: string; message: string }>();
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const accessUrl = selected ? `/settings/ai-access?connection=${selected.client_id}` : "/settings/ai-access";
-  return <div className={`page settings-detail-page ${styles.page}`}>
-    <PageHeading eyebrow="" title="AI 访问管理" description="选择每个 AI 助手能查看和处理的内容。" />
+  return <SettingsDetail className={styles.page} title="AI 访问管理" description="选择每个 AI 助手能查看和处理的内容。">
     <div className={styles.layout}>
       <section className={styles.connections} aria-labelledby="agent-connections">
         <h2 id="agent-connections">连接</h2>
@@ -231,11 +231,11 @@ export function AiAccessView(props: ViewProps) {
           {selected.authorized_at && <p className={styles.quiet}>首次授权 {dateFormat.format(new Date(selected.authorized_at))}
             {selected.expires_at ? ` · 有效至 ${dateInEvaOrbit(new Date(Date.parse(selected.expires_at) - 1))}` : ""}</p>}
           <Editor key={`${selected.client_id}:${selected.revision}`} connection={selected} permissions={permissions} projects={props.projects} trackers={props.trackers}
+            onHistory={() => { setHistoryOpen(true); requestAnimationFrame(() => document.getElementById("agent-history")?.scrollIntoView({block:"nearest"})); }}
             onSaved={(message) => setSaved({ clientId: selected.client_id, message })} />
           {saved?.clientId === selected.client_id && <p role="status" className={styles.quiet}>{saved.message}</p>}
         </section>
-        <section className={styles.panel} aria-labelledby="agent-history">
-          <header><h2 id="agent-history">访问记录</h2><Clock size={19} weight="Outline" aria-hidden="true" /></header>
+        <Disclosure id="agent-history" className={styles.disclosure} title="访问记录" description={`当前 ${events.length} 条记录`} open={historyOpen} onOpenChange={setHistoryOpen}>
           {events.length ? <ol className={styles.history}>{events.map((event) => {
             const label = permissions.find(({ key }) => key === `${event.resource}:${event.operation}`)?.label ??
               operationLabels[event.operation] ?? "访问功能";
@@ -250,8 +250,8 @@ export function AiAccessView(props: ViewProps) {
             {onHistoryPage && <Link className="button secondary" href={accessUrl}>返回最新</Link>}
             {nextBefore && <Link className="button secondary" href={`${accessUrl}&before=${nextBefore}`}>更早记录</Link>}
           </nav>}
-        </section>
+        </Disclosure>
       </div>}
     </div>
-  </div>;
+  </SettingsDetail>;
 }

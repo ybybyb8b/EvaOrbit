@@ -57,6 +57,7 @@ try{
   await page.emulateMedia({colorScheme:"dark"});
   await page.waitForFunction(()=>document.documentElement.dataset.mode==="dark");
   assert.equal(await page.locator("html").getAttribute("data-theme"),"vintage");
+  await page.getByRole("button",{name:/^Language & type/}).click();
   for(const [label,token] of [["仓耳华新体","canger"],["霞鹜文楷","lxgw"],["刻宋","alimama"],["仓耳玄三","ibm"]]) {
     await page.getByRole("button",{name:new RegExp("^"+label)}).click();
     await page.waitForFunction(token=>document.documentElement.dataset.chineseFont===token,token);

@@ -43,7 +43,7 @@ test("Vintage colorways survive persistence and first paint in both shells",()=>
  const root={dataset:{},style:{}},meta={setAttribute:(key,value)=>meta[key]=value};
  runInNewContext(readFileSync("public/theme-init.js","utf8"),{document:{documentElement:root,querySelector:()=>meta},localStorage:f.storage,matchMedia:()=>({matches:true})});
  assert.equal(root.dataset.vintageColorway,value.vintageColorway);assert.equal(f.storedAppearancePreferences().vintageColorway,value.vintageColorway);
- assert.equal(meta.content,mode==="light"?(vintageColorway==="oat-plum"?"#f1eee6":"#f2f3f5"):(vintageColorway==="oat-plum"?"#25232a":"#202124"));
+ assert.equal(meta.content,mode==="light"?(vintageColorway==="oat-plum"?"#f1eee6":"#f2f3f5"):(vintageColorway==="oat-plum"?"#222222":"#202124"));
  }
 });
 
@@ -59,4 +59,23 @@ test("Oat & Plum text and controls retain contrast on every base surface",()=>{
  assert(contrast(colors["action-primary"],colors["action-primary-ink"])>=4.5);
  for(const background of ["surface-card","surface-soft","surface-tint"])assert(contrast(colors["border-control"],colors[background])>=3,"control boundary on "+background);
  }
+});
+
+test("Oat & Plum dark surfaces share neutral gray bases and retain distinct accents",()=>{
+ const css=readFileSync("src/app/vintage-theme.css","utf8");
+ const block=css.match(/html\[data-design-theme="vintage"\]\[data-theme\]\[data-mode="dark"\]\[data-vintage-colorway="oat-plum"\]\s*\{([^}]+)\}/)[1];
+ const hex=Object.fromEntries([...block.matchAll(/--([\w-]+):(#\w{6})[;]/g)].map(m=>[m[1],m[2]]));
+ const rgb=Object.fromEntries([...block.matchAll(/--([\w-]+):(\d+ \d+ \d+)[;]/g)].map(m=>[m[1],m[2]]));
+ const channels=value=>value.slice(1).match(/../g).map(part=>parseInt(part,16));
+ for(const role of ["canvas","card","raised","soft","tint","warm","lavender"]){
+  const values=channels(hex["surface-"+role]);assert.equal(new Set(values).size,1,role+" must remain neutral");
+  if(rgb["surface-"+role+"-rgb"])assert.equal(rgb["surface-"+role+"-rgb"],values.join(" "),role+" opacity layers must match");
+ }
+ for(const role of ["shell","header","chat"])assert.equal(rgb["surface-"+role+"-rgb"],channels(hex["surface-canvas"]).join(" "));
+ assert(channels(hex["surface-canvas"])[0]<channels(hex["surface-card"])[0]);
+ assert(channels(hex["surface-card"])[0]<channels(hex["surface-raised"])[0]);
+ const plum=channels(hex["accent-primary"]),blue=channels(hex["state-info"]);
+ assert(plum[2]>plum[1]&&plum[0]>plum[1],"Plum remains recognisable");
+ assert.equal(hex["state-info"],"#bdcfe2","Mist Blue retains the supplied pigment");
+ assert(blue[2]-blue[0]>30,"Mist Blue remains a visible accent");
 });

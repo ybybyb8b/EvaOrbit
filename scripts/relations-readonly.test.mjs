@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 
-test('Relations reads actual people/photos/notes/ledger without writes and refuses incomplete or corrupt balances',()=>{
+test('Relations reads actual people/photos/notes/ledger without writes, paginates complete ledgers and refuses corrupt balances',()=>{
  const dir=mkdtempSync(path.join(tmpdir(),'eo-relations-readonly-'));
  try{
   const result=spawnSync(process.execPath,['--experimental-loader',pathToFileURL(path.resolve('scripts/typescript-test-loader.mjs')).href,'--input-type=module','--eval',String.raw`
@@ -35,7 +35,20 @@ test('Relations reads actual people/photos/notes/ledger without writes and refus
    for(const {name} of db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'rel_no_%'").all())db.exec('DROP TRIGGER "'+name+'"');
    const r=await getRepository();
    for(let i=0;i<498;i++)await r.createRelationEvent({eventType:'interaction',title:'Bounded ledger '+i,note:null,occurredAt:snapshot.capturedAt,occurredHasExplicitTime:true,currency:'CNY',totalAmountMinor:null,isInPerson:false,parties:[{key:'self',partyType:'self',personId:null,shareAmountMinor:null,paidAmountMinor:null},{key:'a',partyType:'person',personId:alice.id,shareAmountMinor:null,paidAmountMinor:null}],items:[],flows:[]});
-   await assert.rejects(getRelationsReadonlySnapshot('a'),/read limit/);
+   for(let i=0;i<1000;i++)await r.createPersonMemoryNote(alice.id,'Paged note '+i);
+   const paged=await getRelationsReadonlySnapshot('a'),detail=paged.details.find(d=>d.person.id===alice.id);
+   assert.equal(detail.events.length,500);assert.equal(new Set(paged.details.flatMap(d=>d.events.map(e=>e.id))).size,501);
+   assert.equal(detail.memoryNotes.length,1001);assert.equal(detail.balance.settlementMinor,3000);
+   assert.equal(new Set(detail.events.map(e=>e.id)).size,500);
+   const sharp=(await import('sharp')).default,fs=await import('node:fs/promises'),path=await import('node:path'),{randomBytes}=await import('node:crypto');
+   const originalPhoto=await sharp(randomBytes(512*512*3),{raw:{width:512,height:512,channels:3}}).png().toBuffer();
+   assert(originalPhoto.length>64*1024);
+   const photoFile=path.join(process.env.EVAORBIT_RELATION_PHOTO_DIR,alice.id+'.png');await fs.writeFile(photoFile,originalPhoto);
+   const small=await getRelationsReadonlySnapshot('a'),image=small.people.find(p=>p.id===alice.id).photoPath;
+   assert.match(image,/^data:image\/webp;base64,/);assert(Buffer.from(image.split(',')[1],'base64').length<=64*1024);
+   assert.deepEqual(await fs.readFile(photoFile),originalPhoto,'original photos stay untouched');
+   await r.createPersonMemoryNote(alice.id,'x'.repeat(8*1024*1024));
+   await assert.rejects(getRelationsReadonlySnapshot('a'),/cache limit/);
    db.close();
   `],{encoding:'utf8',env:{...process.env,EVAORBIT_DATA_BACKEND:'sqlite',EVAORBIT_SQLITE_PATH:path.join(dir,'test.db'),EVAORBIT_RELATION_PHOTO_DIR:path.join(dir,'photos'),VERCEL:''}});
   assert.equal(result.status,0,result.stderr||result.stdout);

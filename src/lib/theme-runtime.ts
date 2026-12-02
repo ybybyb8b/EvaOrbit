@@ -17,7 +17,7 @@ export function applyAppearance(appearanceMode: AppearanceMode, vintageColorway?
   root.dataset.vintageColorway = normalizeVintageColorway(vintageColorway ?? root.dataset.vintageColorway);
   root.style.colorScheme = resolvedMode;
   const oat = root.dataset.vintageColorway === "oat-plum";
-  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", resolvedMode === "dark" ? oat ? "#25232a" : "#202124" : oat ? "#f1eee6" : "#f2f3f5");
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", resolvedMode === "dark" ? oat ? "#222222" : "#202124" : oat ? "#f1eee6" : "#f2f3f5");
   window.dispatchEvent(new CustomEvent("evaorbit:appearance-applied", { detail: { appearanceMode, resolvedMode } }));
 }
 

@@ -55,10 +55,10 @@ export function BackupExportCard({ onExport }: { onExport?: () => Promise<void> 
   }
 
   return <section ref={copyScope} className="backup-export-card">
-    <div><span className="eyebrow">PORTABLE BACKUP</span><h2>{onExport ? english ? "Export local Tracker data" : "导出本机 Tracker 数据" : english ? "Export business data" : "导出完整业务数据"}</h2><p>{onExport ? english ? "Includes this account’s original isolated records and editing replica, with both queues. Other modules’ read-only caches are not included." : "包含本账户原有隔离记录、独立编辑副本及两套队列，不包含其他模块的只读缓存。" : english ? "Export cloud business data as JSON for recovery into an independent SQLite database. Keys, credentials and HealthKit data are excluded." : "生成单个 JSON 文件，用于恢复到独立的本地开发 SQLite。导出只读取线上数据，不包含密钥、登录凭证、设备凭证或 HealthKit 数据。"}</p></div>
+    <div><h2>{onExport ? english ? "Local Tracker backup" : "本机 Tracker 备份" : english ? "Business data backup" : "业务数据备份"}</h2><p>{onExport ? english ? "Export this account’s Tracker records and unsynced changes. Other modules’ downloaded caches are excluded." : "导出本账户的 Tracker 记录与未同步修改，不包含其他模块的下载缓存。" : english ? "Download cloud business records as a JSON file for independent recovery." : "将云端业务记录下载为 JSON 文件，用于独立恢复。"}</p></div>
     <div className="backup-export-actions">
       <span>{lastExportedAt ? `${english ? "Last export: " : "最近导出："}${new Date(lastExportedAt).toLocaleString(english ? "en" : "zh-CN")}` : english ? "Not exported on this device yet" : "尚未在此设备导出"}</span>
-      <button className="primary-button" type="button" disabled={status === "exporting"} onClick={exportBackup}>{status === "exporting" ? english ? "Exporting…" : "正在导出…" : "Export backup"}</button>
+      <button className="button primary" type="button" disabled={status === "exporting"} onClick={exportBackup}>{status === "exporting" ? english ? "Exporting…" : "正在导出…" : english ? "Export backup" : "导出备份"}</button>
       {status === "error" ? <ErrorNotice>{error}</ErrorNotice> : null}
     </div>
   </section>;
