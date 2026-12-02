@@ -46,7 +46,7 @@ final class HostConfigurationTests: XCTestCase {
         XCTAssertTrue(NativeBridge.bootstrapScript.contains("evaorbit:native-ready"))
         XCTAssertEqual(NativeBridge.supportedMethods, Set([
             "host.ping", "host.getInfo", "host.notifyDataChanged", "navigation.openExternal",
-            "appearance.setPreference",
+            "appearance.setPreference", "location.current",
             "haptic.play",
             "healthkit.getStatus", "healthkit.requestAuthorization", "healthkit.syncNow",
             "healthkit.configureCredential", "healthkit.clearCredential",
