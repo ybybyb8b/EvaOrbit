@@ -1,4 +1,5 @@
 "use client";
+import {PageTitle} from "@/components/page-navigation-heading";
 import {useFormPreview} from "@/components/form-preview";
 import {useHealthData} from "@/components/health-data-context";
 import { ErrorNotice } from "@/components/error-notice";
@@ -52,7 +53,7 @@ export function HealthRecordDetailContent({ initial,navigation }: { initial: Hea
   }
 
   return <div ref={copyScope} className="page health-page health-detail-page">
-    <header className="health-detail-header"><div><span className="eyebrow">{healthRecordTypeLabels[record.type]}</span><h1>{record.title}</h1><div className="health-detail-meta">{healthRecordUsesStatus(record.type) && <span className={`health-status-pill ${record.status}`}>{healthRecordStatusLabels[record.status]}</span>}<time>{formatRecordMoment(record.occurredAt,record.occurredHasExplicitTime)}</time></div></div><span className="health-detail-header-icon"><Icon name="health" /></span></header>
+    <header className="health-detail-header"><div><span className="eyebrow">{healthRecordTypeLabels[record.type]}</span><PageTitle>{record.title}</PageTitle><div className="health-detail-meta">{healthRecordUsesStatus(record.type) && <span className={`health-status-pill ${record.status}`}>{healthRecordStatusLabels[record.status]}</span>}<time>{formatRecordMoment(record.occurredAt,record.occurredHasExplicitTime)}</time></div></div><span className="health-detail-header-icon"><Icon name="health" /></span></header>
     {message && <ToastNotice message={message} onShown={() => setMessage("")} />}
     {error && <ErrorNotice>{error}</ErrorNotice>}
     {editing && <FormSheet title="Edit health record" onClose={() => setEditing(false)} formId="health-record-detail-form" submitLabel="Save changes" busy={saving} submitDisabled={preview}><HealthRecordEditor formId="health-record-detail-form" editing={record} onSavingChange={setSaving} onCancel={() => setEditing(false)} onSaved={(next) => { setRecord(next); setEditing(false); setMessage("Health record saved"); }} /></FormSheet>}

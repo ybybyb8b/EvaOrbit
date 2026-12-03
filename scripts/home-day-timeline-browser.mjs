@@ -114,6 +114,30 @@ try {
   assert.notEqual(mainAxis.background, 'rgba(0, 0, 0, 0)');
   const times = await rows.evaluateAll(elements => elements.map(element => Number(element.dataset.time)));
   assert(times.every((time,index) => !index || times[index-1] >= time), "latest records appear first");
+  const spacing = await rows.evaluateAll(elements => elements.slice(0,-1).map(element => Number.parseFloat(getComputedStyle(element.parentElement).paddingBottom)));
+  assert(spacing.every(value=>value>=6&&value<=36),'spacing stays compact even across long spans');
+  const near = await rows.filter({hasText:'站起来伸展'}).evaluate(element=>Number.parseFloat(getComputedStyle(element.parentElement).paddingBottom));
+  const far = await rows.filter({hasText:'午餐'}).evaluate(element=>Number.parseFloat(getComputedStyle(element.parentElement).paddingBottom));
+  assert(far>near+25,'longer time gaps remain more open than nearby records');
+  const gaps=timeline.locator('[data-time-gap]');
+  assert.match(await gaps.last().innerText(),/间隔 90 分钟/);
+  const gapAlignment=await gaps.last().evaluate(element=>{
+    const label=element.getBoundingClientRect(),dot=element.parentElement.querySelector('[data-timeline-dot]').getBoundingClientRect();
+    return Math.abs(label.x+label.width/2-dot.x-dot.width/2);
+  });
+  assert(gapAlignment<1,'long-gap labels are centered on the timeline axis');
+  async function checkGapClearance() {
+    const collisions=await timeline.locator('[data-time-gap]').evaluateAll(labels=>labels.flatMap(label=>{
+      const bounds=label.getBoundingClientRect();
+      const records=[label.parentElement,label.parentElement.nextElementSibling].filter(Boolean);
+      return records.flatMap(record=>[...record.querySelectorAll('[class*="entryCopy"] > *')].filter(text=>{
+        const other=text.getBoundingClientRect();
+        return bounds.left<other.right&&bounds.right>other.left&&bounds.top<other.bottom&&bounds.bottom>other.top;
+      }).map(text=>text.textContent));
+    }));
+    assert.deepEqual(collisions,[],'gap labels never cover neighboring source labels, titles or times');
+  }
+  await checkGapClearance();
   const shared = rows.filter({hasText:"热拿铁"});
   assert.equal(await shared.count(),1);
   assert.equal(await shared.getByText("站起来伸展",{exact:true}).count(),0,"each event retains an independent node");
@@ -168,11 +192,13 @@ try {
   await writing.click();
   const expanded = timeline.locator('[data-expanded="true"]');
   await expanded.getByRole('button',{name:'解读规则',exact:true}).waitFor();
-  assert.match(await expanded.innerText(),/09:30 → 11:00/);
+  assert.equal(await expanded.locator('[class*="listDetails"] [class*="detailTime"]').count(),0,'expanded details do not repeat the summary time');
+  assert.equal(await expanded.locator('[class*="listDetails"] [class*="detailSource"]').count(),0,'expanded details do not repeat the source');
   await checkBandGeometry();
   const associated=timeline.locator('[data-timeline-card="calendar:22"] > button');
   await associated.click();
   await expanded.getByText('阅读原始记录备注',{exact:true}).waitFor();
+  assert.equal(await expanded.getByText('Library · Second floor',{exact:true}).count(),0,'location is hidden in associated details');
   assert.equal(await expanded.count(),1);
   assert.equal(await page.getByRole('dialog').count(),0);
   await associated.press('Escape');
@@ -181,6 +207,7 @@ try {
     await page.locator('html').evaluate((element,mode)=>{element.dataset.mode=mode;},mode);
     await page.setViewportSize({width,height:874});
     await checkBandGeometry();
+    await checkGapClearance();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert(await longTitle.evaluate(element=>element.scrollHeight<=element.clientHeight+1));
     const record=timeline.locator('[data-timeline-card="calendar:22"]');
@@ -199,7 +226,8 @@ try {
   await timeline.getByRole('button',{name:'再显示 1 条'}).click();
   const dateOnly=timeline.getByRole('button',{name:/无时刻记录 4/});
   await dateOnly.click();
-  await timeline.locator('[data-expanded="true"]').getByText('仅日期',{exact:true}).waitFor();
+  assert.equal(await dateOnly.getAttribute('aria-expanded'),'true');
+  assert.equal(await timeline.locator('[data-expanded="true"] [class*="listDetails"]').getByText('仅日期',{exact:true}).count(),0,'date-only status remains in the summary');
   await page.emulateMedia({reducedMotion:'reduce'});
   await dateOnly.press('Escape');
   assert.equal(await dateOnly.getAttribute('aria-expanded'),'false');

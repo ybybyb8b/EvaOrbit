@@ -1,4 +1,5 @@
 "use client";
+import {PageTitle} from "@/components/page-navigation-heading";
 import { ErrorNotice } from "@/components/error-notice";
 import { fetchMemoryPages } from "@/lib/memory-page-client";
 import { responseError } from "@/lib/response-error";
@@ -66,7 +67,7 @@ export function MemoView({ initial }: { initial: Memo[] }) {
 
   return <div className={`page ${styles.echo}`}>
     <header className={styles.masthead}>
-      <h1 className={styles.innerTitle}>{english ? "Memos" : "碎片"}</h1>
+      <PageTitle className={styles.innerTitle}>{english ? "Memos" : "碎片"}</PageTitle>
       <MemoCapture knownTags={knownTags} onSaved={load} />
     </header>
     {error && <ErrorNotice role="alert">{error}</ErrorNotice>}

@@ -1,3 +1,4 @@
+import {PageTitle} from "@/components/page-navigation-heading";
 import {registerLocalRefresh} from "./refresh";
 import {useLocalInitialPath} from "./routes";
 import {LocalBackAction} from "./navigation-header";
@@ -37,7 +38,7 @@ export function SubscriptionsWorkspace({account,platform}:{account:LocalAccount;
   return <><LocalBackAction onBack={id?()=>navigate("/subscriptions"):undefined}/><div className="page local-subscriptions-status"><LocalDownloadStatus module="Subscriptions" capturedAt={snapshot?.capturedAt} busy={busy} error={error}  refresh={()=>window.dispatchEvent(new Event("eo:subscriptions-refresh"))}/>{error&&<ErrorNotice>{error}</ErrorNotice>}</div>
     {!snapshot?busy?<PageLoading title="订阅" englishTitle="Subscriptions"/>:<div className="page"><p>Subscriptions has not been downloaded. Connect and refresh to make it available offline.</p></div>:<Navigate.Provider value={navigate}><SubscriptionsDataProvider read={read} Link={LocalSubscriptionLink} iconSources={snapshot.iconSources} libraryIconSources={snapshot.libraryIconSources}><FormPreview>
 
-      {library?snapshot.library?<SoftwareLibraryView initial={snapshot.library}/>:<div className="page"><h1>Software library</h1><SubscriptionSections active="library"/><p>Connect and refresh Subscriptions to download your software library.</p><button className="button secondary" onClick={()=>window.dispatchEvent(new Event("eo:subscriptions-refresh"))}>Refresh</button></div>:!id?<SubscriptionsContent initialView={initialView} initial={snapshot.items} payments={snapshot.items.flatMap(item=>item.payments)} today={dateInEvaOrbit()}/>:item?<SubscriptionDetailView key={item.id} initial={item}/>:<div className="page"><p>This subscription is not in the downloaded snapshot.</p></div>}
+      {library?snapshot.library?<SoftwareLibraryView initial={snapshot.library}/>:<div className="page"><PageTitle>Software library</PageTitle><SubscriptionSections active="library"/><p>Connect and refresh Subscriptions to download your software library.</p><button className="button secondary" onClick={()=>window.dispatchEvent(new Event("eo:subscriptions-refresh"))}>Refresh</button></div>:!id?<SubscriptionsContent initialView={initialView} initial={snapshot.items} payments={snapshot.items.flatMap(item=>item.payments)} today={dateInEvaOrbit()}/>:item?<SubscriptionDetailView key={item.id} initial={item}/>:<div className="page"><p>This subscription is not in the downloaded snapshot.</p></div>}
     </FormPreview></SubscriptionsDataProvider></Navigate.Provider>}
   </>;
 }

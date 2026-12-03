@@ -65,6 +65,7 @@ export type HomeCompletedItem = {
 };
 
 export interface HomeDayOverview {
+  headsUp?: import("./home-heads-up").HomeHeadsUp[];
   importantDates?: import("./important-dates").ImportantDate[];
   date: string;
   events: TimelineEvent[];

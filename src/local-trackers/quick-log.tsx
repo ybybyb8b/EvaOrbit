@@ -1,3 +1,4 @@
+import {TRACKER_OFFLINE_WRITES} from "./tracker-write-mode";
 import {OnlineForms,useOnlineReader,useOnlineBusiness} from "./online-business";
 import {useBusinessRequest} from "@/components/business-request-context";
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,type ComponentProps} from "react";
@@ -61,7 +62,7 @@ export function LocalQuickLog({account,platform}:{account:LocalAccount;platform:
     return()=>{alive=false;clearInterval(timer);window.removeEventListener("online",refresh);window.removeEventListener("evaorbit:native-active",refresh);document.removeEventListener("visibilitychange",refresh);};
   },[account,platform,store,readOnly]);
   function syncSaved(){
-    showActionToast(english?"Saved on this device.":"已保存到本机");close();
+    showActionToast(TRACKER_OFFLINE_WRITES||isPreviewAccount(account)?(english?"Saved on this device.":"已保存到本机"):(english?"Saved online.":"已在线保存"));close();
     void action?.onSaved?.();
     if(!readOnly&&!isPreviewAccount(account))void synchronizeTrackerSession(account,platform).catch(()=>{});
   }
@@ -101,13 +102,13 @@ export function LocalQuickLog({account,platform}:{account:LocalAccount;platform:
     const row=trackers.find(item=>item.id===id);if(!row||saving.current)return;
     if(readOnly||!canEditTrackerRecord(row)||!row.payload.quickCaptureEnabled){setSelectedId(id);return;}
     saving.current=true;setLoading(true);setError("");
-    try{await saveLocalTrackerEntry(store,row,{});syncSaved();}
+    try{await saveLocalTrackerEntry(store,row,{},undefined,{account,platform});syncSaved();}
     catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
     finally{saving.current=false;setLoading(false);}
   }
   const trackerEditor=selected&&<TrackerEntryEditor trackerId={selected.serverId??0} initialDate={date} fields={state.records.filter(row=>row.resourceType==="tracker_field"&&belongs(row,selected)).map(asField).sort((a,b)=>a.sortOrder-b.sortOrder)} onClose={close} onSaved={syncSaved} saveRecord={async input=>{
     if(readOnly||platform.readOnly(account))throw new Error("Read-only mode cannot save");
-    await saveLocalTrackerEntry(store,selected,input);
+    await saveLocalTrackerEntry(store,selected,input,undefined,{account,platform});
   }}/>;
   const options=action?.picker?QUICK_LOG_OPTIONS.filter(option=>option.kind===action.picker):QUICK_LOG_OPTIONS;
   return <>

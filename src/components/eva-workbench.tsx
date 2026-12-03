@@ -1,4 +1,5 @@
 "use client";
+import {PageTitle,PageNavigationActions} from "@/components/page-navigation-heading";
 import { Disclosure } from "./disclosure";
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ComponentProps } from "react";
 import { useBusinessRequest } from "./business-request-context";
@@ -75,8 +76,8 @@ export function EvaWorkbench({ LinkComponent = Anchor }: { LinkComponent?: Compo
     row.missingCache += call.cached === null ? 1 : 0; row.cost += call.cost ?? 0; row.missingCost += call.cost === null ? 1 : 0; row.count++; grouped.set(key, row);
   }
   return <div className={`page ${styles.workbench}`}>
-    <header className={styles.heading}><div><h1>Eva</h1><p>{t("Your papers.", "纸条与待办。")}</p></div>
-      <label className={styles.switch}><input type="checkbox" role="switch" aria-label={t("Eva background sorting", "Eva 后台整理")} checked={data?.settings.enabled ?? false} disabled={busy || readonly || !data} onChange={e => void act({ action: "settings", enabled: e.target.checked })} /><span>{data?.settings.enabled ? t("Eva is on", "Eva 已开启") : t("Eva is off", "Eva 已关闭")}</span></label>
+    <header className={styles.heading}><PageTitle>Eva</PageTitle>
+      <PageNavigationActions><label className={styles.switch}><input type="checkbox" role="switch" aria-label={t("Eva background sorting", "Eva 后台整理")} checked={data?.settings.enabled ?? false} disabled={busy || readonly || !data} onChange={e => void act({ action: "settings", enabled: e.target.checked })} /><span>{data?.settings.enabled ? t("Eva is on", "Eva 已开启") : t("Eva is off", "Eva 已关闭")}</span></label></PageNavigationActions>
     </header>
     <div className={styles.toolbar}><div className={styles.tabs}><button aria-pressed={tab === "activity"} onClick={() => setTab("activity")}>{t("Papers", "纸条与整理")}</button><button aria-pressed={tab === "usage"} onClick={() => setTab("usage")}>{t("Usage & cost", "用量与费用")}</button></div><button className="button primary" onClick={() => setPaper(true)}>{t("Leave a paper", "放一张纸条")}</button></div>
     {readonly && <p>{t("Connect your account to use Eva.", "连接账户后可以使用 Eva。")}</p>}

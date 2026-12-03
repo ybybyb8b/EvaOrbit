@@ -242,6 +242,8 @@ export interface EvaOrbitRepository {
 
   getDashboardSummary(): Promise<DashboardSummary>;
   getUiPreferences(): Promise<UiPreferences>;
+  getNavigationOrder(): Promise<string[]>;
+  updateNavigationOrder(order: string[]): Promise<string[]>;
   getLifeDayStart(): Promise<string>;
   listSleepSamples(range: { from: string; to: string }): Promise<SleepSample[]>;
   updateLifeDayStart(time: string): Promise<void>;

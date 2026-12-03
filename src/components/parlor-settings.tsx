@@ -14,6 +14,8 @@ import {ParlorAppearanceSheet,ParlorAppearanceControls,useParlorAppearance} from
 import {ParlorContext} from "./parlor-context";
 import {ParlorMemory,ParlorBackup} from "./parlor-memory";
 import {Disclosure} from "./disclosure";
+import {NavigationBackControl} from "./navigation-back-control";
+import {PageNavigationBackAction,usePageTitleInNavigation} from "./page-navigation-heading";
 import {PageHeading} from "./page-heading";
 
 const descriptions: Record<string,string> = {appearance:"Avatars, backgrounds and message bubbles",providers:"Connections, credentials and text models",personas:"Identity and conversation preferences",memory:"Long-term memory and persona scope",context:"History, summaries and context budget",groups:"Participants and discussion rounds",tools:"Not available yet",usage:"Where to find usage and cost",privacy:"On-device storage and backups"};
@@ -35,11 +37,11 @@ export function ParlorSettings({accountId,back,initialSection="",appearance,onCo
   const native=Boolean(supported&&accountId);
   const [section,setSection]=useState(initialSection),[state,setState]=useState<EvaState|null>(null),[error,setError]=useState("");
   useEffect(()=>{let active=true;const load=()=>{if(native&&accountId)void evaCall<EvaState>(accountId,"ai.getState").then(value=>{if(active)setState(value);}).catch(reason=>{if(active)setError(reason.message);});};const update=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.accountId===accountId&&detail.eventType!=="progress")load();};load();window.addEventListener("evaorbit:ai",update);return()=>{active=false;window.removeEventListener("evaorbit:ai",update);};},[native,accountId]);
+  const inNavigation=usePageTitleInNavigation();
   const selected=sections.find(s=>s.id===section);
   const pending=!["appearance","providers","personas","memory","context","groups","usage","privacy"].includes(section);
   return <section className={`page settings-detail-page ${styles.settingsPage}`} data-parlor-settings>
-    <div className={styles.settingsBack}>{section?<button className="text-button" onClick={()=>setSection("")}>{t("All Parlor settings","返回 Parlor 设置")}</button>:back}</div>
-    <PageHeading eyebrow="" title={selected?t(selected.name,selected.zh):t("Parlor settings","Parlor 设置")} description={selected?t(descriptions[selected.id],selected.description):t("Customize conversations, models and on-device data.","管理对话体验、模型与本机数据。")} />
+    <PageNavigationBackAction onBack={inNavigation&&section?()=>setSection(""):null}/><div className="compact-inline-navigation">{!inNavigation&&(section?<NavigationBackControl onClick={()=>setSection("")}/>:back)}<PageHeading eyebrow="" title={selected?t(selected.name,selected.zh):t("Parlor settings","Parlor 设置")} /></div>
     {error&&<ParlorErrorNotice inline error={error}/>}
     {!section?<><nav className={styles.settingsDirectory} aria-label={t("Parlor settings","Parlor 设置")}>
       {sectionGroups.map(group=><Disclosure key={group.title} className="settings-help" title={t(group.title,group.zh)} description={group.ids.filter(id=>id!=="tools").map(id=>{const item=sections.find(s=>s.id===id)!;return t(item.name,item.zh);}).join(" · ")}>

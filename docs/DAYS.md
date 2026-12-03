@@ -71,6 +71,7 @@ eo_search({resource:"important_date_category"})
 - `background` 是完整替换对象：none；solid + color；gradient + color/secondary；photo + x/y 0—100、shade 0—1、zoom 1—3（默认 1）。颜色为 #RRGGBB。新增照片需 image data URL，修改裁切时省略 image 保留原图；省略 background 保留现有设置。
 - 浏览器接受最大 20 MiB 的 JPG/PNG/WebP，压缩为最长边不超过 1024、小于 100 KB（100,000 字节） 的 JPEG，与事件原子保存。保存后保留压缩原图，可重新裁切，不因每次裁切破坏性重采样。表单裁切预览为 4:5，支持拖动、位置、缩放和遮罩，用于首页卡片。展开预览按照片原始比例完整显示，不应用裁切或遮罩；名称、计数和日期位于照片下方，玻璃材质用于外框与信息区。
 - `important_dates.background_image` 与 md5 版本独立存储，列表、保存结果和 MCP 排除图片字节；账户隔离的 JSON `GET /api/important-dates/:id/background?v=版本` 按需读取，沿用账户绑定业务缓存。无缓存时退回主题材质，不阻断列表。
+- 本地 Days 进入时先通过既有 `cacheOnly` / Native `offline=true` 读取已下载列表和分类，再后台联网更新；刷新失败保留已显示内容，首次进入或缓存被逐出才等待下载。照片按带版本的路径优先读本机，缺少该版本再联网。沿用账户校验、卸载取消及请求版本保护，不改变原生接口或队列；安装包内 React 改动须新版 IPA 才生效。`scripts/days-cache-browser.mjs` 覆盖网络挂起时先显示、再次进入、后台更新、失败/离线、首次下载与账户隔离，以及既有 Native bridge 的缓存读取契约；尚未做 iPhone 真机验证。
 - 点击列表或置顶进入主题预览，外侧「编辑日子」打开原表单；复用 FormSheet 焦点、关闭和滚动管理，减少动态效果时移除形变。列表照片只作右侧低对比背景，置顶保持固定三张，长名称完整换行。
 - 分类在共享 SearchableSelect 内选择、新建及改色；`POST /api/important-dates/categories` 显式独立保存，取消事件不撤销已保存分类。颜色由分类共享，事件表单不再提交旧 categoryColor；既有 API/MCP 的显式 category_color 仍兼容。
 

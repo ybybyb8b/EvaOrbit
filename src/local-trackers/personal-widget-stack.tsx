@@ -1,3 +1,4 @@
+import {TRACKER_OFFLINE_WRITES} from "./tracker-write-mode";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { PersonalWidgetStack } from "@/components/personal-widget-stack";
 import type { WidgetEnvironment } from "@/components/widgets/widget-context";
@@ -39,7 +40,7 @@ export function LocalPersonalWidgetStack({ account, platform }: { account:LocalA
       save:async (id,input) => {
         const row=store.getSnapshot().records.find(item => item.resourceType === "tracker" && item.id === id);
         if(!row || platform.readOnly(account) || !canEditTrackerRecord(row))throw new Error(english ? "This Tracker is read-only" : "此观测暂时只读");
-        await saveLocalTrackerEntry(store,row,input);showActionToast(english ? "Saved on this device." : "已保存到本机");
+        await saveLocalTrackerEntry(store,row,input,undefined,{account,platform});showActionToast(TRACKER_OFFLINE_WRITES||isPreviewAccount(account)?(english ? "Saved on this device." : "已保存到本机"):(english?"Saved online.":"已在线保存"));
         if(!isPreviewAccount(account))void synchronizeTrackerSession(account,platform).catch(() => {});
       },
     },

@@ -1,9 +1,11 @@
 "use client";
 
+import {PageNavigationProvider,PageNavigationSlot} from "./page-navigation-heading";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {NavigationOrderProvider} from "./navigation-order-provider";
 import {AppSidebar,SpacesNavigation} from "./app-navigation";
 import { logout } from "@/app/login/actions";
 import { NativeNotificationReconciler } from "./native-notification-reconciler";
@@ -30,14 +32,14 @@ export function AppShell({ children, cloudMode, cacheScope }: { children: React.
     clearClientJsonCache();
     if (!cacheScope) { clearRememberedViews(); void clearPrivateSnapshots(); }
   }, [cacheScope]);
-  return <BottomLogProvider key={cacheScope ?? "anonymous"}><AppShellContent cloudMode={cloudMode} cacheScope={cacheScope}>{children}</AppShellContent></BottomLogProvider>;
+  return <PageNavigationProvider><BottomLogProvider key={cacheScope ?? "anonymous"}><NavigationOrderProvider enabled={Boolean(cacheScope)}><AppShellContent cloudMode={cloudMode} cacheScope={cacheScope}>{children}</AppShellContent></NavigationOrderProvider></BottomLogProvider></PageNavigationProvider>;
 }
 
 function AppShellContent({ children, cloudMode, cacheScope }: { children: React.ReactNode; cloudMode: boolean; cacheScope: string | null }) {
   const { english } = useLocale();
   const pathname = usePathname();
   const router = useRouter();
-  const inParlor = pathname === "/ai" || pathname.startsWith("/ai/");
+  const inParlor = pathname === "/ai";
   const hasPageBack = !inParlor && pathname !== "/" && pathname !== "/login" && pathname !== "/native" && !pathname.startsWith("/oauth/");
   const hasGlobalHeader = !inParlor && pathname !== "/login";
   const previousUrlRef = useRef<string | null>(null);
@@ -87,10 +89,10 @@ function AppShellContent({ children, cloudMode, cacheScope }: { children: React.
         {cloudMode&&<form action={logout}><button className="sidebar-logout" type="submit">{english?"Sign out":"退出登录"}</button></form>}
       </>}/>
       <main className={`main-content${hasPageBack ? " has-page-back" : ""}`}>
-        {hasPageBack && <header className="desktop-page-navigation"><PageBackButton /></header>}
+        {hasPageBack && <header className="desktop-page-navigation"><PageBackButton /><PageNavigationSlot kind="title" desktop/><PageNavigationSlot kind="actions" desktop/></header>}
         {children}
       </main>
-      {!inParlor && <SpacesNavigation pathname={pathname} LinkComponent={Link} onOpenChange={setSpacesDrawerMounted} renderTrigger={trigger=>hasGlobalHeader?<header ref={globalHeaderRef} className="mobile-global-header">{hasPageBack&&<PageBackButton/>}{trigger}</header>:trigger}/>}
+      {!inParlor && <SpacesNavigation pathname={pathname} LinkComponent={Link} onOpenChange={setSpacesDrawerMounted} renderTrigger={trigger=>hasGlobalHeader?<header ref={globalHeaderRef} className="mobile-global-header">{hasPageBack&&<><PageBackButton/><PageNavigationSlot kind="title"/><PageNavigationSlot kind="actions"/></>}{!hasPageBack&&<div className="home-header-leading" data-home-weather-slot/>}{trigger}</header>:trigger}/>}
       {!inParlor && <>
         <MobileBottomNavigation pathname={pathname} LinkComponent={Link} />
         {pathname === "/settings" || pathname.startsWith("/settings/") ? <SettingsQuickActions key={pathname} onNavigate={path=>router.push(path)} /> : <HomeQuickLog key={pathname} />}

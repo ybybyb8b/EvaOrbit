@@ -8,7 +8,7 @@ test("shared appearance controls retain all values; local saves never call the c
     const updates=[], requests=[], states=[]; let cursor=0,fail=false;
     const preference={appearanceMode:"system",vintageColorway:"mauve-ivory",language:"en",english:true,loadFailed:true,chineseFont:"canger",englishFont:"ibm",setPreferences:value=>{if(fail)throw Error("Storage unavailable");updates.push(value);}};
     const jsx=(type,props)=>({type,props});
-    const imported={"./disclosure":{Disclosure:"disclosure"},"./settings-detail":{SettingsSection:"section"},"./floating-ball-preference":{useFloatingBallPreference:()=>({visible:true,setVisible:()=>{}})},"@/lib/theme":{APPEARANCE_MODES:["system","light","dark"],VINTAGE_COLORWAYS:["mauve-ivory","oat-plum"]},react:{useState(initial){const i=cursor++;if(!(i in states))states[i]=initial;return[states[i],value=>states[i]=value];}},"react/jsx-runtime":{jsx,jsxs:jsx},"@/components/locale-controller":{useLocale:()=>preference},"@/components/error-notice":{ErrorNotice:"error"},"@/components/action-toast":{ToastNotice:"toast"},"@/lib/locale":{UI_LANGUAGES:["zh-CN","en"]},"@/lib/font-preferences":{CHINESE_FONTS:["canger","lxgw","alimama","ibm"],ENGLISH_FONTS:["zen","ibm","polyamine","cormorant"]}};
+    const imported={"./disclosure":{Disclosure:"disclosure"},"./settings-detail":{SettingsSection:"section"},"./floating-ball-preference":{useFloatingBallPreference:()=>({visible:true,setVisible:()=>{}})},"@/lib/theme":{APPEARANCE_MODES:["system","light","dark"],VINTAGE_COLORWAYS:["mauve-ivory","oat-plum"]},react:{useState(initial){const i=cursor++;if(!(i in states))states[i]=initial;return[states[i],value=>states[i]=value];}},"react/jsx-runtime":{jsx,jsxs:jsx},"@/components/locale-controller":{useLocale:()=>preference},"@/components/error-notice":{ErrorNotice:"error"},"@/components/action-toast":{ToastNotice:"toast"},"@/lib/locale":{UI_LANGUAGES:["zh-CN","en"]},"@/lib/font-preferences":{CHINESE_FONTS:["canger","lxgw","alimama","ibm","chiron","zhisong"],ENGLISH_FONTS:["zen","ibm","polyamine","cormorant"]}};
     const loaded={};
     const code=ts.transpileModule(readFileSync("src/components/appearance-settings.tsx","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
     new Function("require","exports","fetch",code)(name=>{assert(name in imported,name);return imported[name];},loaded,async(url,options)=>{requests.push({url,...options});return{ok:true};});
@@ -16,7 +16,7 @@ test("shared appearance controls retain all values; local saves never call the c
     const nodes=node=>!node||typeof node!=="object"?[]:Array.isArray(node)?node.flatMap(nodes):[node,...nodes(node.props?.children)];
     const buttons=nodes(tree).filter(node=>node.type==="button");
     assert.match(nodes(tree).find(node=>node.type==="error").props.children,/Could not load appearance settings/);
-    assert.equal(buttons.length,15);
+    assert.equal(buttons.length,17);
     const text=node=>typeof node==="string"?node:Array.isArray(node)?node.map(text).join(""):text(node?.props?.children??"");
     await buttons.find(node=>text(node).startsWith("Dark")).props.onClick();
     assert.deepEqual(updates,[{appearanceMode:"dark",vintageColorway:"mauve-ivory",uiLanguage:"en",chineseFont:"canger",englishFont:"ibm"}]);
@@ -26,9 +26,17 @@ test("shared appearance controls retain all values; local saves never call the c
     await buttons.find(node=>text(node).startsWith("Oat & Plum")).props.onClick();
     assert.equal(updates.at(-1).vintageColorway,"oat-plum");
     assert.equal(requests.length,count,"colorway preferences persist on device without a cloud dependency");
+    for (const [label, chineseFont] of [["昭源环方", "chiron"], ["霞鹜新致宋＋", "zhisong"]]) {
+      await buttons.find(node=>text(node).startsWith(label)).props.onClick();
+      assert.equal(updates.at(-1).chineseFont,chineseFont);
+      assert.equal(updates.at(-1).uiLanguage,"en");
+      assert.equal(updates.at(-1).englishFont,"ibm");
+      if(!localOnly)assert.equal(JSON.parse(requests.at(-1).body).chineseFont,chineseFont);
+    }
+    const afterFonts=requests.length;
     fail=true;
     await buttons.find(node=>text(node).startsWith("Dark")).props.onClick();
-    assert.equal(requests.length,count,"a failed local save must not be followed by a cloud write");
+    assert.equal(requests.length,afterFonts,"a failed local save must not be followed by a cloud write");
     assert(states.includes("Storage unavailable"));
   }
 });

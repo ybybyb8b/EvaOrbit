@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Sun, Moon, Cloud, CloudSun, MoonCloud, CloudRain, CloudFog, Snowflake, Wind } from "reicon-react";
 import { FormSheet } from "./form-sheet";
 import { useBusinessRequest } from "./business-request-context";
@@ -18,9 +19,17 @@ export function HomeWeather({cacheScope, english}: {cacheScope: string; english:
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[forecastBusy,setForecastBusy]=useState(false),[error,setError]=useState(""),[forecastError,setForecastError]=useState("");
   const [warmth,setWarmth]=useState<WarmthPreference>("balanced");
   const [section,setSection]=useState<"weather"|"outfit">("weather");
+  const [headerTarget,setHeaderTarget]=useState<HTMLElement|null>(null);
   const pagesId=useId(),carouselRef=useRef<HTMLDivElement>(null);
   const mounted=useRef(false),refreshing=useRef(false),forecasting=useRef(false),version=useRef(0);
   const t=(en:string,zh:string)=>english?en:zh;
+  useEffect(()=>{
+    const mobile=window.matchMedia("(max-width:720px)");
+    const update=()=>setHeaderTarget(mobile.matches?document.querySelector<HTMLElement>("[data-home-weather-slot]"):null);
+    const frame=window.requestAnimationFrame(update);
+    mobile.addEventListener("change",update);
+    return()=>{window.cancelAnimationFrame(frame);mobile.removeEventListener("change",update);};
+  },[]);
   const refresh=useCallback(async()=>{
     if(refreshing.current)return;
     refreshing.current=true;version.current++;setBusy(true);setError("");setForecast(null);setForecastError("");
@@ -61,12 +70,13 @@ export function HomeWeather({cacheScope, english}: {cacheScope: string; english:
     const carousel=carouselRef.current;
     carousel?.scrollTo({left:value==="weather"?0:carousel.clientWidth});
   }
-  return <>
-    <button type="button" className={styles.trigger} onClick={()=>{setSection("weather");setOpen(true);void refresh();}} aria-haspopup="dialog" aria-label={t("Open weather and refresh","打开天气并刷新")} aria-busy={busy}>
-      <WeatherIcon code={data?.realtime.skycon??"CLOUDY"}/>
+  const trigger=<button type="button" className={styles.trigger} onClick={()=>{setSection("weather");setOpen(true);void refresh();}} aria-haspopup="dialog" aria-label={t("Open weather and refresh","打开天气并刷新")} aria-busy={busy}>
+      <WeatherIcon code={data?.realtime.skycon??"CLOUDY"} size={20}/>
       <span>{data?`${weatherLabel(data.realtime.skycon,english)} ${range?`${Math.round(range.min)}～${Math.round(range.max)}°C`:degrees(data.realtime.temperature)}`:busy?t("Locating · loading weather…","定位并获取天气…"):t("Tap for local weather","点击获取当地天气")}</span>
       {data&&(error||stale)&&<span className={styles.cached}>{t("cached","缓存")}</span>}
-    </button>
+    </button>;
+  return <>
+    {headerTarget?<><span className={styles.headerAnchor} data-weather-in-header aria-hidden="true"/>{createPortal(trigger,headerTarget)}</>:trigger}
     {open&&<FormSheet className={`centered-modal ${styles.sheet}`} title={t("Local weather","当地天气")} dirty={false} onClose={()=>setOpen(false)}>
       <div className={styles.content}>
         <div className={styles.carousel} ref={carouselRef} role="region" aria-roledescription={t("carousel","轮播")} aria-label={t("Weather and outfit","天气与穿搭")} tabIndex={0} onScroll={event=>{

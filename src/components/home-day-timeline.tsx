@@ -125,17 +125,19 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
         const next = timed[index + 1];
         const olderEnd = Math.max(...timed.slice(index + 1).map(item => item.end));
         const gap = next ? mark.start - olderEnd : 0;
+        // Keep nearby records close; cap long spans so overnight records stay compact.
+        const spacing = next ? gap > hour ? 36 : Math.min(36, 6 + (mark.start - next.start) / minute * .3) : 0;
         const cellEnd = timed[index - 1]?.start ?? latestOverlap;
         const besideBand = overlaps.some(range => range.start <= cellEnd && range.end >= (next?.start ?? mark.start));
         const color = timelineCalendarColor(mark.item);
         const dotStyle = color ? { "--dot-light": calendarColorInk(color, false), "--dot-dark": calendarColorInk(color, true) } as CSSProperties : undefined;
-        return <div key={mark.item.id} className={styles.chronologyBlock}>
+        return <div key={mark.item.id} className={styles.chronologyBlock} style={{ paddingBottom: spacing }}>
           <div className={styles.chronologyRow} data-timeline-row data-time={mark.start} data-beside-overlap={besideBand || undefined}>
             <time className={styles.rowTime} dateTime={new Date(mark.start).toISOString()}>{timeLabel(new Date(mark.start).toISOString())}</time>
             <span className={styles.rowDot} data-timeline-dot data-calendar-color={color} style={dotStyle} aria-hidden="true" />
             <div className={styles.rowRecords}>{record(mark.item)}</div>
           </div>
-          {next && gap > hour && <p className={styles.gapNote}>{homeDurationLabel(Math.round(gap / minute), english)}{english ? " gap" : " 间隔"}</p>}
+          {next && gap > hour && <p className={styles.gapNote} data-time-gap>{english ? `Gap ${Math.round(gap / minute)} min` : `间隔 ${Math.round(gap / minute)} 分钟`}</p>}
         </div>;
       })}
       {anchors.length > 0 && overlaps.map(range => {

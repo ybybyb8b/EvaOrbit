@@ -1,4 +1,5 @@
 "use client";
+import {PageTitle,PageNavigationActions} from "@/components/page-navigation-heading";
 import {NoteTextarea} from "@/components/note-textarea";
 
 import { useBusinessRequest } from "@/components/business-request-context";
@@ -99,7 +100,7 @@ export function SoftwareLibraryView({ initial }: { initial: LibraryEntry[] }) {
     <img src={iconSource(entry)!} alt="" style={transparent[entry.id]&&colors[entry.id]===null?{filter:neutralFilter}:undefined}/>
   </span> : <span className={styles.mark} data-tone={entry.acquisition} aria-hidden="true">{entry.name.trim().slice(0, 1).toUpperCase()}</span>;
   return <div className={`page ${styles.page}`}>
-    <header className={styles.header}><h1>{t("Software library", "软件库")}</h1><PageLogAction label={t("Add software", "添加软件")} onClick={add}><Icon name="plus" />{t("Add", "添加软件")}</PageLogAction></header>
+    <header className={styles.header}><PageTitle>{t("Software library", "软件库")}</PageTitle><PageNavigationActions><PageLogAction label={t("Add software", "添加软件")} onClick={add}><Icon name="plus" />{t("Add", "添加软件")}</PageLogAction></PageNavigationActions></header>
 
     <SubscriptionSections active="library"/>
     <div className={styles.summary}><span><strong>{entries.length.toString().padStart(2, "0")}</strong>{t("software", "件软件")}</span><span>{entries.filter(entry => entry.acquisition !== "paid").length} {t("giveaways", "项限免")}</span><span>{platformCount} {t("platforms", "个平台")}</span></div>

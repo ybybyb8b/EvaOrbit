@@ -124,7 +124,7 @@ export function FoodLibraryView(){
   }
 
   return <div className="page food-library-page">
-    <PageHeader eyebrow="Food & Drink" title="Food Library" description="常用食品与饮品的营养参考。" action={<PageAction label="添加食品" onClick={openCreate}><Icon name="plus" />添加食品</PageAction>} />
+    <PageHeader eyebrow="Food & Drink" title="Food Library" action={<PageAction label="添加食品" onClick={openCreate}><Icon name="plus" />添加食品</PageAction>} />
 
     {showForm && <FormSheet title={editingId ? "编辑食品" : "添加食品"} onClose={closeEditor} formId="food-library-form" submitLabel={editingId ? "保存修改" : "添加食品"} busy={saving} submitDisabled={previewOnly}><form id="food-library-form" className={`editor-card compact-editor ${styles.editor}`} onSubmit={submit}>{previewOnly&&<FormPreviewNotice/>}
       <section className={styles.formSection} aria-labelledby="library-identity"><h3 id="library-identity">食品信息</h3><div className="form-grid">

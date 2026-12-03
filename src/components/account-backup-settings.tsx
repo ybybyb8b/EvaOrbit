@@ -7,7 +7,7 @@ import { Disclosure } from "./disclosure";
 import { useLocale } from "./locale-controller";
 import { BackupExportCard } from "@/app/settings/data-backup/backup-export-card";
 
-export function AccountBackupSettings({ account, onExport, onSync }: { account?: ReactNode; onExport?: () => Promise<void>; onSync?: () => void }) {
+export function AccountBackupSettings({ account, onExport, onSync }: { account?: ReactNode; onExport?: () => Promise<void|boolean>; onSync?: () => void }) {
   const { english } = useLocale();
   const local = Boolean(onExport);
   return <>
@@ -20,7 +20,7 @@ export function AccountBackupSettings({ account, onExport, onSync }: { account?:
       <a className="button secondary" href="https://eva-orbit.vercel.app/settings/data-backup" target="_blank" rel="noreferrer">{english ? "Open cloud backup on Web" : "前往网页版备份"}</a>
     </SettingsSection>}
     <Disclosure className="settings-help" title={english ? "Preserved data & backup scope" : "保留数据与备份范围"}>
-      <p>{english ? "Exports contain business records. Login credentials, secret keys and HealthKit samples are excluded. Downloaded caches do not replace a backup." : "备份包含业务记录，不包含登录凭证、密钥及 HealthKit 样本。已下载缓存不能替代备份。"}</p>
+      <p>{english ? "Cloud backups include business records and original uploaded images. Local Tracker exports cover records and pending changes. Login credentials, secret keys and HealthKit samples are excluded. Downloaded caches do not replace a backup.":"云端完整备份包含业务记录和上传原图；本机 Tracker 导出保留记录与待同步修改。不包含登录凭证、密钥及 HealthKit 样本。已下载缓存不能替代备份。"}</p>
       {local ? <a className="section-link" href="https://eva-orbit.vercel.app/memory" target="_blank" rel="noreferrer">{english ? "Open legacy Memory on Web" : "在网页版查看旧 Memory"}</a> : <Link className="section-link" href="/memory">{english ? "Open legacy Memory" : "查看旧 Memory"}</Link>}
     </Disclosure>
   </>;

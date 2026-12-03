@@ -11,6 +11,7 @@ import { ErrorNotice } from "@/components/error-notice";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
 import { useBusinessRequest } from "@/components/business-request-context";
+import type { BusinessRequest } from "@/lib/business-request";
 import { showActionToast } from "@/components/action-toast";
 import { responseError } from "@/lib/response-error";
 import { clientChangeAffects, clientDataChanged, invalidateClientData } from "@/lib/client-data-cache";
@@ -47,7 +48,7 @@ export function DateCount({ item, today }: { item: ImportantDate; today: string 
   </div>;
 }
 
-export function DaysView({ initial, local = false }: { initial?: ImportantDate[]; local?: boolean }) {
+export function DaysView({ initial, local = false, cachedRequest }: { initial?: ImportantDate[]; local?: boolean; cachedRequest?: BusinessRequest }) {
   const { english } = useLocale(), request = useBusinessRequest(), today = useDaysToday();
   const [items, setItems] = useState(initial ?? []), [loaded, setLoaded] = useState(initial !== undefined), [loading, setLoading] = useState(initial === undefined);
   const [query, setQuery] = useState(""), [category, setCategory] = useState("");
@@ -56,8 +57,8 @@ export function DaysView({ initial, local = false }: { initial?: ImportantDate[]
   const [categoryDefinitions,setCategoryDefinitions]=useState<ImportantDateCategory[]>([]);
   const alive = useRef(true);
   const readVersion = useRef(0);
-  const read = useCallback(async (signal?: AbortSignal) => {
-    const [response,definitions]=await Promise.all([request("/api/important-dates", { cache: "reload", signal }),request("/api/important-dates/categories",{cache:"reload",signal}).then(async response=>response.ok ? await response.json() as ImportantDateCategory[] : null).catch(()=>null)]);
+  const read = useCallback(async (signal?: AbortSignal, reader = request) => {
+    const [response,definitions]=await Promise.all([reader("/api/important-dates", { cache: "reload", signal }),reader("/api/important-dates/categories",{cache:"reload",signal}).then(async response=>response.ok ? await response.json() as ImportantDateCategory[] : null).catch(()=>null)]);
     if (!response.ok) throw new Error(await responseError(response, english ? "Could not load important dates" : "未能读取重要日子"));
     const next = await response.json() as ImportantDate[];
     if (!Array.isArray(next)) throw new Error("Invalid important dates response");
@@ -75,14 +76,24 @@ export function DaysView({ initial, local = false }: { initial?: ImportantDate[]
   useEffect(() => {
     alive.current = true;
     const controller = new AbortController();
-    void reload(controller.signal);
+    const version = ++readVersion.current;
+    const current = () => alive.current && !controller.signal.aborted && version === readVersion.current;
+    void (async () => {
+      if (cachedRequest) {
+        try {
+          const next = await read(controller.signal, cachedRequest);
+          if (current()) { setItems(next.items); setCategoryDefinitions(next.categories); setLoaded(true); setLoading(false); }
+        } catch { /* A first visit or evicted cache still loads from the network. */ }
+      }
+      if (current()) void reload(controller.signal);
+    })();
     const refresh = () => { setLoading(true); void reload(controller.signal); };
     window.addEventListener("online", refresh); window.addEventListener("evaorbit:native-active", refresh);
     window.addEventListener("eo:days-refresh", refresh);
     const changed=(event:Event)=>{if(clientChangeAffects("/api/important-dates",event))refresh();};
     window.addEventListener(clientDataChanged,changed);
     return () => { alive.current = false; controller.abort(); window.removeEventListener("online", refresh); window.removeEventListener("evaorbit:native-active", refresh); window.removeEventListener("eo:days-refresh", refresh); window.removeEventListener(clientDataChanged,changed); };
-  }, [reload]);
+  }, [read, reload, cachedRequest]);
   const categories = [...new Set([...categoryDefinitions.map(item=>item.name),...items.map(item => item.category).filter(Boolean)])].sort();
   const matching = sortImportantDates(items.filter(item => (!category || item.category === category) && `${item.title} ${item.note} ${item.category} ${item.date}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())), today, false);
   const visible = matching.filter(item => !item.archived), archivedItems = matching.filter(item => item.archived);

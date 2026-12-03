@@ -33,8 +33,8 @@ html[data-design-theme="vintage"][data-theme][data-mode="dark"] {
 }
 
 html[data-design-theme="vintage"][data-theme][data-mode] {
-  --font-ui:var(--font-canger-huaxin),sans-serif;--font-body:var(--font-ui);
-  --font-heading:var(--font-selected-en),var(--font-heading-zh),"PingFang SC","Microsoft YaHei",sans-serif;
+  --font-ui:var(--font-selected-en),var(--font-selected-zh),"PingFang SC","Microsoft YaHei",sans-serif;--font-body:var(--font-ui);
+  --font-heading:var(--font-selected-en),var(--font-selected-zh),"PingFang SC","Microsoft YaHei",sans-serif;
   --text-action:var(--text-secondary);--text-label:var(--text-secondary);--text-icon:var(--text-secondary);
   --surface-list:var(--surface-soft);--surface-segmented:var(--surface-soft);
   --surface-note:var(--surface-warm);--surface-note-alt:var(--surface-lavender);--surface-note-green:var(--surface-tint);

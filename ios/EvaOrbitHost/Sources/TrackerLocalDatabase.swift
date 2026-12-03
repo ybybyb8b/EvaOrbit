@@ -615,6 +615,24 @@ actor TrackerLocalDatabase {
         }
     }
 
+    func exportDocument(accountId: String) throws -> [String: Any] {
+        let legacy = try read(accountId: accountId), replica = try read(accountId: accountId, replica: true)
+        let snapshot = try readOnlyCache(accountId: accountId) as? [String: Any]
+        let available = snapshot?["images"] as? [String: [String: String]] ?? [:]
+        var images: [String: [String: String]] = [:], missing = Set<String>()
+        for value in [legacy, replica] {
+            for record in (value as? [String: Any])?["records"] as? [[String: Any]] ?? [] {
+                guard record["resourceType"] as? String == "tracker", let payload = record["payload"] as? [String: Any], payload["iconType"] as? String == "image" else { continue }
+                let key = (record["serverId"] as? Int ?? payload["id"] as? Int).map(String.init) ?? (record["id"] as? String ?? "unknown")
+                if let image = available[key], let url = image["dataUrl"], let version = image["version"], version == (payload["updatedAt"] as? String),
+                   url.utf8.count <= 5592500, url.range(of: "^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$", options: .regularExpression) != nil {
+                    images[key] = image
+                } else { missing.insert(key) }
+            }
+        }
+        return ["format": "eo-trackers-export-v2", "accountId": accountId, "legacy": legacy, "replica": replica, "images": images, "missingImages": missing.sorted()]
+    }
+
     private func acceptanceBackupFiles(_ directory: URL) throws -> [URL] {
         try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey]).filter { file in
             let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])

@@ -22,6 +22,7 @@ test("native back uses the current page action, preserves modal drafts, and rele
  new Function("require","exports",code)(name=>{
   if(name==="react")return react;
   if(name==="react/jsx-runtime")return{jsx,jsxs:jsx};
+  if(name.endsWith("page-navigation-heading"))return{PageNavigationProvider:"provider",PageNavigationSlot:()=>null};
   if(name.endsWith("navigation-back-control"))return{NavigationBackControl:"button"};
   if(name.endsWith("download-status"))return{DownloadStatusButton:"button"};
   throw Error(name);

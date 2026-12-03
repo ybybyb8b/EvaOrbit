@@ -86,7 +86,7 @@ test("Web Home still refreshes a historical selection without reloading the serv
   await new Promise(resolve => setImmediate(resolve)); f.render();
   f.requests.length = 0;
   await f.refresh(); f.render();
-  assert.deepEqual(f.requests.map(request => request.url), ["/api/home-day?date=2026-10-16"]);
+  assert.deepEqual(f.requests.map(request => request.url), ["/api/home-day?date=2026-10-16", "/api/home-day?date=2026-10-17"]);
   assert.deepEqual(f.alerts(), []);
 });
 

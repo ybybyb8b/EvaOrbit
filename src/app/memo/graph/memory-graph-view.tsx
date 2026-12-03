@@ -1,4 +1,5 @@
 "use client";
+import {PageTitle,PageNavigationActions} from "@/components/page-navigation-heading";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -196,11 +197,11 @@ export function MemoryGraphView({ initial, initialFactId, offline, onRefresh }: 
     : factState?.id === selectedFact ? factState?.error : undefined;
   return <div className={`page ${echo.echo} ${styles.page}`}>
     <header className={`${echo.masthead} ${styles.masthead}`}>
-      <div><p>People, ideas, and the links between them.</p><h1 className={echo.innerTitle}>Memory Graph</h1></div>
-      {offline ? <a className={styles.manage} href={graphWebUrl + "#memory-candidates"} target="_blank" rel="noreferrer"
+      <PageTitle className={echo.innerTitle}>Memory Graph</PageTitle>
+      <PageNavigationActions>{offline ? <a className={styles.manage} href={graphWebUrl + "#memory-candidates"} target="_blank" rel="noreferrer"
         aria-label={tr("Manage graph on the web", "在网页版管理图谱")}><GraphIcon/></a>
         : <button className={styles.manage} type="button" aria-label={tr("Manage graph", "管理图谱")}
-          onClick={() => setSelection({ kind: "review" })}><GraphIcon/></button>}
+          onClick={() => setSelection({ kind: "review" })}><GraphIcon/></button>}</PageNavigationActions>
     </header>
 
     <form className={`${echo.search} ${styles.search}`} role="search" onSubmit={search}>

@@ -1,3 +1,4 @@
+import { normalizeNavigationOrder } from "./navigation-order";
 import { ValidationError } from "./validation";
 import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
@@ -2069,6 +2070,36 @@ if (!hasV102) database.exec(`BEGIN;
   ALTER TABLE relation_event_items_new RENAME TO relation_event_items;
   INSERT INTO migrations(version) VALUES(102);
   COMMIT;`);
+
+const hasV109 = database.prepare("SELECT 1 FROM migrations WHERE version=109").get();
+if (!hasV109) database.exec(`BEGIN;
+  ALTER TABLE ui_preferences ADD COLUMN navigation_order TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(navigation_order) AND json_type(navigation_order)='array');
+  INSERT INTO migrations(version) VALUES(109);
+  COMMIT;`);
+
+const hasV110 = database.prepare("SELECT 1 FROM migrations WHERE version=110").get();
+if (!hasV110) {
+  const schema = database.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='ui_preferences'").get() as { sql: string };
+  const expanded = schema.sql.replace(/chinese_font IN \('canger','lxgw','alimama','ibm'\)/, "chinese_font IN ('canger','lxgw','alimama','ibm','chiron','zhisong')");
+  if (expanded === schema.sql) throw new Error("Unexpected Chinese font constraint");
+  const create = expanded.replace(/CREATE TABLE \"?ui_preferences\"?/, "CREATE TABLE ui_preferences_v110");
+  const objects = database.prepare("SELECT sql FROM sqlite_master WHERE tbl_name='ui_preferences' AND type IN ('index','trigger') AND sql IS NOT NULL").all() as { sql: string }[];
+  try {
+    database.exec(`BEGIN; ${create}; INSERT INTO ui_preferences_v110 SELECT * FROM ui_preferences;
+      DROP TABLE ui_preferences; ALTER TABLE ui_preferences_v110 RENAME TO ui_preferences;
+      ${objects.map(row => row.sql + ";").join("\n")}
+      INSERT INTO migrations(version) VALUES(110); COMMIT;`);
+  } catch (error) { database.exec("ROLLBACK"); throw error; }
+}
+
+export function getNavigationOrder(): string[] {
+  const row = database.prepare("SELECT navigation_order FROM ui_preferences WHERE id=1").get();
+  return normalizeNavigationOrder(JSON.parse(String(row?.navigation_order ?? "[]")));
+}
+export function updateNavigationOrder(order: string[]): string[] {
+  database.prepare("UPDATE ui_preferences SET navigation_order=?, updated_at=CURRENT_TIMESTAMP WHERE id=1").run(JSON.stringify(normalizeNavigationOrder(order)));
+  return getNavigationOrder();
+}
 
 export function listTrainingSuggestionExclusions(): import("./types").TrainingSuggestionExclusion[] {
   const rows = database.prepare("SELECT kind,value FROM training_suggestion_exclusions WHERE user_id='local' ORDER BY kind,value").all() as import("./types").TrainingSuggestionExclusion[];

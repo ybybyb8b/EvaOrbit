@@ -1,3 +1,4 @@
+import { normalizeNavigationOrder } from "../navigation-order";
 import "server-only";
 import { colorCalendarRecords, type CalendarColorBinding } from "../calendar-colors";
 import { parseEventKitPreferences } from "../eventkit-preferences";
@@ -561,6 +562,17 @@ function buildSupabaseRepository(client: SupabaseClient, userId: string, agent?:
         recentTasks: [...tasks].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 4),
         recentMemories: memories.slice(0, 3),
       };
+    },
+    async getNavigationOrder() {
+      const { data, error } = await client.from("ui_preferences").select("navigation_order").eq("user_id", userId).maybeSingle();
+      fail(error, "Read navigation order");
+      return normalizeNavigationOrder(data?.navigation_order);
+    },
+    async updateNavigationOrder(order) {
+      const { data, error } = await client.from("ui_preferences").upsert({ user_id: userId, navigation_order: normalizeNavigationOrder(order) }, { onConflict: "user_id" }).select("navigation_order").single();
+      fail(error, "Save navigation order");
+      if (!data) throw new Error("Save navigation order failed");
+      return normalizeNavigationOrder(data.navigation_order);
     },
     async getUiPreferences() {
       const { data, error } = await client.from("ui_preferences").select("*").maybeSingle();

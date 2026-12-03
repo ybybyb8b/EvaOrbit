@@ -1,5 +1,5 @@
 "use client";
-import type {ComponentType, ReactNode} from "react";
+import {useEffect, useRef, type ComponentType, type ReactNode} from "react";
 import {ErrorNotice} from "@/components/error-notice";
 import {PageLoading} from "@/components/page-loading";
 import {Icon} from "@/components/icons";
@@ -25,7 +25,14 @@ const destinations = [
 const severity = { exceeded_limit: 3, reached_limit: 2, near_limit: 1, within_limit: 0 };
 
 
-export function FoodDrinkHomeView({data,loading,error,onRetry,onRecord,onLimit,LinkComponent:Link,action,readOnly=false}:{data:FoodDrinkHomeData|null;loading:boolean;error:string;onRetry:()=>void;onRecord:(value:FoodDrinkRecord)=>void;onLimit:(value:DrinkLimit|"new")=>void;LinkComponent:ComponentType<FoodDrinkLinkProps>;action?:ReactNode;readOnly?:boolean}) {
+export function FoodDrinkHomeView({data,loading,error,onRetry,onRecord,onLimit,LinkComponent:Link,action,readOnly=false,initialLimitId}:{initialLimitId?:number;data:FoodDrinkHomeData|null;loading:boolean;error:string;onRetry:()=>void;onRecord:(value:FoodDrinkRecord)=>void;onLimit:(value:DrinkLimit|"new")=>void;LinkComponent:ComponentType<FoodDrinkLinkProps>;action?:ReactNode;readOnly?:boolean}) {
+  const openedLimit = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const limit = data?.limits.find(item => item.id === initialLimitId);
+    if (!limit || openedLimit.current === initialLimitId) return;
+    openedLimit.current = initialLimitId;
+    onLimit(limit);
+  }, [data, initialLimitId, onLimit]);
   const latest = data?.brief.latest;
   const latestTitle = latest ? latest.kind === "food" ? foodRecordDisplay(latest.record).title : drinkRecordName(latest.record) : "";
   const warning = data?.limitStatuses.filter(status => status.state !== "within_limit").sort((a, b) => severity[b.state] - severity[a.state])[0];

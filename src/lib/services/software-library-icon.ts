@@ -2,6 +2,7 @@ import "server-only";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import {readVersionedImage,writeVersionedImage} from "../versioned-image-storage";
 import { detectAvatarImage, MAX_AVATAR_BYTES } from "../avatar";
 import { isAllowedAccountEmail, usesSupabase } from "../config";
 import { getRepository } from "../repositories";
@@ -47,9 +48,7 @@ export async function saveSoftwareLibraryIcon(id: number, file: File) {
     const { error } = await client.storage.from("avatars").upload(`${userId}/software-library/${id}/${key}`, bytes, { contentType: kind.mime, cacheControl: "31536000", upsert: false });
     if (error) throw new Error("上传软件图标失败");
   } else {
-    const { directory, target } = localPath(id, key);
-    await fs.mkdir(directory, { recursive: true });
-    await fs.writeFile(target, bytes, { flag: "wx" });
+    await writeVersionedImage(localPath(id, key), bytes);
   }
   let updated;
   try {
@@ -78,8 +77,7 @@ export async function readSoftwareLibraryIcon(id: number, version: string | null
     if (error || !data) return null;
     return { bytes: new Uint8Array(await data.arrayBuffer()), mime };
   }
-  try { return { bytes: new Uint8Array(await fs.readFile(/* turbopackIgnore: true */ localPath(id, key).target)), mime }; }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
+  return readVersionedImage(localPath(id, key).target, mime);
 }
 
 export async function resetSoftwareLibraryIcon(id: number) {

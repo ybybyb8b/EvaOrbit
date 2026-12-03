@@ -1,7 +1,6 @@
 "use client";
 import {createContext,useContext,type ComponentProps,type ComponentType,type ReactNode} from "react";
 import NextLink from "next/link";
-import {PageHeader} from "./page-header";
 import {PageHeading} from "./page-heading";
 export type WorkspaceRead=(path:string,init?:RequestInit)=>Promise<Response>;
 type LinkProps=ComponentProps<"a">&{href:string};
@@ -10,4 +9,4 @@ export function WorkspaceDataProvider({read,Link,children}:{read:WorkspaceRead;L
 export function useWorkspaceData(){const value=useContext(Context);return {read:value?.read??fetch,local:Boolean(value)};}
 export function WorkspaceLink(props:LinkProps){const value=useContext(Context);return value?<value.Link {...props}/>:<NextLink {...props}/>;}
 // The local shell owns its single back control.
-export function WorkspacePageHeader(props:ComponentProps<typeof PageHeading>){const {local}=useWorkspaceData();return local?<PageHeading {...props}/>:<PageHeader {...props}/>;}
+export {PageHeading as WorkspacePageHeader};

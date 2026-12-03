@@ -195,6 +195,28 @@ final class TrackerLocalTests: XCTestCase {
         do { _ = try await reopened.storageUsage(accountId: "other-account"); XCTFail("Storage inspection must check the account") } catch TrackerLocalError.account {}
     }
 
+    @MainActor func testTrackerExportKeepsQueuesAndAvailableImageBytes() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let account = "10000000-0000-4000-8000-000000000001", stamp = "2026-12-03T00:00:00Z"
+        let database = try TrackerLocalDatabase(path: directory.appendingPathComponent("trackers.sqlite3").path)
+        try await database.setAccount(id: account, email: "test@example.invalid")
+        let state: [String: Any] = ["schemaVersion": 1, "accountId": account, "revision": 1,
+            "records": [["id": "first", "serverId": 1, "resourceType": "tracker", "payload": ["iconType": "image", "updatedAt": stamp]],
+                        ["id": "second", "serverId": 2, "resourceType": "tracker", "payload": ["iconType": "image", "updatedAt": stamp]]],
+            "outbox": [["mutationId": "keep-frozen", "wire": ["payload": ["note": "keep"]]]]]
+        let saved = try await database.commit(accountId: account, expectedRevision: 0, state: state, replica: true)
+        XCTAssertTrue(saved)
+        let image = ["version": stamp, "dataUrl": "data:image/png;base64,iVBORw0KGgo="]
+        try await database.saveReadOnlyCache(accountId: account, snapshot: ["format": "eo-trackers-readonly-v1", "accountId": account, "capturedAt": stamp, "details": [], "images": ["1": image]])
+        let document = try await database.exportDocument(accountId: account)
+        XCTAssertEqual(document["replica"] as? NSDictionary, state as NSDictionary)
+        XCTAssertEqual((document["images"] as? [String: [String: String]])?["1"], image)
+        XCTAssertEqual(document["missingImages"] as? [String], ["2"])
+        do { _ = try await database.exportDocument(accountId: "other"); XCTFail("Export must check the account") } catch TrackerLocalError.account {}
+    }
+
     @MainActor func testReadOnlyCacheAndBackupNeverReplaceTheExistingQueue() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -732,7 +754,7 @@ final class TrackerLocalTests: XCTestCase {
     }
 
     @MainActor func testSettingsConfigurationDoesNotGrantBusinessOrNativeWrites() {
-        let rules: [(String, Set<String>)] = [("/api/preferences/life-day", ["GET", "PATCH"]), ("/api/calendar-interpretation", ["GET", "PUT"]), ("/api/timeline-association", ["GET", "PUT"])]
+        let rules: [(String, Set<String>)] = [("/api/preferences/life-day", ["GET", "PATCH"]), ("/api/preferences/navigation", ["GET", "PATCH"]), ("/api/calendar-interpretation", ["GET", "PUT"]), ("/api/timeline-association", ["GET", "PUT"])]
         for (path, methods) in rules {
             for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] { XCTAssertEqual(TrackerLocalController.allowsSettingsConfiguration(path: path, method: method), methods.contains(method)) }
             for suffix in ["/", "?account=other", "#fragment", "/../ai/providers"] { XCTAssertFalse(TrackerLocalController.allowsSettingsConfiguration(path: path + suffix, method: "GET")) }

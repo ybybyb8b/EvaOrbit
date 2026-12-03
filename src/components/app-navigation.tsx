@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type ComponentType,type ComponentProps,type ReactNode} from "react";
+import { SortableNavigation } from "./sortable-navigation";
+import { useNavigationOrder } from "./navigation-order-provider";
 import { Menu4 } from "reicon-react";
 import {ReiconGlyph} from "./reicon-icons";
 import {Icon} from "./icons";
@@ -7,36 +9,35 @@ import {useLocale} from "./locale-controller";
 import {isFoodDrinkPath} from "@/lib/page-navigation";
 export type NavigationLinkProps=ComponentProps<"a">&{href:string};
 type NavigationProps={pathname:string;LinkComponent:ComponentType<NavigationLinkProps>;allowedPaths?:ReadonlySet<string>;aiLabel?:string};
-const navigationGroups = [
-  { label: "DAILY", zh: "日常", items: [
-    { href: "/", label: "Home", zh: "首页", icon: "home" as const },
-    { href: "/inbox", label: "Inbox", zh: "散落", icon: "inbox" as const },
-    { href: "/tasks", label: "Tasks", zh: "待办", icon: "tasks" as const },
-    { href: "/trackers", label: "Trackers", zh: "观测", icon: "tracker" as const },
-    { href: "/ai", label: "Parlor", icon: "ai" as const },
-    { href: "/projects", label: "Projects", zh: "工坊", icon: "projects" as const },
-  ] },
-  { label: "LIFE", zh: "生活", items: [
-    { href: "/days", label: "Days", zh: "如期", icon: "calendar" as const },
-    { href: "/food-drink", label: "Food & Drink", zh: "Food & Drink", icon: "foodDrink" as const },
-    { href: "/health", label: "Health", zh: "体征", icon: "health" as const },
-    { href: "/cats", label: "Cats", zh: "咪子", icon: "cats" as const },
-    { href: "/relations", label: "Relations", zh: "她们", icon: "people" as const },
-    { href: "/subscriptions", label: "Subscriptions", zh: "订阅", icon: "calendar" as const },
-  ] },
-  { label: "COLLECTIONS", zh: "记录与收藏", items: [
-    { href: "/chronicle", label: "Chronicle", zh: "纪事", icon: "chronicle" as const },
-    { href: "/memo", label: "Echo", icon: "memory" as const },
-    { href: "/media", label: "Media", zh: "展架", icon: "media" as const },
-  ] },
+const navigationItems: {href:string;label:string;zh?:string;icon:ComponentProps<typeof ReiconGlyph>["name"]}[] = [
+  { href: "/", label: "Home", zh: "首页", icon: "home" as const },
+  { href: "/inbox", label: "Inbox", zh: "散落", icon: "inbox" as const },
+  { href: "/tasks", label: "Tasks", zh: "待办", icon: "tasks" as const },
+  { href: "/trackers", label: "Trackers", zh: "观测", icon: "tracker" as const },
+  { href: "/ai", label: "Parlor", icon: "ai" as const },
+  { href: "/projects", label: "Projects", zh: "工坊", icon: "projects" as const },
+  { href: "/days", label: "Days", zh: "如期", icon: "calendar" as const },
+  { href: "/food-drink", label: "Food & Drink", zh: "Food & Drink", icon: "foodDrink" as const },
+  { href: "/health", label: "Health", zh: "体征", icon: "health" as const },
+  { href: "/cats", label: "Cats", zh: "咪子", icon: "cats" as const },
+  { href: "/relations", label: "Relations", zh: "她们", icon: "people" as const },
+  { href: "/subscriptions", label: "Subscriptions", zh: "订阅", icon: "calendar" as const },
+  { href: "/chronicle", label: "Chronicle", zh: "纪事", icon: "chronicle" as const },
+  { href: "/memo", label: "Echo", icon: "memory" as const },
+  { href: "/media", label: "Media", zh: "展架", icon: "media" as const },
 ];
-
 type SpacesDrawerPhase = "closed" | "opening" | "open" | "closing";
 const SPACES_DRAWER_CLOSE_FALLBACK_MS = 240;
 
-function visibleGroups(allowedPaths?:ReadonlySet<string>){return navigationGroups.map(group=>({...group,items:group.items.filter(item=>!allowedPaths||allowedPaths.has(item.href))})).filter(group=>group.items.length);}
+function navigationEntries(pathname:string, english:boolean, aiLabel:string, allowedPaths?:ReadonlySet<string>, drawer=false) {
+ return navigationItems.filter(item=>(!allowedPaths||allowedPaths.has(item.href))&&(!drawer||item.href!=="/")).map(item=>{
+  const active=item.href==="/food-drink"?isFoodDrinkPath(pathname):item.href==="/"?pathname==="/":pathname.startsWith(item.href);
+  const label=item.href==="/ai"?aiLabel:english?item.label:(item.zh??item.label);
+  return {href:item.href,label,active,content:<><ReiconGlyph name={item.href==="/subscriptions"?"subscriptions":item.icon}/><span>{label}</span></>};
+ });
+}
 export function AppSidebar({pathname,LinkComponent:Link,allowedPaths,brandImage,footer,aiLabel="Parlor"}:{brandImage:ReactNode;footer?:ReactNode}&NavigationProps){
- const {english}=useLocale();const groups=visibleGroups(allowedPaths);
+ const {english}=useLocale();
  return (
       <aside className="sidebar">
         <Link href="/" className="brand" aria-label={english ? "EvaOrbit Home" : "EvaOrbit 首页"}>
@@ -44,10 +45,7 @@ export function AppSidebar({pathname,LinkComponent:Link,allowedPaths,brandImage,
           <span><strong>EvaOrbit</strong><small>{english ? "MY QUIET SPACE" : "我的安静空间"}</small></span>
         </Link>
         <nav className="main-nav" aria-label={english ? "Main navigation" : "主导航"}>
-          {groups.map((group) => <div className="nav-group" key={group.label}><span className="nav-group-label">{english ? group.label : group.zh}</span>{group.items.map((item) => {
-            const active = item.href === "/food-drink" ? isFoodDrinkPath(pathname) : item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-            return <Link key={item.href} href={item.href} className={active ? "active" : ""} aria-current={active?"page":undefined} aria-label={item.href==="/ai"?aiLabel:english?item.label:item.zh??item.label}><ReiconGlyph name={item.href==="/subscriptions"?"subscriptions":item.icon}/><span>{item.href === "/ai" ? aiLabel : english ? item.label : item.zh ?? item.label}</span></Link>;
-          })}</div>)}
+          <SortableNavigation entries={navigationEntries(pathname,english,aiLabel,allowedPaths)} LinkComponent={Link}/>
         </nav>
         <div className="sidebar-bottom">
           <Link aria-label={english?"Settings":"设置"} href="/settings" className={pathname.startsWith("/settings") ? "active" : ""}><ReiconGlyph name="settings"/><span>{english ? "Settings" : "设置"}</span></Link>
@@ -58,12 +56,14 @@ export function AppSidebar({pathname,LinkComponent:Link,allowedPaths,brandImage,
 }
 
 export function SpacesNavigation({pathname,LinkComponent:Link,allowedPaths,renderTrigger,onOpenChange,aiLabel="Parlor"}:NavigationProps&{renderTrigger?:(trigger:ReactNode)=>ReactNode;onOpenChange?:(open:boolean)=>void}){
- const {english}=useLocale();const groups=visibleGroups(allowedPaths);
+ const {english}=useLocale();
   const [spacesDrawerPhase, setSpacesDrawerPhase] = useState<SpacesDrawerPhase>("closed");
   const spacesTriggerRef = useRef<HTMLButtonElement>(null);
   const spacesLayerRef = useRef<HTMLDivElement>(null);
   const spacesDrawerRef = useRef<HTMLElement>(null);
   const spacesDrawerMounted = spacesDrawerPhase !== "closed";
+  const {refresh:refreshNavigation}=useNavigationOrder();
+  useEffect(()=>{if(spacesDrawerPhase==="opening"){const id=window.setTimeout(()=>void refreshNavigation(),0);return()=>window.clearTimeout(id);}},[spacesDrawerPhase,refreshNavigation]);
   const openSpacesDrawer = useCallback(() => {
     setSpacesDrawerPhase((phase) => phase === "closed" || phase === "closing" ? "opening" : phase);
   }, []);
@@ -147,14 +147,8 @@ export function SpacesNavigation({pathname,LinkComponent:Link,allowedPaths,rende
         <aside ref={spacesDrawerRef} className="space-drawer" role="dialog" aria-modal="true" aria-label={english ? "All spaces" : "总览"} tabIndex={-1} onTransitionEnd={finishSpacesDrawerClose}>
           <header><strong>{english ? "All Spaces" : "总览"}</strong><button type="button" aria-label={english ? "Close spaces" : "关闭空间导航"} onClick={closeSpacesDrawer}><Icon name="close" /></button></header>
           <nav aria-label={english ? "All spaces" : "总览"}>
-            {groups.filter(group=>group.items.some(item=>item.href!=="/")).map((group) => <section key={group.label}>
-              <span>{english ? group.label : group.zh}</span>
-              {group.items.filter((item) => item.href !== "/").map((item) => {
-                const active = item.href === "/food-drink" ? isFoodDrinkPath(pathname) : pathname.startsWith(item.href);
-                return <Link href={item.href} className={active ? "active" : ""} onClick={closeSpacesDrawer} aria-current={active?"page":undefined} key={item.href}><ReiconGlyph name={item.href==="/subscriptions"?"subscriptions":item.icon}/><strong>{item.href === "/ai" ? aiLabel : english ? item.label : item.zh ?? item.label}</strong></Link>;
-              })}
-            </section>)}
-            <section><span>{english ? "APP" : "应用"}</span><Link href="/settings" className={pathname.startsWith("/settings") ? "active" : ""} aria-current={pathname.startsWith("/settings") ? "page" : undefined} onClick={closeSpacesDrawer}><ReiconGlyph name="settings"/><strong>{english ? "Settings" : "设置"}</strong></Link></section>
+            <SortableNavigation key={spacesDrawerPhase==="closing"?"closing":"open"} entries={navigationEntries(pathname,english,aiLabel,allowedPaths,true)} LinkComponent={Link} onNavigate={closeSpacesDrawer}/>
+            <section className="navigation-settings"><Link href="/settings" className={pathname.startsWith("/settings") ? "active" : ""} aria-current={pathname.startsWith("/settings") ? "page" : undefined} onClick={closeSpacesDrawer}><ReiconGlyph name="settings"/><strong>{english ? "Settings" : "设置"}</strong></Link></section>
           </nav>
         </aside>
       </div>}

@@ -80,7 +80,7 @@
   --form-control-radius: 11px;
   --form-control-padding-inline: 12px;
   --shadow: 0 18px 55px rgb(var(--shadow-rgb) / .07);
-  --font-zh: var(--font-canger-huaxin), "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-zh: var(--font-selected-en), var(--font-selected-zh), "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-selected-zh: var(--font-canger-huaxin);
   --font-selected-en: var(--font-zen-serif);
   --font-editorial: var(--font-selected-en), var(--font-selected-zh), Georgia, serif;
@@ -95,6 +95,8 @@
 html[data-chinese-font="lxgw"] { --font-selected-zh: var(--font-lxgw); }
 html[data-chinese-font="alimama"] { --font-selected-zh: var(--font-ke-song); }
 html[data-chinese-font="ibm"] { --font-selected-zh: var(--font-canger-xuansan); }
+html[data-chinese-font="chiron"] { --font-selected-zh: var(--font-chiron); }
+html[data-chinese-font="zhisong"] { --font-selected-zh: var(--font-zhisong); }
 html[data-english-font="ibm"] { --font-selected-en: var(--font-august-stories); }
 html[data-english-font="polyamine"] { --font-selected-en: var(--font-polyamine); }
 /* Use the loaded Latin face directly: its generated system fallback can claim Chinese glyphs on iOS. */
@@ -114,6 +116,8 @@ html[data-english-font="cormorant"] { --font-selected-en: "Cormorant Garamond"; 
 .font-sample.font-canger { font-family: var(--font-canger-huaxin); }
 .font-sample.font-lxgw { font-family: var(--font-lxgw); }
 .font-sample.font-alimama { font-family: var(--font-ke-song); }
+.font-sample.font-chiron { font-family: var(--font-chiron); }
+.font-sample.font-zhisong { font-family: var(--font-zhisong); }
 .font-sample-zh.font-ibm { font-family: var(--font-canger-xuansan); }
 .font-sample-en.font-ibm { font-family: var(--font-august-stories); }
 .font-sample.font-zen { font-family: var(--font-zen-serif); }
@@ -3727,7 +3731,7 @@ html[data-mode="dark"] .cat-tabs button.active {
   .mobile-nav a { font-size:11px; }
 }
 
-/* User-authored content keeps a stable Chinese typeface across UI themes. */
+/* User-authored content follows both typeface choices in either interface language. */
 :is(input, textarea, [contenteditable="true"], .user-content) {
   font-family:var(--font-zh) !important;
 }
@@ -6532,3 +6536,51 @@ html[data-mode] .cats-page > .cats-history-disclosure {
 .centered-modal[data-state="open"] > .form-sheet-panel { transform:scale(1); }
 
 [data-option-color]::before { content:"";display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:50%;background:var(--option-color);vertical-align:1px; }
+
+/* Home weather shares the mobile toolbar with the existing navigation controls. */
+@media(max-width:720px) {
+  .mobile-global-header:has(.home-header-leading:not(:empty)) { display:flex; align-items:flex-start; gap:12px; padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 10px max(15px,env(safe-area-inset-left)); box-sizing:border-box; }
+  .mobile-global-header .home-header-leading { min-width:0; flex:1; pointer-events:auto; }
+  .mobile-global-header .home-header-leading > button { width:100%; height:44px; margin:0; }
+  .mobile-global-header:has(.home-header-leading:not(:empty)) .spaces-drawer-trigger,
+  .mobile-global-header:has(.home-header-leading:not(:empty)) .local-header-actions { position:static; inset:auto; flex:none; pointer-events:auto; }
+  .mobile-global-header:has(.home-header-leading:not(:empty)) .local-header-actions { margin-left:auto; }
+  html .mobile-global-header:has(.home-header-leading:not(:empty)) :is(.local-download-button,.tracker-sync-button) > svg { width:20px; height:20px; }
+  .main-content > .home-page:has([data-weather-in-header]) { padding-top:max(14px,env(safe-area-inset-top)); }
+}
+
+/* Compact inner-page navigation, shared by Web and the local workspace. */
+.page-back-button { width:44px; height:44px; min-width:44px; padding:0; flex:none; }
+.page-navigation-title { flex:1; min-width:0; display:flex; align-items:center; pointer-events:auto; }
+.page-navigation-actions { flex:none; display:flex; align-items:center; gap:8px; pointer-events:auto; min-width:0; }
+.page-navigation-actions:empty { display:none; }
+.page-navigation-page-actions,.page-navigation-actions .page-actions { display:flex; align-items:center; gap:8px; min-width:0; }
+html .compact-page-title { margin:0; min-width:0; font-family:var(--font-heading); font-size:19px; font-weight:500; line-height:1.3; letter-spacing:normal; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.compact-page-title .tracker-title { display:flex; align-items:center; gap:8px; min-width:0; }
+.compact-page-title .tracker-title > span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.compact-page-title :is(img,svg,.tracker-icon,.tracker-picture) { max-width:24px; max-height:24px; flex:none; }
+.page-navigation-actions .button { min-height:36px; padding:6px 10px; font-size:12px; white-space:nowrap; }
+.page-navigation-description { margin:0 0 16px; color:var(--text-secondary); font-size:12px; line-height:1.6; }
+.desktop-page-navigation:has(.page-navigation-title) { height:56px; padding:6px 32px; gap:8px; }
+.main-content.has-page-back > .page { padding-top:12px; }
+.compact-page-heading { margin-bottom:16px; align-items:center; }
+html .compact-page-heading h1 { font-size:20px!important; line-height:1.3; }
+.page header:empty { margin:0; padding:0; min-height:0; }
+@media(max-width:720px) {
+  .mobile-global-header:has(.page-navigation-title) { display:flex; align-items:center; gap:6px; height:calc(max(8px,env(safe-area-inset-top)) + 52px); padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left)); }
+  .mobile-global-header:has(.page-navigation-title) .page-back-button,.mobile-global-header:has(.page-navigation-title) .spaces-drawer-trigger,.mobile-global-header:has(.page-navigation-title) .local-header-actions { position:static; inset:auto; flex:none; pointer-events:auto; }
+  .mobile-global-header:has(.page-navigation-title) .local-header-actions { display:flex; align-items:center; }
+  .mobile-global-header:has(.page-navigation-title)::before { inset:0; }
+  .app-shell .main-content.has-page-back { --page-navigation-height:calc(max(8px,env(safe-area-inset-top)) + 52px); padding-top:var(--page-navigation-height); }
+  html .page-navigation-title .compact-page-title { font-size:17px; }
+  .page-navigation-actions .button { min-height:36px; padding:6px 8px; font-size:11px; }
+  .page-navigation-actions .button .icon { width:16px; height:16px; }
+  .page-navigation-actions .page-actions { width:auto; flex-wrap:nowrap; }
+}
+
+.compact-inline-navigation { display:flex; align-items:center; gap:8px; min-height:44px; margin-bottom:16px; }
+.compact-inline-navigation:empty { display:none; }
+.compact-inline-navigation .compact-page-heading { flex:1; margin:0; }
+@media(max-width:430px) { .page-navigation-actions .button:has(svg,.icon) { width:36px; min-width:36px; padding:0; gap:0; font-size:0; } }
+
+.page-navigation-actions-content { display:flex; align-items:center; gap:8px; min-width:0; }

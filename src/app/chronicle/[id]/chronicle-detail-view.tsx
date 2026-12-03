@@ -79,7 +79,7 @@ export function ChronicleDetailContent({initial,onDeleted}:{initial:ChronicleEnt
   }
 
   return <div className={`page chronicle-page chronicle-detail-page ${journal.reader}`}>
-    <PageHeader eyebrow={chronicleDateLabel(entry.date,english)} title={entry.title} action={<button className="button secondary" onClick={startEdit} disabled={editing||busy}><Icon name="edit"/>{english?"Edit":"编辑"}</button>} />
+    <PageHeader eyebrow="" description={chronicleDateLabel(entry.date,english)} title={entry.title} action={<button className="button secondary" onClick={startEdit} disabled={editing||busy}><Icon name="edit"/>{english?"Edit":"编辑"}</button>} />
     {notice && <ToastNotice message={notice} onShown={() => setNotice("")} />}
     {!editing && error && <ErrorNotice role="alert">{error}</ErrorNotice>}
 

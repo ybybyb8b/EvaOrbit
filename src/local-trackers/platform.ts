@@ -16,6 +16,7 @@ import type { TrackerLocalState, TrackerStorage } from "../lib/tracker-local-sto
 import type { TrackerSyncRequest, TrackerSyncResponse } from "../lib/tracker-local-contract";
 import { nativeCall,NativeBridgeError } from "../lib/native-bridge";
 import { responseError } from "../lib/response-error";
+import {trackerBackup} from "../lib/tracker-backup";
 import {diagnosticFetch,requestOperation} from "../lib/request-diagnostics";
 import { fetchReadonlyTrackers, readonlyTrackerState, type TrackerReadonlySnapshot } from "../lib/tracker-readonly";
 import { homeResourceKey, validateHomeResource, type HomeReadonlyResource, type HomeResourceKind } from "../lib/home-readonly";
@@ -429,11 +430,11 @@ async function api<T>(path: "session" | "sync", method: string, body?: unknown):
 export function trackerPlatform({editableTrackers=false,editingPaused=false}:{editableTrackers?:boolean;editingPaused?:boolean}={}): TrackerPlatform {
   const native = Boolean(window.EvaOrbitNative);
   let editable=editableTrackers&&!native;
-  if (native) return {
-    native,
+  const shared: Pick<TrackerPlatform, "businessRequest" | "settingsConfiguration" | "aiConfiguration" | "foodSnapshot" | "catsSnapshot" | "inboxSnapshot" | "memoSnapshot" | "chronicleSnapshot" | "relationsSnapshot" | "mediaSnapshot" | "workspaceSnapshot" | "healthSnapshot" | "subscriptionsSnapshot" | "foodResource"> = {
     businessRequest:(account,path,init)=>businessRequest(account,path,native,init),
     settingsConfiguration:(account,path,init)=>aiConfiguration(account,path,native,init,true),
-    aiConfiguration:(account,path,init)=>aiConfiguration(account,path,native,init),    foodSnapshot:(account,refresh=false)=>foodSnapshot(account,native,refresh),
+    aiConfiguration:(account,path,init)=>aiConfiguration(account,path,native,init),
+    foodSnapshot:(account,refresh=false)=>foodSnapshot(account,native,refresh),
     catsSnapshot:(account,refresh=false)=>catsSnapshot(account,native,refresh),
     inboxSnapshot:(account,refresh=false)=>inboxSnapshot(account,native,refresh),
     memoSnapshot:(account,refresh=false)=>memoSnapshot(account,native,refresh),
@@ -444,6 +445,10 @@ export function trackerPlatform({editableTrackers=false,editingPaused=false}:{ed
     healthSnapshot:(account,refresh=false)=>healthSnapshot(account,native,refresh),
     subscriptionsSnapshot:(account,refresh=false)=>subscriptionsSnapshot(account,native,refresh),
     foodResource:(account,kind,key,refresh)=>foodResource(account,native,kind,key,refresh),
+  };
+  if (native) return {
+    native,
+    ...shared,
     homeResource: (account,kind,key,refresh) => homeResource(account,true,kind,key,refresh),
     async account(){const info=await nativeCall<{methods?:string[]}>("host.getInfo");editable=editableTrackers&&["trackers.readReplica","trackers.commitReplica","trackers.syncReplica"].every(method=>info.methods?.includes(method));return nativeCall<LocalAccount|null>("trackers.getSession");},
     signIn: (email, password) => nativeCall<LocalAccount>("trackers.signIn", { email, password }),
@@ -459,19 +464,7 @@ export function trackerPlatform({editableTrackers=false,editingPaused=false}:{ed
   };
   return {
     native,
-    businessRequest:(account,path,init)=>businessRequest(account,path,native,init),
-    settingsConfiguration:(account,path,init)=>aiConfiguration(account,path,native,init,true),
-    aiConfiguration:(account,path,init)=>aiConfiguration(account,path,native,init),    foodSnapshot:(account,refresh=false)=>foodSnapshot(account,native,refresh),
-    catsSnapshot:(account,refresh=false)=>catsSnapshot(account,native,refresh),
-    inboxSnapshot:(account,refresh=false)=>inboxSnapshot(account,native,refresh),
-    memoSnapshot:(account,refresh=false)=>memoSnapshot(account,native,refresh),
-    chronicleSnapshot:(account,refresh=false)=>chronicleSnapshot(account,native,refresh),
-    relationsSnapshot:(account,refresh=false)=>relationsSnapshot(account,native,refresh),
-    mediaSnapshot:(account,refresh=false)=>mediaSnapshot(account,native,refresh),
-    workspaceSnapshot:(account,kind,refresh=false)=>workspaceSnapshot(account,kind,native,refresh),
-    healthSnapshot:(account,refresh=false)=>healthSnapshot(account,native,refresh),
-    subscriptionsSnapshot:(account,refresh=false)=>subscriptionsSnapshot(account,native,refresh),
-    foodResource:(account,kind,key,refresh)=>foodResource(account,native,kind,key,refresh),
+    ...shared,
     homeResource: (account,kind,key,refresh) => homeResource(account,false,kind,key,refresh),
     account: () => read<LocalAccount>("session", "current"),
     async signIn(email, password) {
@@ -692,6 +685,7 @@ async function syncReplica(request:TrackerSyncRequest,native:boolean):Promise<Tr
 export async function browserTrackerExport(account:LocalAccount){
  if((await read<LocalAccount>("session","current"))?.accountId!==account.accountId)throw new Error("Tracker export account changed");
  const legacy=await read<TrackerLocalState>("states",account.accountId),replica=await read<TrackerLocalState>("states","replica-v1:"+account.accountId);
+ const snapshot=await read<TrackerReadonlySnapshot>("states","readonly:"+account.accountId);
  if((await read<LocalAccount>("session","current"))?.accountId!==account.accountId)throw new Error("Tracker export account changed");
- return {format:"eo-trackers-export-v2",accountId:account.accountId,legacy,replica};
+ return trackerBackup(account.accountId,legacy,replica,snapshot);
 }

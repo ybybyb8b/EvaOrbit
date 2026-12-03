@@ -1,3 +1,4 @@
+import {PageTitle} from "@/components/page-navigation-heading";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { usesSupabase } from "@/lib/config";
@@ -16,8 +17,8 @@ export default async function AiAccessPage({ searchParams }: {
 }) {
   const { connection, before } = await searchParams;
   if (!usesSupabase()) return <div className={`page settings-detail-page ${styles.page}`}>
-    <Link className="settings-back-link" href="/settings">全部设置</Link>
-    <h1>AI 访问管理</h1>
+
+    <PageTitle>AI 访问管理</PageTitle>
     <p>此设置需要连接 EvaOrbit 云端账户。</p>
   </div>;
   let view: ViewProps;
@@ -50,8 +51,8 @@ export default async function AiAccessPage({ searchParams }: {
     };
   } catch {
     return <div className={`page settings-detail-page ${styles.page}`}>
-      <Link className="settings-back-link" href="/settings">全部设置</Link>
-      <h1>AI 访问管理</h1>
+
+      <PageTitle>AI 访问管理</PageTitle>
       <p role="alert">暂时无法读取连接或访问记录。</p>
       <Link href="/settings/ai-access" className="button secondary">重试</Link>
     </div>;

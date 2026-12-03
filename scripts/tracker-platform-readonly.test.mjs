@@ -1,4 +1,5 @@
 import {allowsBusinessRequest} from "../src/lib/business-request-policy.ts";
+import {trackerBackup} from "../src/lib/tracker-backup.ts";
 import {trackerReplicaState,requireReplicaMutations,validateReplicaHandshake} from "../src/lib/tracker-replica.ts";
 import {allowsAiConfiguration} from "../src/lib/ai-configuration-request.ts";
 import {allowsSettingsConfiguration} from "../src/lib/settings-configuration-request.ts";
@@ -39,6 +40,7 @@ function fixture(native, methods=[]) {
   imports["../lib/settings-configuration-request"]={allowsSettingsConfiguration};
   imports["./session-events"]={notifySessionExpired};
   imports["../lib/request-diagnostics"]={diagnosticFetch,requestOperation};
+  imports["../lib/tracker-backup"]={trackerBackup};
   const loaded={};new Function("require","exports","window",code)(name=>{if(!(name in imports))throw Error(name);return imports[name];},loaded,{EvaOrbitNative:native?{}:undefined});
   return {platform:loaded.trackerPlatform(),calls,account:{accountId:snapshot.accountId,email:"test@example.invalid"}};
 }
@@ -106,4 +108,14 @@ test("workspace capabilities and AI routes fail closed on an old Host",async()=>
 test('AI configuration allowlist permits only explicit Provider/model operations',()=>{
  for(const [path,methods] of [['/api/ai/providers',['GET','POST']],['/api/ai/providers/test',['POST']],['/api/ai/providers/1',['PATCH','DELETE']],['/api/ai/providers/1/models',['POST']],['/api/ai/model-configs/9',['PATCH','DELETE']]])for(const method of ['GET','POST','PUT','PATCH','DELETE'])assert.equal(allowsAiConfiguration(path,method),methods.includes(method));
  for(const path of ['/api/ai/chat','/api/ai/providers/0','/api/ai/providers/01','/api/ai/providers/1?x=1','/api/ai/providers/1#x','/api/ai/providers/1/models/2','/api/ai/settings','/api/ai/sessions'])for(const method of ['GET','POST','PATCH','DELETE'])assert.equal(allowsAiConfiguration(path,method),false);
+});
+
+test("shared request mappings reject disallowed routes on both platforms before any IO",async()=>{
+ for(const native of [true,false]){
+  const {platform,account,calls}=fixture(native);
+  await assert.rejects(platform.businessRequest(account,"https://example.invalid/api/tasks",{method:"POST"}),/not available/);
+  await assert.rejects(platform.settingsConfiguration(account,"/api/ai/chat",{method:"POST"}),/Unsupported settings/);
+  await assert.rejects(platform.aiConfiguration(account,"/api/ai/chat",{method:"POST"}),/Unsupported AI/);
+  assert.deepEqual(calls,[]);
+ }
 });

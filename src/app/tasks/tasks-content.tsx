@@ -203,7 +203,7 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
   }
 
   return <div ref={swipeRoot} className="page tasks-page">
-    <PageHeader eyebrow={english ? "TASKS" : "任务"} title={english ? "Tasks" : "任务"} description={english ? "A little space for what comes next." : "把想做的事，慢慢变成做好的事。"} action={<PageLogAction label="新增待办" className="button primary" onClick={() => startNew(selectedDueDate)}><Icon name="plus" />{english ? "New task" : "新增任务"}</PageLogAction>} />
+    <PageHeader eyebrow={english ? "TASKS" : "任务"} title={english ? "Tasks" : "任务"} action={<PageLogAction label="新增待办" className="button primary" onClick={() => startNew(selectedDueDate)}><Icon name="plus" />{english ? "New task" : "新增任务"}</PageLogAction>} />
     {showForm && <FormSheet title={editing ? (english ? "Edit task" : "编辑任务") : (english ? "New task" : "新增任务")} onClose={() => setShowForm(false)} formId="task-record-form" submitLabel={editing ? (english ? "Save" : "保存") : (english ? "Add task" : "添加任务")} busy={saving} submitDisabled={preview} busyLabel={english ? "Saving…" : "保存中…"} cancelLabel={english ? "Cancel" : "取消"}><form id="task-record-form" className={`editor-card field-focus-surface ${styles.editor}`} onSubmit={submit}>{preview&&<FormPreviewNotice/>}
       <TaskEditor draft={draft} setDraft={setDraft} tags={tags}/>
       {error && <ErrorNotice role="alert">{error}</ErrorNotice>}

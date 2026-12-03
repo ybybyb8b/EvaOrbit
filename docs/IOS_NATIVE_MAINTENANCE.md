@@ -1,5 +1,9 @@
 # EvaOrbit iOS Native Host 维护契约
 
+## 图片备份补齐（下一批源码）
+
+业务完整备份改为 Web 的 ZIP（记录、上传原图、SHA-256 和引用清单），缓存缩略图不能替代原图备份。既有 trackers.exportState 保持 bridge v1 和 JSON v2，增加 images/missingImages 可选字段，包含当前记录版本匹配的已下载原始图标，保留 legacy/replica 与两套队列。缺图不阻断队列导出，UI 明确提醒另外制作云端完整备份；旧 Host 无覆盖字段时提示无法确认图标完整性。Native 等待 UIActivityViewController 完成回调才返回 shared=true，取消不更新导出时间。临时文件使用随机文件名，完成/取消后清理，不改变权限、entitlement、framework 或签名链。新行为需要后续新版 IPA；Swift XCTest 与真机分享/取消尚未运行，当前已打包版本不包含这些变更。业务 ZIP 恢复目前仅支持已隔离、停止服务的本地 SQLite，不提供自动生产恢复。详见 [备份与图片恢复](DATA_BACKUP.md)。
+
 ## 缓存与存储修复候选（2026-12-03）
 
 安全验收仍使用包含 WAL 的 SQLite backup 和 quick_check；同一数据库实例内按账户合并重复备份，校验成功后才轮换 AcceptanceBackups 中自动生成的 UUID.sqlite3 普通文件。保留最新一份及至多一份旧副本，合计目标 256 MiB；最新单份超过预算时仍保留它。其他文件、符号链接、业务数据库、旧 state、新 replica 和两套 outbox 均不清理。升级后首次访问缓存时处理历史累积备份；当前实现须有空间先完成新备份，磁盘完全耗尽时不会先删恢复副本。
@@ -614,3 +618,10 @@ Home 顶部天气共用 HomeWeather，使用 Reicon 图标及现有 centered-mod
 Native bridge v1 新增可选 location.current，仅可信主框架可用；CoreLocation.framework + NSLocationWhenInUseUsageDescription 实现前台单次定位，25 秒超时，拒绝后提示系统设置，进入后台中断。按用户明确要求，首次进入 Home 会触发定位授权；后续按每日缓存规则获取，不持续追踪。浏览器使用 Geolocation API。旧 IPA 显示升级提示，不回退到不支持的本地网页定位。没有新增 entitlement，Personal Team、patched xtool、构建签名及安装链保持原样。
 
 需配置 Token 并先发布 Web/API，再按既有链路重建覆盖安装 IPA。Windows 的模拟定位与天气数据不能代替 macOS Swift 编译、XCTest 或 iPhone 16 Pro 首次授权／拒绝恢复／后台中断的真机验收。
+
+
+## 侧栏账号排序（源码候选）
+
+Web 与本地 React 共用展平导航和长按排序组件；顺序保存到现有账户级 ui_preferences.navigation_order，新增迁移 202612030001_navigation_order.sql。沿用 settings.configuration，仅增加精确 GET/PATCH /api/preferences/navigation；账户/generation、冻结 Cookie、无重定向及无写入队列约束不变。未读取账号偏好时不允许保存，失败保留当前调整并提示重试。入口可见性不同的客户端保留隐藏项目位置，新项目追加末尾；同时修改采用最后成功保存的顺序。
+
+无新 Bridge 方法、协议版本、权限、framework、Info.plist、entitlement 或签名链变化。发布时先应用偏好字段迁移并发布 Web/API，再按既有链路重建及覆盖安装本地 IPA。旧 Host 对新增精确地址拒绝，不能据此声称已实现手机跨端同步。本轮仅本地合成请求与浏览器验证，未执行生产迁移、账号写入、部署、打包或真机验收。

@@ -51,12 +51,18 @@ export function AppearanceSettings({ localOnly = false }: { localOnly?: boolean 
     </div>
     <div className="appearance-setting-group">
       <strong>{english ? "Chinese typeface" : "中文字体"}</strong>
-      <div className="appearance-option-grid font-options">{CHINESE_FONTS.map(value => <button type="button" key={value} className={chineseFont === value ? "active" : ""} aria-pressed={chineseFont === value} disabled={saving} onClick={() => void save({ chineseFont: value })}><b className={`font-sample font-sample-zh font-${value}`}>{({ canger: "仓耳华新体", lxgw: "霞鹜文楷", alimama: "刻宋", ibm: "仓耳玄三" } as const)[value]}</b><small>{english ? "Chinese interface" : "中文界面"}</small></button>)}</div>
+      <div className="appearance-option-grid font-options">{CHINESE_FONTS.map(value => <button type="button" key={value} className={chineseFont === value ? "active" : ""} aria-pressed={chineseFont === value} disabled={saving} onClick={() => void save({ chineseFont: value })}><b className={`font-sample font-sample-zh font-${value}`}>{({ canger: "仓耳华新体", lxgw: "霞鹜文楷", alimama: "刻宋", ibm: "仓耳玄三", chiron: "昭源环方", zhisong: "霞鹜新致宋＋" } as const)[value]}</b><small>{english ? "Chinese text in any interface" : "所有界面中的中文"}</small></button>)}</div>
     </div>
     <div className="appearance-setting-group">
       <strong>{english ? "English typeface" : "英文字体"}</strong>
-      <div className="appearance-option-grid font-options">{ENGLISH_FONTS.map(value => <button type="button" key={value} className={englishFont === value ? "active" : ""} aria-pressed={englishFont === value} disabled={saving} onClick={() => void save({ englishFont: value })}><b className={`font-sample font-sample-en font-${value}`}>{({ zen: "ZEN Serif", ibm: "August", polyamine: "Polyamine", cormorant: "Cormorant Garamond" } as const)[value]}</b><small>{english ? "English interface" : "英文界面"}</small></button>)}</div>
+      <div className="appearance-option-grid font-options">{ENGLISH_FONTS.map(value => <button type="button" key={value} className={englishFont === value ? "active" : ""} aria-pressed={englishFont === value} disabled={saving} onClick={() => void save({ englishFont: value })}><b className={`font-sample font-sample-en font-${value}`}>{({ zen: "ZEN Serif", ibm: "August", polyamine: "Polyamine", cormorant: "Cormorant Garamond" } as const)[value]}</b><small>{english ? "English text in any interface" : "所有界面中的英文"}</small></button>)}</div>
     </div>
+    </Disclosure>
+    <Disclosure className="settings-help" title={english ? "Font licenses & original IPA font" : "字体许可与 IPA 原始字体"}>
+      <p>Chiron GoRound TC · 昭源环方 © Adobe / Tamcy · <a href="/licenses/chiron-goround-OFL.txt" target="_blank" rel="noreferrer">SIL Open Font License 1.1</a> · <a href="https://github.com/chiron-fonts/chiron-go-round-tc/tree/v1.000" target="_blank" rel="noreferrer">{english ? "Source" : "来源"}</a></p>
+      <p>LXGW Neo ZhiSong Plus · 霞鹜新致宋＋ © LXGW / IPA · <a href="/licenses/lxgw-neo-zhisong-IPA.txt" target="_blank" rel="noreferrer">IPA Font License 1.0</a> · <a href="https://github.com/lxgw/LxgwNeoZhiSong/releases/tag/v1.066" target="_blank" rel="noreferrer">{english ? "Font and source" : "字体与源文件"}</a></p>
+      <p>{english ? "You may replace Neo ZhiSong with the original IPAmj Mincho. Download the original font from the IPA page below. In the EvaOrbit source, replace src/app/fonts/lxgw-neo-zhisong-plus.ttf with that TTF (retain the filename), then rebuild Web or rebuild and re-sign the Native Host using the existing installation process. Keep the IPA license with the font. No records or preferences need to be cleared." : "可自愿将新致宋替换为原始 IPAmj 明朝字体。从下方 IPA 页面下载原版，在 EvaOrbit 源码中以原版 TTF 替换 src/app/fonts/lxgw-neo-zhisong-plus.ttf（保留文件名），重新构建 Web；本地壳则按原安装流程重新构建、签名并覆盖安装。保留 IPA 许可证，无需清空记录或偏好。"}</p>
+      <p><a href="https://moji.or.jp/mojikiban/font/" target="_blank" rel="noreferrer">{english ? "IPA original font download" : "IPA 原始字体下载"}</a></p>
     </Disclosure>
     <SettingsSection title={english ? "Quick access" : "快捷入口"}>
     <div className="appearance-setting-group">

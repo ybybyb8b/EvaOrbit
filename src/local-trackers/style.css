@@ -78,3 +78,7 @@ html .icon-button:is(.local-download-button,.tracker-sync-button):focus-visible 
 .local-data-sync { margin-block:24px; }
 .local-data-sync > summary { cursor:pointer; min-height:44px; padding-block:12px; }
 .local-data-sync > .tracker-sync-settings { margin-top:16px; }
+
+/* Match the shared compact inner-page header; Home keeps its own weather layout. */
+.local-signed-in .main-content.has-page-back > .page:not([class*="-status"]) { padding-top:12px; }
+@media(max-width:720px) { .local-shell.local-signed-in > .main-content.has-page-back { padding-top:var(--page-navigation-height); } }

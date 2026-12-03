@@ -16,7 +16,7 @@ import { LimitEditor } from "./limit-editor";
 
 type Editor = { kind: "choose" } | { kind: "food"; record?: FoodLog } | { kind: "drink"; record?: DrinkLog } | null;
 
-export function FoodDrinkHome({ initialRecord }: { initialRecord?: "food" | "drink" }) {
+export function FoodDrinkHome({ initialRecord, initialLimitId }: { initialLimitId?: number; initialRecord?: "food" | "drink" }) {
 
 
   const [data, setData] = useState<FoodDrinkHomeData | null>(null);
@@ -35,7 +35,7 @@ export function FoodDrinkHome({ initialRecord }: { initialRecord?: "food" | "dri
   }, []);
   useDataRefresh("/food-drink", () => load());
   useEffect(() => { const controller = new AbortController(); const timer = setTimeout(() => void load(controller.signal), 0); return () => { clearTimeout(timer); controller.abort(); }; }, [load]);
-  return <><FoodDrinkHomeView data={data} loading={loading} error={error} onRetry={()=>void load()} onRecord={setEditor} onLimit={setLimitEditor} LinkComponent={Link} action={<PageLogAction label="Add record" className="button primary" onClick={()=>setEditor({kind:"choose"})}><Icon name="plus"/>新增记录</PageLogAction>}/>
+  return <><FoodDrinkHomeView initialLimitId={initialLimitId} data={data} loading={loading} error={error} onRetry={()=>void load()} onRecord={setEditor} onLimit={setLimitEditor} LinkComponent={Link} action={<PageLogAction label="Add record" className="button primary" onClick={()=>setEditor({kind:"choose"})}><Icon name="plus"/>新增记录</PageLogAction>}/>
     {limitEditor && <LimitEditor limit={limitEditor === "new" ? undefined : limitEditor} onClose={() => setLimitEditor(null)} onSaved={load} />}
     {editor?.kind === "choose" && <FormSheet title="新增记录" onClose={() => setEditor(null)}><FoodDrinkRecordChoices onChoose={setEditor}/></FormSheet>}
     {editor?.kind === "food" && <FoodRecordEditor date={data?.date ?? dateInEvaOrbit()} record={editor.record} onClose={() => setEditor(null)} onSaved={load} onDeleted={load} />}

@@ -73,6 +73,8 @@ export const sqliteRepository: EvaOrbitRepository = {
   async deleteMemory(id) { return sqlite.deleteMemory(id); },
   async getDashboardSummary() { return sqlite.getDashboardSummary(); },
   async getUiPreferences() { return sqlite.getUiPreferences(); },
+  async getNavigationOrder() { return sqlite.getNavigationOrder(); },
+  async updateNavigationOrder(order) { return sqlite.updateNavigationOrder(order); },
   async getLifeDayStart() { return sqlite.getLifeDayStart(); },
   async listSleepSamples() { return []; },
   async updateLifeDayStart(time) { sqlite.updateLifeDayStart(time); },

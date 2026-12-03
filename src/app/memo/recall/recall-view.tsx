@@ -1,4 +1,5 @@
 "use client";
+import {PageTitle} from "@/components/page-navigation-heading";
 
 import { ErrorNotice } from "@/components/error-notice";
 import { useLocale } from "@/components/locale-controller";
@@ -12,7 +13,7 @@ export function RecallView({ query, entries, status }: { query: string; entries:
   const { english } = useLocale();
   const failed = status === "failed" || status === "timeout" || status === "invalid";
   return <div className={`page ${styles.echo}`}>
-    <header className={styles.masthead}><h1 className={styles.innerTitle}>{english ? "Recall" : "召回"}</h1></header>
+    <header className={styles.masthead}><PageTitle className={styles.innerTitle}>{english ? "Recall" : "召回"}</PageTitle></header>
     <EchoSearch query={query} />
     <section className={styles.memos} aria-label={english ? "Recall results" : "召回结果"}>
       {failed && <ErrorNotice role="alert">{status === "invalid"

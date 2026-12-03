@@ -70,7 +70,7 @@
 
 .chronology { --time-width:46px; --dot-width:14px; --row-gap:12px; position:relative; margin-top:22px; padding-top:var(--plot-top,0px); }
 .chronology::before { content:""; position:absolute; left:calc(var(--time-width) + var(--row-gap) + var(--dot-width)/2 - 1px); top:calc(38px + var(--plot-top,0px)); bottom:0; width:2px; border-radius:2px; background:color-mix(in srgb,var(--accent-primary) 14%,var(--surface-card)); pointer-events:none; }
-.chronologyBlock + .chronologyBlock { margin-top:30px; }
+.chronologyBlock { position:relative; }
 .chronologyRow { position:relative; display:grid; grid-template-columns:var(--time-width) var(--dot-width) minmax(0,1fr); column-gap:var(--row-gap); align-items:start; }
 .chronologyRow[data-beside-overlap] .rowRecords { padding-right:94px; }
 .overlapBand { position:absolute; right:70px; width:20px; border-radius:3px; background:linear-gradient(180deg,color-mix(in srgb,var(--accent-primary) 3%,transparent),color-mix(in srgb,var(--accent-primary) 13%,transparent) 50%,color-mix(in srgb,var(--accent-primary) 3%,transparent)); }
@@ -113,7 +113,7 @@
 .listDetails button:global(.section-link) { padding:0; border:0; background:transparent; font:inherit; color:var(--accent-primary); cursor:pointer; text-align:left; }
 .detailAction { display:inline-flex; align-items:center; min-height:36px; padding:4px 10px; border-radius:7px; background:var(--surface-card); color:var(--text-primary); font-size:12px; }
 .detailAction:focus-visible,.listDetails :global(.section-link):focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
-.gapNote { margin:12px 0 4px calc(var(--time-width) + var(--dot-width) + var(--row-gap)*2); color:var(--text-secondary); font-size:11px; line-height:1.5; }
+.gapNote { position:absolute; z-index:1; left:calc(var(--time-width) + var(--row-gap) + var(--dot-width)/2); bottom:7px; transform:translateX(-50%); width:max-content; margin:0; padding:2px 8px; background:var(--surface-card); color:var(--text-secondary); font-size:11px; line-height:18px; font-variant-numeric:tabular-nums; }
 .untimedList > li { align-items:start; }
 .untimedKind { padding-top:26px; }
 .untimed .entryCopy > strong { font-size:14px; }

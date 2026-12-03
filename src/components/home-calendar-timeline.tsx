@@ -1,5 +1,6 @@
 "use client";
 import {HomeTasksSummary} from "@/components/home-tasks-summary";
+import {HomeHeadsUpBanners} from "@/components/home-heads-up";
 import type {DueReminder} from "@/lib/types";
 import {useBusinessRequest} from "@/components/business-request-context";
 import { ErrorNotice } from "@/components/error-notice";
@@ -107,16 +108,18 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     nativeRefreshRequest.current?.abort(); dayRequest.current?.abort(); monthRequest.current?.abort(); backgroundMonthRequest.current?.abort();
     const controller = new AbortController(); nativeRefreshRequest.current = controller;
     // Invalidate other cached dates without resetting selection, expansion or unsaved drafts.
-    setDays(current => current[date] ? { [date]: current[date] } : {});
+    setDays(current => Object.fromEntries(Object.entries(current).filter(([key]) => key === date || key === today)));
     setSummaries(current => Object.fromEntries(Object.entries(current).filter(([value]) => requiredMonths.includes(value))));
     try {
-      const [nextDay, nextSummaries] = await Promise.all([
+      const [nextDay, nextSummaries, currentDay] = await Promise.all([
         needsDay ? readHomeSnapshot<HomeDayOverview>(cacheScope, `/api/home-day?date=${date}`, controller.signal, () => {}, true) : Promise.resolve(null),
         Promise.all(monthsToRead.map(value => readHomeSnapshot<TimelineMonthSummary>(cacheScope, `/api/timeline?month=${value}`, controller.signal, () => {}, true))),
+        date !== today ? readHomeSnapshot<HomeDayOverview>(cacheScope, `/api/home-day?date=${today}`, controller.signal, () => {}, true) : Promise.resolve(null),
       ]);
       const next = { day: nextDay, summaries: nextSummaries };
       if (controller.signal.aborted) return;
       if (next.day) { const day = next.day; setDays(current => ({...current,[date]:day})); }
+      if (currentDay) setDays(current => ({...current,[today]:currentDay}));
       setSummaries(current => ({...current,...Object.fromEntries(next.summaries.map(summary => [summary.month, summary]))}));
       setRefreshFailed(false);
     } catch (reason) {
@@ -242,13 +245,10 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
       {showTitle&&<h3 className="user-content">{titleFor(item,english)}</h3>}
 
       <div className={capsuleStyles.relatedRecords}>
-        <section><h4>{english?"Calendar":"日历"}</h4><p className={capsuleStyles.detailTime}>{range(linked.startAt,linked.endAt)}</p>{linked.location&&<p className="user-content">{linked.location}</p>}{linked.notes&&<p className="user-content">{linked.notes}</p>}<button type="button" className="section-link" onClick={()=>{const original=buildCalendarTimelineEvents([linked],dateRange(dateInEvaOrbit(new Date(linked.startAt))))[0];if(original)setCalendarDetail(original);}}>{english?'Calendar options':'日历选项'}</button></section>
+        <section><h4>{english?"Calendar":"日历"}</h4><p className={capsuleStyles.detailTime}>{range(linked.startAt,linked.endAt)}</p>{linked.notes&&<p className="user-content">{linked.notes}</p>}<button type="button" className="section-link" onClick={()=>{const original=buildCalendarTimelineEvents([linked],dateRange(dateInEvaOrbit(new Date(linked.startAt))))[0];if(original)setCalendarDetail(original);}}>{english?'Calendar options':'日历选项'}</button></section>
         <section><h4 className="user-content">{english?"Tracker":"观测"} · {tracker.name}</h4><p className={capsuleStyles.detailTime}>{range(entry.occurredAt,entry.endAt)}</p>{entry.note&&<p className="user-content">{entry.note}</p>}<Link className={capsuleStyles.detailAction} href={`/trackers/${tracker.id}?entry=${entry.id}`}>{english?'Open record':'查看记录'}</Link></section>
       </div><Link className="section-link" href="/settings/timeline-association">{english?'Association settings':'关联设置'}</Link>
     </>;}
-    const source=sourceMeta[item.sourceType];
-    const start=meal?.startAt??(calendar?String(item.metadata.startAt):item.occurredAt),end=meal?.endAt??item.endAt;
-    const time=calendar&&item.metadata.isAllDay?calendarTimelineRangeLabel(item,english,selected):range(start,end,item.hasExplicitTime||Boolean(meal));
     const location=calendar?String(item.metadata.location??''):'';
     const detail=calendar?'':detailFor(item,english);
     const notes=String(item.metadata.notes??item.metadata.note??'');
@@ -256,9 +256,8 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     const category=day?.calendarInterpretation.categories.find(category=>category.id===rule?.categoryId);
     return <>
       {showTitle&&<h3 className="user-content">{titleFor(item,english)}</h3>}
-      <p className={capsuleStyles.detailTime}>{time}</p>
-      <p className={capsuleStyles.detailSource}>{english?source.en:source.zh}{item.metadata.status==='tentative'?(english?' · Tentative':' · 待定'):''}{meal?(english?' · Time from Calendar':' · 时间来自日历'):''}</p>
-      {detail&&<p className="user-content">{detail}</p>}{location&&<p className="user-content">{english?'Location':'地点'} · {location}</p>}{notes&&notes!==detail&&notes!==location&&<p className="user-content">{notes}</p>}
+      {meal&&<p className={capsuleStyles.detailSource}>{english?"Time from Calendar":"时间来自日历"}</p>}
+      {detail&&<p className="user-content">{detail}</p>}{notes&&notes!==detail&&notes!==location&&<p className="user-content">{notes}</p>}
       {category&&<p>{english?'EO meaning':'EO 解读'} · {calendarCategoryLabel(category,english)}{rule&&!rule.enabled?(english?' · Disabled':' · 已停用'):''}</p>}
       {calendar?<><button type="button" className="section-link" onClick={()=>setCalendarDetail(item)}>{english?'Interpretation':'解读规则'}</button></>:<Link className={capsuleStyles.detailAction} href={item.href}>{english?'Open record':'查看记录'}</Link>}
       {meal&&<>{Boolean(item.metadata.calendarEvent)&&<button type="button" className="section-link" onClick={()=>setCalendarDetail(item.metadata.calendarEvent as TimelineEvent)}>{english?'View Calendar event':'查看日历事项'}</button>}</>}
@@ -271,6 +270,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
       <div className="home-calendar-grid" data-expanded={calendarExpanded} key={calendarExpanded ? month : selectedWeekStart}>{calendarExpanded && Array.from({ length: leading }, (_, index) => <span className="home-calendar-blank" key={`leading-${index}`} aria-hidden="true" />)}{(calendarExpanded ? Array.from({ length: dayCount }, (_, index) => dateFor(month, index + 1)) : visibleWeek).map(calendarDay)}</div>
     </section>
     {(error || refreshFailed) && <ErrorNotice role="alert">{error || (english ? "Synced data could not refresh. Please try again." : "同步数据刷新失败，请重试。")}</ErrorNotice>}
+    <HomeHeadsUpBanners items={days[today]?.headsUp ?? initialDay.headsUp ?? []} english={english} LinkComponent={Link}/>
     {!day ? <PageLoading title="这一天" englishTitle="day" inline /> : <>
       <div className="home-day-grid home-day-grid--compact">
         <HomeTasksSummary key={selected} tasks={day.tasks} completedItems={day.completedItems} reminders={dueItems??[]} remindersAvailable={dueItems!==undefined} date={selected} readOnly={readOnly} english={english} LinkComponent={Link} onChanged={completedOn=>void refreshTasks(completedOn)}/>
@@ -290,7 +290,6 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
         <h3 className="user-content">{calendarDetail.title}</h3>
         <p>{calendarTimelineRangeLabel(calendarDetail, english)}</p>
         {calendarDetail.metadata.status === "tentative" && <p>{english ? "Tentative" : "待定"}</p>}
-        {Boolean(calendarDetail.metadata.location) && <p className="user-content">{english ? "Location" : "地点"} · {String(calendarDetail.metadata.location)}</p>}
         {Boolean(calendarDetail.metadata.notes) && <p className="user-content home-calendar-detail-notes">{String(calendarDetail.metadata.notes)}</p>}
         <p className="home-calendar-detail-context">{english ? "Synced Calendar event. Its presence does not confirm that it happened or was completed." : "来自同步的 Calendar 事项；出现在这里，不代表已发生或已完成。"}</p>
         {detailCategory && <p>{english ? "EO meaning" : "EO 解读"} · {calendarCategoryLabel(detailCategory, english)}{!detailRule?.enabled && (english ? " · Disabled" : " · 已停用")}</p>}

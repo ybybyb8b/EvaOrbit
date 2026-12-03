@@ -1,4 +1,5 @@
 "use client";
+import {PageTitle,PageNavigationActions} from "@/components/page-navigation-heading";
 import {NoteTextarea} from "@/components/note-textarea";
 import { Disclosure } from "@/components/disclosure";
 import {useRelationsData} from "@/components/relations-data-context";
@@ -8,7 +9,6 @@ import { useServerDataState, useDataRefresh } from "@/components/use-data-refres
 import { useUiCopyScope } from "@/components/ui-copy-scope";
 import { showActionToast } from "@/components/action-toast";
 
-import {RelationsLink as Link} from "@/components/relations-data-context";
 
 import { useState,type FormEvent } from "react";
 import { currentLocalDate,dateTimePayload,DateTimeField } from "@/components/date-time-field";
@@ -42,7 +42,7 @@ function SettleEditor({flow,outstanding,onBusy,onSaved}:{flow:RelationEventFlow;
 
 export function RelationPersonContent({initial,people,navigate}:{initial:Detail;people:RelationPersonSummary[];navigate:(path:string)=>void}){
   const {english}=useLocale();
-  const {read,local}=useRelationsData();const previewOnly=useFormPreview();
+  const {read}=useRelationsData();const previewOnly=useFormPreview();
   useDataRefresh("/relations", () => load());
  const copyScope=useUiCopyScope<HTMLDivElement>();
 
@@ -55,7 +55,7 @@ export function RelationPersonContent({initial,people,navigate}:{initial:Detail;
   const openAdvances=personOpenAdvances(data.events,data.person.id);
   const displayName=relationPersonDisplayName(data.person),relationshipSuggestions=relationLabelSuggestions(people);
 
-  return <div ref={copyScope} className="page relation-detail-page">{!local&&<Link href="/relations" className="back-link">← Relations</Link>}<header className="relation-profile-head"><div className="relation-profile-title"><span className="relation-avatar large">{data.person.photoPath?<span style={{backgroundImage:`url(${data.person.photoPath})`}}/>:<strong>{displayName.slice(0,1)}</strong>}</span><div>{data.person.relationLabel&&<span className="relation-profile-label user-content">{data.person.relationLabel}</span>}<h1 className="user-content">{displayName}</h1>{data.person.nickname&&<p className="user-content">{data.person.name}</p>}<div className="relation-profile-tags"><span data-status={data.person.relationshipStatus}>{data.person.relationshipStatus==="active"?"Current relationship":"Ended"}</span><span>{data.person.closenessRank?closenessLabels[data.person.closenessRank]:"Closeness not set"}</span></div></div></div><div className="page-actions"><button className="button secondary" onClick={()=>setPanel("profile")}><Icon name="edit"/>Profile</button><button className="button primary" onClick={()=>openEvent()}><Icon name="plus"/>Exchange</button></div></header>
+  return <div ref={copyScope} className="page relation-detail-page"><header className="relation-profile-head"><div className="relation-profile-title"><span className="relation-avatar large">{data.person.photoPath?<span style={{backgroundImage:`url(${data.person.photoPath})`}}/>:<strong>{displayName.slice(0,1)}</strong>}</span><div>{data.person.relationLabel&&<span className="relation-profile-label user-content">{data.person.relationLabel}</span>}<PageTitle className="user-content">{displayName}</PageTitle>{data.person.nickname&&<p className="user-content">{data.person.name}</p>}<div className="relation-profile-tags"><span data-status={data.person.relationshipStatus}>{data.person.relationshipStatus==="active"?"Current relationship":"Ended"}</span><span>{data.person.closenessRank?closenessLabels[data.person.closenessRank]:"Closeness not set"}</span></div></div></div><PageNavigationActions><div className="page-actions"><button className="button secondary" onClick={()=>setPanel("profile")}><Icon name="edit"/>Profile</button><button className="button primary" onClick={()=>openEvent()}><Icon name="plus"/>Exchange</button></div></PageNavigationActions></header>
   <section className="relation-summary" data-settlement={data.balance.settlementMinor!==0}><article><span>Social balance</span><strong>{money(data.balance.socialMinor)}</strong><p>Treats, gifts and valued favors. Kept separate from debt.</p></article>{data.balance.settlementMinor!==0&&<article className="relation-settlement-alert"><span>{data.balance.settlementMinor>0?"To collect":"To repay"}</span><strong>{money(data.balance.settlementMinor)}</strong><p>Outstanding advances and repayments that still need attention.</p></article>}</section>
   {openAdvances.length>0&&<section className="relation-open-advances"><span className="eyebrow">OPEN ADVANCES</span>{openAdvances.map(({flow,outstanding})=><article key={flow.id}><span>Outstanding {moneyPlain(outstanding)}</span><button className="button secondary compact" onClick={()=>{setSettling({flow,outstanding});setPanel("settle")}}>Record repayment</button></article>)}</section>}
   <section className="relation-profile-facts">{data.person.birthday&&<div><span>Birthday</span><p>{data.person.birthday}</p></div>}{data.person.likes&&<div><span>Likes</span><p>{data.person.likes}</p></div>}{data.person.avoid&&<div><span>Avoid</span><p>{data.person.avoid}</p></div>}{data.person.note&&<div><span>Notes</span><p>{data.person.note}</p></div>}</section>

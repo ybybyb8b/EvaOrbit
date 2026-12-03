@@ -114,10 +114,9 @@ export function emptyBackupResources(): BackupResources {
   return Object.fromEntries(BACKUP_TABLES.map((table) => [table, []])) as unknown as BackupResources;
 }
 
-export function sanitizeExportRow(table: BackupTable, source: BackupRow): BackupRow {
+function normalizeBackupRow(table: BackupTable, source: BackupRow): BackupRow {
   const row = table === "food_logs" || table === "drink_logs" ? migrateFoodDrinkRecord(table, source) : { ...source };
   delete row.user_id;
-  if(table==="important_dates"){if(typeof row.lunar_date==="string")row.lunar_date=JSON.parse(row.lunar_date);if(typeof row.background==="string")row.background=JSON.parse(row.background);}
   // Provider/model records contain secrets and are intentionally excluded. Keep
   // conversation content useful locally without leaving dangling foreign keys.
   if (table === "chat_sessions" || table === "chat_messages") {
@@ -136,9 +135,14 @@ export function sanitizeExportRow(table: BackupTable, source: BackupRow): Backup
   return row;
 }
 
+export function sanitizeExportRow(table: BackupTable, source: BackupRow): BackupRow {
+  const row = normalizeBackupRow(table, source);
+  if(table==="important_dates"){if(typeof row.lunar_date==="string")row.lunar_date=JSON.parse(row.lunar_date);if(typeof row.background==="string")row.background=JSON.parse(row.background);}
+  return row;
+}
+
 export function normalizeBackupRowForSqlite(table: BackupTable, source: BackupRow): BackupRow {
-  const row = table === "food_logs" || table === "drink_logs" ? migrateFoodDrinkRecord(table, source) : { ...source };
-  delete row.user_id;
+  const row = normalizeBackupRow(table, source);
   if (table === "memory_sources") {
     for (const field of ["id", "fact_id", "source_resource", "source_record_id", "source_url", "excerpt", "note"]) {
       assertMemorySourceNoNul(row[field], field);
@@ -148,19 +152,6 @@ export function normalizeBackupRowForSqlite(table: BackupTable, source: BackupRo
     if (row.status === "running" || row.status === "queued") row.status = "held";
     row.lease = null; row.lease_until = null;
   }
-  if (table === "chat_sessions" || table === "chat_messages") {
-    row.provider_id = null;
-    row.model_config_id = null;
-  }
-  if (table === "meal_reminder_rules" && typeof row.remind_at === "string") {
-    row.remind_at = normalizeLocalTime(row.remind_at);
-  }
-  if (table === "weight_settings" && typeof row.reminder_time === "string") {
-    row.reminder_time = normalizeLocalTime(row.reminder_time);
-  }
-  if (table === "subscriptions" && typeof row.reminder_time === "string") row.reminder_time = normalizeLocalTime(row.reminder_time);
-  if (table === "tasks" && typeof row.due_time === "string") row.due_time = normalizeLocalTime(row.due_time);
-  if (table === "task_reminders" && typeof row.absolute_time === "string") row.absolute_time = normalizeLocalTime(row.absolute_time);
   return row;
 }
 

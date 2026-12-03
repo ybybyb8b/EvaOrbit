@@ -188,3 +188,22 @@ test("memory audit survives export and SQLite normalization; version 17 remains 
   const old=parseBackupDocument({backup_version:17,exported_at:"2026-11-07T04:00:00Z",schema:{supabase_migration:"old"},source:{backend:"supabase"},resources});
   assert.equal(old.resources.memory_fact_candidates[0].review_mode,"user_confirmed");
 });
+
+test("shared conversion preserves source rows and keeps export/restore-specific rules", () => {
+  for (const [table,field] of [["meal_reminder_rules","remind_at"],["weight_settings","reminder_time"],["subscriptions","reminder_time"],["tasks","due_time"],["task_reminders","absolute_time"]] as const) {
+    const source={user_id:"owner",[field]:"09:30:45.123"};
+    for(const normalize of [sanitizeExportRow,normalizeBackupRowForSqlite]) {
+      assert.deepEqual(normalize(table,source),{[field]:"09:30"});
+      assert.equal(source[field],"09:30:45.123");
+      assert.equal(source.user_id,"owner");
+    }
+  }
+  const date={lunar_date:'{"month":1}',background:'{"type":"paper"}'};
+  assert.deepEqual(sanitizeExportRow("important_dates",date),{lunar_date:{month:1},background:{type:"paper"}});
+  assert.deepEqual(normalizeBackupRowForSqlite("important_dates",date),date);
+  const job={status:"running",lease:"old",lease_until:"later"};
+  assert.deepEqual(sanitizeExportRow("eva_jobs",job),job);
+  assert.deepEqual(normalizeBackupRowForSqlite("eva_jobs",job),{status:"held",lease:null,lease_until:null});
+  assert.throws(()=>normalizeBackupRowForSqlite("memory_sources",{note:"bad\u0000note"}));
+  assert.equal(sanitizeExportRow("memory_sources",{note:"bad\u0000note"}).note,"bad\u0000note");
+});

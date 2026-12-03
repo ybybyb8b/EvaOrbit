@@ -10,6 +10,8 @@ import { buildDailySleepSummary } from "../sleep";
 
 import { homeCompletions } from "../home-completions";
 import { subjectLabel } from "./reminder";
+import { checkDrinkLimits } from "./drink";
+import { buildHomeHeadsUp } from "../home-heads-up";
 
 const priorities: Record<string, number> = { high: 0, medium: 1, low: 2 };
 
@@ -19,7 +21,7 @@ export async function getHomeDayOverview(date?: string, options: { readOnly?: bo
   const includeOverdue = date === today;
   const repository = await getRepository();
   const range = dateRange(date);
-  const [timeline, tasks, journal, sleepSamples, occurrences, pets, importantDates] = await Promise.all([
+  const [timeline, tasks, journal, sleepSamples, occurrences, pets, importantDates, headsUp] = await Promise.all([
     getDailyTimelineOverview(date, options),
     repository.listTasks("all", date, range, includeOverdue),
     repository.listDailyJournalEntries({ date, limit: 100 }),
@@ -27,6 +29,8 @@ export async function getHomeDayOverview(date?: string, options: { readOnly?: bo
     repository.listReminderOccurrences(range,date),
     repository.listPets(),
     repository.listImportantDates(),
+    date === today ? Promise.all([checkDrinkLimits(), repository.listSubscriptions({ status: "active" })])
+      .then(([limits, subscriptions]) => buildHomeHeadsUp(limits, subscriptions, today)) : Promise.resolve([]),
   ]);
   const reminderIds = [...new Set(occurrences.map(item => item.reminderId))];
   const reminderRecords = await Promise.all(reminderIds.map(async id => {
@@ -44,6 +48,7 @@ export async function getHomeDayOverview(date?: string, options: { readOnly?: bo
   const { calendarEvents, calendarInterpretation } = timeline;
   const calendar = summarizeCalendarActivity(calendarEvents, date, calendarInterpretation);
   return {
+    headsUp,
     importantDates: sortImportantDates(importantDates.filter(item => !item.archived && (item.pinned || (() => { const days=importantDateStats(item,date).remaining;return days!==null&&days>=0; })())), date).slice(0,4),
     date,
     events: timeline.events,

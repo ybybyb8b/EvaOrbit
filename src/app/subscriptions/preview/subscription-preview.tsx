@@ -1,4 +1,5 @@
 "use client";
+import {PageTitle,PageNavigationActions} from "@/components/page-navigation-heading";
 import { useRememberedState } from "@/components/use-remembered-state";
 import { useUiCopyScope } from "@/components/ui-copy-scope";
 import { PageLogAction } from "@/components/bottom-log-core";
@@ -191,8 +192,8 @@ export function SubscriptionPreview({ items: initialItems, payments, today, icon
 
   return <div ref={copyScope} className={`page ${styles.page}`} data-view={view} data-refined={refined || undefined}>
     <header className={styles.header}>
-      <h1>{t("Subscriptions", "订阅")}</h1>
-      {onCreate && <PageLogAction label={t("Add subscription", "新增订阅")} onClick={onCreate}><Icon name="plus" />{t("Add", "新增订阅")}</PageLogAction>}
+      <PageTitle>{t("Subscriptions", "订阅")}</PageTitle>
+      {onCreate && <PageNavigationActions><PageLogAction label={t("Add subscription", "新增订阅")} onClick={onCreate}><Icon name="plus" />{t("Add", "新增订阅")}</PageLogAction></PageNavigationActions>}
     </header>
     {refined && view === "home" && <MotionDiagnostics rail={rail} />}
     <SubscriptionSections active={view==="home"?"overview":"trends"} onViewChange={initialView?undefined:next=>{setFocused(0);setView(next==="overview"?"home":"trends");}}/>

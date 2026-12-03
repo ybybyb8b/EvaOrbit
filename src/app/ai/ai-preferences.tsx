@@ -8,7 +8,6 @@ import { FormEvent, useEffect, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { ConversationAvatar } from "@/components/conversation-avatar";
 import { ImageUploadButton } from "@/components/image-upload-field";
-import Link from "next/link";
 import type { AiSettings, ApiError, AvatarType } from "@/lib/types";
 import { useLocale } from "@/components/locale-controller";
 
@@ -94,7 +93,7 @@ export function AiPreferences() {
   }
 
   return <div className="page">
-    <PageHeader eyebrow="AI" title={english ? "AI Preferences" : "AI 偏好"} description={english ? "Shape conversation identity, voice, and permissions." : "设置对话身份、说话方式与写入权限。"} action={<Link className="settings-back-link" href="/ai">{english ? "Back to Eva" : "返回 Eva"}</Link>} />
+    <PageHeader eyebrow="AI" title={english ? "AI Preferences" : "AI 偏好"} />
 
     <form className="provider-card ai-preferences-card" onSubmit={save}>
       {loading ? <PageLoading title="对话设置" englishTitle="conversation settings" inline /> : <>

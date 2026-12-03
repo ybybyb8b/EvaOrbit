@@ -573,16 +573,20 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                     result = ["opened": true]
                 case "trackers.exportState":
                     guard let account = try await controller.database.account()?["accountId"], let presenter = webView?.window?.rootViewController else { throw TrackerLocalError.account }
-                    let legacy = try await controller.database.read(accountId: account)
-                    let replica = try await controller.database.read(accountId: account, replica: true)
-                    let state: [String: Any] = ["format": "eo-trackers-export-v2", "accountId": account, "legacy": legacy, "replica": replica]
-                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("evaorbit-trackers-local.json")
+                    guard presenter.presentedViewController == nil else { throw TrackerLocalError.invalid }
+                    let state = try await controller.database.exportDocument(accountId: account)
+                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("evaorbit-trackers-\(UUID().uuidString).json")
                     try JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted]).write(to: url, options: [.atomic, .completeFileProtection])
                     let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
                     share.popoverPresentationController?.sourceView = webView
-                    share.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: url) }
-                    presenter.present(share, animated: true)
-                    result = ["shared": true]
+                    let completed: Bool = await withCheckedContinuation { continuation in
+                        share.completionWithItemsHandler = { _, completed, _, error in
+                            try? FileManager.default.removeItem(at: url)
+                            continuation.resume(returning: completed && error == nil)
+                        }
+                        presenter.present(share, animated: true)
+                    }
+                    result = ["shared": completed, "missingImageCount": (state["missingImages"] as? [String])?.count ?? 0]
                 default: throw TrackerLocalError.invalid
                 }
                 replyHandler(["ok": true, "id": id, "result": result], nil)

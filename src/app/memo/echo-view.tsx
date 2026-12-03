@@ -1,4 +1,5 @@
 "use client";
+import {PageTitle} from "@/components/page-navigation-heading";
 
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
@@ -41,7 +42,7 @@ export function EchoView({ memos: downloadedMemos, facts = [], overview, onSaved
 
   return <div className={`page ${styles.echo}`}>
     <header className={styles.masthead}>
-      <div><p>An archive of what remains.</p><h1>Echo</h1></div>
+      <PageTitle>Echo</PageTitle>
       {!memoUnavailable && <MemoCapture knownTags={[...new Set(memos.flatMap(memo => memo.tags))].sort()} onSaved={onSaved} />}
     </header>
     {!local && <EchoSearch showRecall />}

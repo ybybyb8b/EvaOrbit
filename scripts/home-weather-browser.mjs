@@ -9,6 +9,24 @@ try {
  await page.getByRole('button',{name:'打开天气并刷新'}).getByText('晴 17～22°C',{exact:true}).waitFor();
  const counts=()=>page.locator('output').innerText();
  assert.equal(await counts(),'实况 1 · 预报 0 · 定位 1');
+ await fs.mkdir('tmp/weather-preview',{recursive:true});
+ const checkHeader=async()=>{
+  const weather=await page.locator('[data-home-weather-slot] > button').boundingBox(),sync=await page.locator('.mobile-global-header .local-download-button').boundingBox(),menu=await page.locator('.spaces-drawer-trigger').boundingBox(),heading=await page.locator('.home-masthead h1').boundingBox();
+  assert.equal(weather.height,44);assert.equal(sync.height,44);assert.equal(menu.height,44);
+  assert.ok(weather.x+weather.width<=sync.x-8);assert.ok(sync.x+sync.width<=menu.x-7);
+  assert.ok(Math.abs(weather.y-sync.y)<1&&Math.abs(weather.y-menu.y)<1);
+  assert.ok(Math.abs(weather.x-heading.x)<=3);assert.ok(heading.y>=weather.y+weather.height+7);
+  assert.deepEqual(await page.locator('[data-home-weather-slot] > button > svg,.mobile-global-header .local-download-button > svg,.spaces-drawer-icon').evaluateAll(elements=>elements.map(e=>Math.round(e.getBoundingClientRect().width))),[20,20,20]);
+ };
+ await checkHeader();await page.screenshot({path:'tmp/weather-preview/home-weather-header-mobile.png',clip:{x:0,y:0,width:402,height:220}});
+ await page.locator('.mobile-global-header .local-download-button').click();const dataStatus=page.getByRole('dialog',{name:'数据状态',exact:true});await dataStatus.waitFor();await dataStatus.locator('.form-sheet-header button').click();await dataStatus.waitFor({state:'detached'});
+ await page.getByRole('button',{name:'打开空间导航',exact:true}).click();const spaces=page.getByRole('dialog',{name:'总览',exact:true});await spaces.waitFor();await spaces.getByRole('button',{name:'关闭空间导航',exact:true}).click();await spaces.waitFor({state:'detached'});
+
+ await page.setViewportSize({width:320,height:700});await checkHeader();assert.equal(await page.locator('[data-home-weather-slot] > button').count(),1);
+ await page.setViewportSize({width:1440,height:1000});await page.locator('.home-masthead > button').waitFor();assert.equal(await counts(),'实况 1 · 预报 0 · 定位 1');
+ await page.setViewportSize({width:402,height:874});await page.locator('[data-home-weather-slot] > button').waitFor();await checkHeader();
+ assert.equal(await counts(),'实况 1 · 预报 0 · 定位 1');
+
  await page.getByRole('button',{name:'切换首页挂载',exact:true}).click();await page.getByRole('button',{name:'切换首页挂载',exact:true}).click();
  await page.getByRole('button',{name:'打开天气并刷新'}).waitFor();assert.equal(await counts(),'实况 1 · 预报 0 · 定位 1');
  await page.getByRole('button',{name:'打开天气并刷新'}).click();
@@ -27,7 +45,7 @@ try {
  const outfitSize=await page.locator('.form-sheet-panel').boundingBox();
  assert.equal(outfitSize.height,originalSize.height);assert.equal(outfitSize.width,originalSize.width);
  assert.match(await outfit.innerText(),/薄棉长袖/);
- await outfit.getByRole('button',{name:'怕冷',exact:true}).click();assert.match(await outfit.innerText(),/中薄针织/);
+ await outfit.getByRole('button',{name:'怕冷',exact:true}).click();assert.match(await outfit.innerText(),/薄羊毛衫/);
  await outfit.getByRole('button',{name:'怕热',exact:true}).click();assert.match(await outfit.innerText(),/棉质短袖/);
  assert.equal(await counts(),'实况 2 · 预报 0 · 定位 2');
  await outfit.getByRole('button',{name:'适中',exact:true}).click();

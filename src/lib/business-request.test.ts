@@ -10,7 +10,9 @@ test("online business routes allow explicit operations and Tracker settings, nev
   for(const path of ["https://evil.invalid/api/tasks","//evil/api/tasks","/api/tasks/../ai/providers","/api/tasks/%2e%2e/ai/providers","/api/tasks\\../ai/providers","/api/tasks#x","/api/native/sync","/api/ai/providers","/api/reminders/deliver","/api/eventkit/links","/api/healthkit/energy/ingest","/api/data-backup/export"])for(const method of ["GET","POST","DELETE"])assert(!allowsBusinessRequest(path,method),path);
   for(const method of ["GET","PATCH","DELETE"])assert(allowsBusinessRequest("/api/trackers/1",method));
   assert(!allowsBusinessRequest("/api/trackers/1","POST"));
-  for(const path of ["/api/trackers/1/entries","/api/trackers/quick-log"])assert(!allowsBusinessRequest(path,"POST"));
+  for(const method of ["POST","PATCH","DELETE"])assert(allowsBusinessRequest("/api/trackers/1/entries",method));
+  for(const method of ["GET","PUT"])assert(!allowsBusinessRequest("/api/trackers/1/entries",method));
+  assert(!allowsBusinessRequest("/api/trackers/quick-log","POST"));
   assert(allowsBusinessRequest("/api/trackers/1/fields?fieldId=2","PATCH"));assert(allowsBusinessRequest("/api/trackers/1/goals","POST"));assert(!allowsBusinessRequest("/api/trackers/1/goals","PATCH"));
   assert(!allowsBusinessRequest("/api/tasks","DELETE"));
   assert(allowsBusinessRequest("/api/calendar-events?from=2026-11-18&to=2026-11-19&limit=20","GET"));

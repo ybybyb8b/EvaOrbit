@@ -18,7 +18,7 @@
     root.dataset.vintageColorway = colorway;
     root.dataset.locale = language;
     root.lang = language;
-    root.dataset.chineseFont = ["canger", "lxgw", "alimama", "ibm"].includes(preferredChineseFont) ? preferredChineseFont : "canger";
+    root.dataset.chineseFont = ["canger", "lxgw", "alimama", "ibm", "chiron", "zhisong"].includes(preferredChineseFont) ? preferredChineseFont : "canger";
     root.dataset.englishFont = ["zen", "ibm", "polyamine", "cormorant"].includes(preferredEnglishFont) ? preferredEnglishFont : preferredEnglishFont === null && localBaseline ? "ibm" : "zen";
     root.style.colorScheme = mode;
     const oat = colorway === "oat-plum";

@@ -33,6 +33,7 @@ export function SettingsWorkspace({ account, platform, onSignIn, onSignOut }: { 
   const nativeEnabled=useLocalNativeEnabled();
   const localRoute=useContext(LocalRouteContext);
   const [section, setSection] = useState(useLocalInitialPath("/settings").split(/[?#]/, 1)[0].replace(/^\/settings$/, ""));
+  const [backupWarning,setBackupWarning]=useState("");
   const request = useCallback((path: RequestInfo | URL, init?: RequestInit) => {
     if (typeof path !== "string") return Promise.reject(new Error("Unsupported settings request"));
     return platform.settingsConfiguration(account, path, init);
@@ -40,8 +41,15 @@ export function SettingsWorkspace({ account, platform, onSignIn, onSignOut }: { 
   const aiRequest = useCallback((path: string, init?: RequestInit) => platform.aiConfiguration(account, path, init), [platform, account]);
   function navigate(path: string) { if(path.startsWith("/ai")){localRoute.navigate(path);return;} setSection(path); window.scrollTo({ top: 0, behavior: "instant" }); }
   async function exportLocal() {
-    if (platform.native) { await nativeCall("trackers.exportState"); return; }
+    setBackupWarning("");
+    if (platform.native) {
+      const result=await nativeCall<{shared:boolean;missingImageCount?:number}>("trackers.exportState");
+      if(!result.shared)return false;
+      if(result.missingImageCount===undefined||result.missingImageCount>0)setBackupWarning(english?"Tracker changes were exported. Some icons are unavailable in this export; also make a complete cloud image backup when connected.":"Tracker 修改已导出。此文件未能包含全部图标，联网后请同时导出云端完整图片备份。");
+      return true;
+    }
     const state = await browserTrackerExport(account);
+    if(state.missingImages.length)setBackupWarning(english?"Tracker changes were exported; missing icons are listed in the file. Make a complete cloud image backup when connected.":"Tracker 修改已导出，缺失图标已在文件中列明。联网后请同时导出云端完整图片备份。");
     const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
     const link = document.createElement("a"); link.href = url; link.download = "evaorbit-trackers-local.json"; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -60,7 +68,7 @@ export function SettingsWorkspace({ account, platform, onSignIn, onSignOut }: { 
   if (section === "/settings/health-native") return detail(english ? "Apple Health" : "Apple 健康", <><AppleHealthSection readOnly={!nativeEnabled} />{nativeNote}</>);
   if (section === "/settings/apple-integration") return detail(english ? "Apple Integration" : "Apple 日历与提醒事项", <><AppleIntegrationSection readOnly={!nativeEnabled} />{nativeNote}</>);
   if (section === "/settings/notifications") return detail(english ? "Notifications" : "通知", <><div className="notification-channels"><NativeNotificationControl readOnly={!nativeEnabled} /></div><section className="notification-channel"><h2>{english ? "Reminder rules & delivery" : "提醒规则与投递"}</h2><p>{english ? "Manage Bark, browser push, reminder rules and delivery history with your online account." : "Bark、网页推送、提醒规则与投递历史由在线账户管理。"}</p>{web("/settings/notifications")}</section>{nativeNote}</>);
-  if (section === "/settings/data-backup") return detail(english ? "Account & Backup" : "账户与备份", <AccountBackupSettings account={<AccountSettings email={account.email} onSwitch={onSignIn} onSignOut={async()=>{await platform.signOut();onSignOut();}}/>} onExport={exportLocal} onSync={()=>navigate("/settings/data-sync")} />);
+  if (section === "/settings/data-backup") return detail(english ? "Account & Backup" : "账户与备份", <>{backupWarning&&<ErrorNotice>{backupWarning}</ErrorNotice>}<AccountBackupSettings account={<AccountSettings email={account.email} onSwitch={onSignIn} onSignOut={async()=>{await platform.signOut();onSignOut();}}/>} onExport={exportLocal} onSync={()=>navigate("/settings/data-sync")} /></>);
 
   return <>{back}<SettingsDirectory onNavigate={navigate} /></>;
 }

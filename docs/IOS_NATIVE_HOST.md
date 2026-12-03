@@ -1,5 +1,9 @@
 # EvaOrbit iOS Native Host：Windows / WSL 安装与续签 Runbook
 
+## 图片备份补齐（下一批源码）
+
+`trackers.exportState` 保持 v1 bridge 和 v2 JSON，新增 `images` / `missingImages`，导出记录、原有待提交队列以及版本匹配的已下载图标；未下载或过期图标明确列出，不冒充完整云端备份。Native 等待系统分享完成，取消不更新最近导出时间；随机临时文件在回调后清理。无新权限、entitlement、framework 或签名链变化。需要后续新版 IPA；新增 XCTest 和 iPhone 分享/取消尚未运行，当前已打包版本不包含这些修改。云端业务 ZIP 的范围与隔离恢复步骤见 [备份与图片恢复](DATA_BACKUP.md)，源码说明见 [维护契约](IOS_NATIVE_MAINTENANCE.md#图片备份补齐下一批源码)。
+
 ## 缓存与存储修复候选（2026-12-03）
 
 安全验收仍使用包含 WAL 的 SQLite backup 和 quick_check；同一数据库实例内按账户合并重复备份，校验成功后才轮换 AcceptanceBackups 中自动生成的 UUID.sqlite3 普通文件。保留最新一份及至多一份旧副本，合计目标 256 MiB；最新单份超过预算时仍保留它。其他文件、符号链接、业务数据库、旧 state、新 replica 和两套 outbox 均不清理。升级后首次访问缓存时处理历史累积备份；当前实现须有空间先完成新备份，磁盘完全耗尽时不会先删恢复副本。

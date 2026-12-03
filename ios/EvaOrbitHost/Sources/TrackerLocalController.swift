@@ -161,7 +161,7 @@ final class TrackerLocalController: NSObject, URLSessionTaskDelegate {
         return path.range(of: "^/api/ai/model-configs/[1-9][0-9]*$", options: .regularExpression) != nil && ["PATCH", "DELETE"].contains(method)
     }
     static func allowsSettingsConfiguration(path: String, method: String) -> Bool {
-        if path == "/api/preferences/life-day" { return ["GET", "PATCH"].contains(method) }
+        if ["/api/preferences/life-day", "/api/preferences/navigation"].contains(path) { return ["GET", "PATCH"].contains(method) }
         return ["/api/calendar-interpretation", "/api/timeline-association"].contains(path) && ["GET", "PUT"].contains(method)
     }
     // The bundle and TypeScript use the very same explicit route/method manifest.

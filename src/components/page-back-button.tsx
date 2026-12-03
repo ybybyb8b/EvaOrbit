@@ -14,7 +14,7 @@ export function PageBackButton() {
   const [pending, startNavigation] = useTransition();
   useEffect(() => { if (!pending) navigating.current = false; }, [pathname, pending]);
   if (pathname === "/memo/graph") {
-    return <Link href="/memo" className="page-back-button"><ArrowLeft2 size={20} weight="Outline" aria-hidden="true"/><span>Echo</span></Link>;
+    return <Link href="/memo" className="page-back-button" aria-label="Back to Echo"><ArrowLeft2 size={20} weight="Outline" aria-hidden="true"/></Link>;
   }
   return <NavigationBackControl disabled={pending} onClick={() => {
     if (navigating.current) return;
