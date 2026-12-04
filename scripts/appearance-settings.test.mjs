@@ -17,6 +17,15 @@ test("shared appearance controls retain all values; local saves never call the c
     const buttons=nodes(tree).filter(node=>node.type==="button");
     assert.match(nodes(tree).find(node=>node.type==="error").props.children,/Could not load appearance settings/);
     assert.equal(buttons.length,17);
+    const subtitles=nodes(tree).filter(node=>node.type==="small");
+    assert.equal(subtitles.length,17);
+    assert(subtitles.every(node=>node.props.className==="sr-only"),"Redundant subtitles stay available to accessibility without remaining visible");
+    const boundary=nodes(tree).find(node=>node.type==="section"&&node.props.title==="Display").props.description;
+    assert.match(boundary,localOnly?/Saved on this device/:/other settings sync/);
+    const floatingDescription=nodes(tree).find(node=>node.props?.id==="floating-ball-description");
+    assert.equal(floatingDescription.props.className,"sr-only");
+    assert.match(floatingDescription.props.children,/conversations keep running/);
+
     const text=node=>typeof node==="string"?node:Array.isArray(node)?node.map(text).join(""):text(node?.props?.children??"");
     await buttons.find(node=>text(node).startsWith("Dark")).props.onClick();
     assert.deepEqual(updates,[{appearanceMode:"dark",vintageColorway:"mauve-ivory",uiLanguage:"en",chineseFont:"canger",englishFont:"ibm"}]);

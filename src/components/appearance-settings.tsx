@@ -32,30 +32,29 @@ export function AppearanceSettings({ localOnly = false }: { localOnly?: boolean 
     finally { setSaving(false); }
   }
   return <section className="appearance-theme-settings settings-appearance">
-    <SettingsSection title={english ? "Display" : "显示"} description={english ? "Changes apply immediately." : "选择后立即生效。"}>
+    <SettingsSection title={english ? "Display" : "显示"} description={localOnly ? (english ? "Saved on this device." : "保存在本机。") : (english ? "Colorway and floating ball are local; other settings sync." : "配色、悬浮球仅本机；其余外观随账号保存。")}>
     <div className="appearance-setting-group">
-      <strong>{english ? "Display mode" : "显示模式"}</strong>
-      <div className="appearance-option-grid">{APPEARANCE_MODES.map(value => <button type="button" key={value} className={appearanceMode === value ? "active" : ""} aria-pressed={appearanceMode === value} disabled={saving} onClick={() => void save({ appearanceMode: value })}><span className={`appearance-mode-preview ${value}`} aria-hidden="true"><i /><i /></span><b>{english ? ({ light: "Light", dark: "Dark", system: "System" } as const)[value] : ({ light: "浅色", dark: "深色", system: "跟随系统" } as const)[value]}</b><small>{english ? ({ light: "Always use the light appearance", dark: "Use a neutral dark appearance", system: "Match the device appearance" } as const)[value] : ({ light: "始终使用明亮界面", dark: "使用中性黑灰背景", system: "随设备外观自动切换" } as const)[value]}</small></button>)}</div>
+      <div className="appearance-option-grid">{APPEARANCE_MODES.map(value => <button type="button" key={value} className={appearanceMode === value ? "active" : ""} aria-pressed={appearanceMode === value} disabled={saving} onClick={() => void save({ appearanceMode: value })}><span className={`appearance-mode-preview ${value}`} aria-hidden="true"><i /><i /></span><b>{english ? ({ light: "Light", dark: "Dark", system: "System" } as const)[value] : ({ light: "浅色", dark: "深色", system: "跟随系统" } as const)[value]}</b><small className="sr-only">{english ? ({ light: "Always use the light appearance", dark: "Use a neutral dark appearance", system: "Match the device appearance" } as const)[value] : ({ light: "始终使用明亮界面", dark: "使用中性黑灰背景", system: "随设备外观自动切换" } as const)[value]}</small></button>)}</div>
     </div>
     </SettingsSection>
     <Disclosure className="settings-help" title={english ? "Colorway" : "界面配色"} description={vintageColorway === "oat-plum" ? "Oat & Plum" : "Mauve & Ivory"}>
     <div className="appearance-setting-group">
-      <strong>{english ? "Vintage · Colorway" : "Vintage · 配色"}</strong>
-      <div className="appearance-option-grid colorway-options">{VINTAGE_COLORWAYS.map(value => <button type="button" key={value} className={vintageColorway === value ? "active" : ""} aria-pressed={vintageColorway === value} disabled={saving} onClick={() => void save({ vintageColorway: value })}><span className="appearance-colorway-preview" data-colorway={value} aria-hidden="true"><i/><i/><i/><i/><i/></span><b>{value === "oat-plum" ? "Oat & Plum" : "Mauve & Ivory"}</b><small>{english ? "Saved on this device" : "保存到本机"}</small></button>)}</div>
+      <div className="appearance-option-grid colorway-options">{VINTAGE_COLORWAYS.map(value => <button type="button" key={value} className={vintageColorway === value ? "active" : ""} aria-pressed={vintageColorway === value} disabled={saving} onClick={() => void save({ vintageColorway: value })}><span className="appearance-colorway-preview" data-colorway={value} aria-hidden="true"><i/><i/><i/><i/><i/></span><b>{value === "oat-plum" ? "Oat & Plum" : "Mauve & Ivory"}</b><small className="sr-only">{english ? "Saved on this device" : "保存到本机"}</small></button>)}</div>
     </div>
     </Disclosure>
     <Disclosure className="settings-help" title={english ? "Language & type" : "语言与字体"} description={language === "en" ? "English" : "中文"}>
+    <p className="muted">{english ? "Font choices are independent of interface language." : "中英文字体独立于界面语言。"}</p>
     <div className="appearance-setting-group">
       <strong>{english ? "Language" : "界面语言"}</strong>
-      <div className="appearance-option-grid language-options">{UI_LANGUAGES.map(uiLanguage => <button type="button" key={uiLanguage} aria-pressed={language === uiLanguage} className={language === uiLanguage ? "active" : ""} disabled={saving} onClick={() => void save({ uiLanguage })}><b>{uiLanguage === "en" ? "English" : "中文"}</b><small>{uiLanguage === "en" ? "English interface" : "中文界面"}</small></button>)}</div>
+      <div className="appearance-option-grid language-options">{UI_LANGUAGES.map(uiLanguage => <button type="button" key={uiLanguage} aria-pressed={language === uiLanguage} className={language === uiLanguage ? "active" : ""} disabled={saving} onClick={() => void save({ uiLanguage })}><b>{uiLanguage === "en" ? "English" : "中文"}</b><small className="sr-only">{uiLanguage === "en" ? "English interface" : "中文界面"}</small></button>)}</div>
     </div>
     <div className="appearance-setting-group">
       <strong>{english ? "Chinese typeface" : "中文字体"}</strong>
-      <div className="appearance-option-grid font-options">{CHINESE_FONTS.map(value => <button type="button" key={value} className={chineseFont === value ? "active" : ""} aria-pressed={chineseFont === value} disabled={saving} onClick={() => void save({ chineseFont: value })}><b className={`font-sample font-sample-zh font-${value}`}>{({ canger: "仓耳华新体", lxgw: "霞鹜文楷", alimama: "刻宋", ibm: "仓耳玄三", chiron: "昭源环方", zhisong: "霞鹜新致宋＋" } as const)[value]}</b><small>{english ? "Chinese text in any interface" : "所有界面中的中文"}</small></button>)}</div>
+      <div className="appearance-option-grid font-options">{CHINESE_FONTS.map(value => <button type="button" key={value} className={chineseFont === value ? "active" : ""} aria-pressed={chineseFont === value} disabled={saving} onClick={() => void save({ chineseFont: value })}><b className={`font-sample font-sample-zh font-${value}`}>{({ canger: "仓耳华新体", lxgw: "霞鹜文楷", alimama: "刻宋", ibm: "仓耳玄三", chiron: "昭源环方", zhisong: "霞鹜新致宋＋" } as const)[value]}</b><small className="sr-only">{english ? "Chinese text in any interface" : "所有界面中的中文"}</small></button>)}</div>
     </div>
     <div className="appearance-setting-group">
       <strong>{english ? "English typeface" : "英文字体"}</strong>
-      <div className="appearance-option-grid font-options">{ENGLISH_FONTS.map(value => <button type="button" key={value} className={englishFont === value ? "active" : ""} aria-pressed={englishFont === value} disabled={saving} onClick={() => void save({ englishFont: value })}><b className={`font-sample font-sample-en font-${value}`}>{({ zen: "ZEN Serif", ibm: "August", polyamine: "Polyamine", cormorant: "Cormorant Garamond" } as const)[value]}</b><small>{english ? "English text in any interface" : "所有界面中的英文"}</small></button>)}</div>
+      <div className="appearance-option-grid font-options">{ENGLISH_FONTS.map(value => <button type="button" key={value} className={englishFont === value ? "active" : ""} aria-pressed={englishFont === value} disabled={saving} onClick={() => void save({ englishFont: value })}><b className={`font-sample font-sample-en font-${value}`}>{({ zen: "ZEN Serif", ibm: "August", polyamine: "Polyamine", cormorant: "Cormorant Garamond" } as const)[value]}</b><small className="sr-only">{english ? "English text in any interface" : "所有界面中的英文"}</small></button>)}</div>
     </div>
     </Disclosure>
     <Disclosure className="settings-help" title={english ? "Font licenses & original IPA font" : "字体许可与 IPA 原始字体"}>
@@ -71,7 +70,8 @@ export function AppearanceSettings({ localOnly = false }: { localOnly?: boolean 
         try { setVisible(event.target.checked); setNotice(english ? "Saved on this device." : "已保存到本机。"); }
         catch { setError(english ? "Could not save. Allow browser storage and try again." : "无法保存，请允许浏览器存储后重试。"); }
       }} /><strong>{english ? "Show floating ball" : "显示悬浮球"}</strong></label>
-      <p id="floating-ball-description" className="muted">{english ? "Show the Parlor shortcut and activity ball on this device. When hidden, conversations keep running and Parlor remains available in navigation." : "在本机显示 Parlor 快捷入口及活动悬浮球。隐藏后会话继续运行，仍可从导航进入 Parlor。"}</p>
+      <p id="floating-ball-description" className="sr-only">{english ? "Show the Parlor shortcut and activity ball on this device. When hidden, conversations keep running and Parlor remains available in navigation." : "在本机显示 Parlor 快捷入口及活动悬浮球。隐藏后会话继续运行，仍可从导航进入 Parlor。"}</p>
+      <p className="muted" aria-hidden="true">{english ? "Hidden on this device; chats keep running." : "仅本机隐藏，对话继续运行。"}</p>
     </div>
     </SettingsSection>
     {visibleError && <ErrorNotice>{visibleError}</ErrorNotice>}{notice && <ToastNotice message={notice} onShown={() => setNotice("")} />}

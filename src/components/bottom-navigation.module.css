@@ -179,4 +179,4 @@
 :global(html[data-design-theme][data-mode]) .shell:global(.app-shell) :global(.home-quick-log-trigger)::after { content:"";position:absolute;inset:2px;border:.75px solid var(--vintage-log-rim);border-radius:50%;pointer-events:none;background:var(--vintage-log-ring-material);box-shadow:inset 0 1px 1px var(--vintage-log-rim),0 1px 4px var(--vintage-log-rim-contact);-webkit-mask:radial-gradient(circle,transparent 27px,#000 28px);mask:radial-gradient(circle,transparent 27px,#000 28px); }
 :global(html[data-design-theme][data-mode]) .shell:global(.app-shell) :global(.main-content :is(a,button,input,textarea,select)) { scroll-margin-bottom:calc(112px + env(safe-area-inset-bottom)); }
 
-:global(html[data-design-theme="vintage"][data-mode]) .shell:global(.app-shell) { --floating-nav-font:var(--font-canger-huaxin),sans-serif; }
+:global(html[data-design-theme="vintage"][data-mode]) .shell:global(.app-shell) { --floating-nav-font:var(--font-body); }

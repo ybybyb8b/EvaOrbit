@@ -3,6 +3,7 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 import {createElement} from "react";
 import * as react from "react";
+import * as reactDom from "react-dom";
 import * as runtime from "react/jsx-runtime";
 import {renderToStaticMarkup} from "react-dom/server";
 import * as icons from "reicon-react";
@@ -14,7 +15,7 @@ function navigation(english=true){
   const preferences={order:normalizeNavigationOrder(["/media","/inbox"]),ready:true,refresh:async()=>{},save:async()=>{}};
   const sortable={};const sortableCode=ts.transpileModule(readFileSync("src/components/sortable-navigation.tsx","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   new Function("require","exports",sortableCode)(name=>{
-    if(name==="react")return react;if(name==="react/jsx-runtime")return runtime;if(name==="reicon-react")return icons;
+    if(name==="react-dom")return reactDom;if(name==="react")return react;if(name==="react/jsx-runtime")return runtime;if(name==="reicon-react")return icons;
     if(name.endsWith("locale-controller"))return{useLocale:()=>({english})};
     if(name.endsWith("navigation-order-provider"))return{useNavigationOrder:()=>preferences};
     if(name==="@/lib/navigation-order")return{reorderVisibleNavigation};
@@ -23,7 +24,7 @@ function navigation(english=true){
   },sortable);
   const exports={};const code=ts.transpileModule(readFileSync("src/components/app-navigation.tsx","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   new Function("require","exports",code)(name=>{
-    if(name==="react")return react;if(name==="react/jsx-runtime")return runtime;if(name==="reicon-react")return icons;
+    if(name==="react-dom")return reactDom;if(name==="react")return react;if(name==="react/jsx-runtime")return runtime;if(name==="reicon-react")return icons;
     if(name.endsWith("sortable-navigation"))return sortable;
     if(name.endsWith("navigation-order-provider"))return {useNavigationOrder:()=>preferences};
     if(name.endsWith("locale-controller"))return {useLocale:()=>({english})};

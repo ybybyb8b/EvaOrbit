@@ -1,4 +1,4 @@
-:global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage { --font-vintage-body:var(--font-canger-huaxin),sans-serif;--font-ui:var(--font-vintage-body);color:var(--text-primary);font-family:var(--font-vintage-body); }
+:global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage { --font-vintage-body:var(--font-body);--font-ui:var(--font-vintage-body);color:var(--text-primary);font-family:var(--font-vintage-body); }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-masthead) { padding-bottom:14px; }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-masthead h1) { color:var(--text-primary); }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-calendar-card > .home-calendar) { margin-bottom:14px; }
@@ -143,7 +143,7 @@
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(:is(p,small,time,button,input,textarea,select,.home-date-weekday,.home-pane-list,.home-journal-preview-list,.home-time-summary,.home-masthead>span)) { font-family:var(--font-vintage-body); }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-date-pill strong) { font-family:var(--font-editorial-label); }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-sleep-pane :is(strong,small,p)) { font-family:var(--font-vintage-body); }
-:global(html[data-design-theme="vintage"]):has(.vintage) :global(.form-sheet-panel) { --font-ui:var(--font-canger-huaxin),sans-serif;font-family:var(--font-ui); }
+:global(html[data-design-theme="vintage"]):has(.vintage) :global(.form-sheet-panel) { --font-ui:var(--font-body);font-family:var(--font-ui); }
 
 /* A compact horizontal reading of the existing activity summary, above Timeline. */
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-time-summary) {
