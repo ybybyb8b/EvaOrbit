@@ -18,3 +18,16 @@ test("dropdown stays inside the visible viewport when keyboard space shrinks or 
     }
   }
 });
+
+test("history dropdown keeps a gap on either side of its anchor, even with a shifted keyboard viewport", () => {
+  const viewport = { left: 0, top: 120, width: 402, height: 210 };
+  for (const top of [126, 180, 255, 280]) {
+    const field = { left: 20, top, bottom: top + 44, width: 300 };
+    const layout = selectDropdownLayout(field, viewport, 1000, true);
+    assert.ok(layout.top >= viewport.top + 12);
+    assert.ok(layout.top + layout.maxHeight <= viewport.top + viewport.height - 12);
+    if (layout.maxHeight >= 44) {
+      assert.ok(layout.top >= field.bottom + 6 || layout.top + layout.maxHeight <= field.top - 6);
+    }
+  }
+});

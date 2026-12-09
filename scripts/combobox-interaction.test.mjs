@@ -12,7 +12,7 @@ function harness(file, exportName, initialProps, environment = {}) {
     Children: { toArray: children => [children].flat(Infinity).filter(child => child !== null && child !== undefined && child !== false) },
     isValidElement: child => Boolean(child && typeof child === "object" && child.type),
     createContext: value => ({ value }), useContext: context => context.value,
-    useId: () => "test-list", useEffect: () => {},
+    useId: () => "test-list", useEffect: () => {}, useCallback: callback => callback,
     useRef: value => { const index = cursor++; return slots[index] ??= { current: value }; },
     useState: value => { const index = cursor++; if (!(index in slots)) slots[index] = typeof value === "function" ? value() : value; return [slots[index], next => { slots[index] = typeof next === "function" ? next(slots[index]) : next; }]; },
   };
@@ -125,6 +125,26 @@ test("free text without history never opens an empty suggestion popup", () => {
   assert.equal(value, "Annual checkup");
   assert.equal(input().props.role, undefined);
   assert.equal(h.nodes().some(node => node.type === "dropdown"), false);
+});
+
+test("late history does not reopen a field after the user leaves it", () => {
+  const h = harness("src/components/suggested-input.tsx", "SuggestedInput", { value: "", suggestions: [], suggestionLabel: "购买渠道", onValueChange() {} });
+  h.render(); h.nodes().find(node => node.type === "input").props.onFocus({}); h.render();
+  h.nodes()[0].props.onBlur({ relatedTarget: null });
+  h.setProps({ suggestions: ["天猫超市"] }); h.render();
+  assert.equal(h.input().props["aria-expanded"], false);
+  h.input().props.onFocus({}); h.render();
+  assert.ok(h.nodes().some(node => node.props?.role === "option"));
+});
+
+test("history selection preserves committed tags and replaces only the typed partial tag", () => {
+  let value = "已有";
+  const h = harness("src/components/suggested-input.tsx", "SuggestedInput", { value, tags: true, suggestions: ["完整标签"], suggestionLabel: "标签", onValueChange: next => { value = next; h.setProps({ value }); } });
+  h.render(); h.input().props.onFocus({}); h.render();
+  h.input().props.onChange({ target: { value: "完整" } }); h.render();
+  h.nodes().find(node => node.props?.role === "option").props.onClick(); h.render();
+  assert.equal(value, "已有, 完整标签");
+  assert.equal(h.input().props.value, "");
 });
 
 test("a deliberate suggestion tap commits during IME composition without selecting on Enter", () => {
