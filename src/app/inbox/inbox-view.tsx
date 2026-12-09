@@ -15,6 +15,7 @@ import { BottomLogScope } from "@/components/bottom-log-core";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
 import type { InboxItem, InboxStatus } from "@/lib/types";
+import styles from "./inbox-view.module.css";
 import { InboxCaptureForm } from "./inbox-capture-form";
 
 export function InboxView() {
@@ -51,7 +52,7 @@ export function InboxView() {
     catch(reason){setError(reason instanceof Error?reason.message:"Could not delete Inbox item.");}
   }
 
-  return <div className="page inbox-page">
+  return <div className={`page inbox-page ${styles.page}`}>
     <PageHeader eyebrow={english ? "SPACE" : "空间"} title="Inbox" />
     <BottomLogScope label={english ? "Capture Inbox" : "记下散落"} picker="inbox" onSaved={async () => { setStatus("inbox"); await load(); }} />
     {error&&<ErrorNotice>{error}</ErrorNotice>}

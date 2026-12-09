@@ -98,10 +98,11 @@ export function ChronicleView({ initial }: { initial: ChronicleEntry[] }) {
       <label className={`search-box ${journal.search}`}><Icon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={english?"Search text or date…":"搜索标题、正文或日期…"} aria-label={english?"Search Chronicle titles, content, or date":"搜索 Chronicle 标题、正文或日期"} aria-describedby="chronicle-search-format" />{query && <button type="button" onClick={() => setQuery("")} aria-label={english?"Clear search":"清除搜索"}><Icon name="close"/></button>}</label>
       <span className={journal.count} role="status">{loading?(english?"Searching…":"正在搜索…"):`${items.length}${items.length===100?"+":""} ${english?(items.length===1?"entry":"entries"):"篇"}`}</span>
     </div>
-    <p className="chronicle-scope" id="chronicle-search-format">{english?"Search by day (YYYY-MM-DD) or month (YYYY-MM).":"日期支持 YYYY-MM-DD 或 YYYY-MM。"}</p>
+    <details className="chronicle-scope"><summary>{english?"Search tips":"搜索说明"}</summary><p id="chronicle-search-format">{english?"Search by day (YYYY-MM-DD) or month (YYYY-MM).":"日期支持 YYYY-MM-DD 或 YYYY-MM。"}</p>
 
     {local&&<p className="chronicle-scope">{english?`Searching downloaded entries${complete?"":" · latest 100 only"}`:`搜索已下载的纪事${complete?"":" · 仅最近 100 篇"}`}</p>}
     {!local&&items.length===100&&<p className="chronicle-scope">{english?"Showing the latest 100 matches. Refine your search to find earlier entries.":"显示最近 100 条结果，可搜索更早的纪事。"}</p>}
+    </details>
     {items.length ? <JournalArchive entries={items} english={english} busy={loading} renderEntry={entry =>
       <Link className={`chronicle-row ${journal.entry}`} href={`/chronicle/${entry.id}`}>
         <span className="chronicle-row-heading"><strong className={journal.title}>{entry.title}</strong></span>

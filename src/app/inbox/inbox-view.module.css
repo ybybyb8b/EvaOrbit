@@ -1,0 +1,11 @@
+/* Long notes and action labels wrap without hiding page overflow. */
+.page { min-width:0; }
+.page :global(.inbox-toolbar) { flex-wrap:wrap; }
+.page :global(.inbox-toolbar .segmented) { max-width:100%; flex-wrap:wrap; }
+.page :global(.inbox-toolbar .result-count) { flex:none; margin-left:auto; }
+.page :global(.inbox-row > p) { overflow-wrap:anywhere; }
+.page :global(.inbox-row-footer) { min-width:0; flex-wrap:wrap; }
+.page :global(.inbox-meta) { max-width:100%; flex:1 1 140px; overflow-wrap:anywhere; }
+.page :global(.inbox-row .row-actions) { min-width:0; max-width:100%; flex-wrap:wrap; margin-left:auto; }
+.page :global(.inbox-row .row-actions button) { max-width:100%; height:auto; white-space:normal; }
+.page :global(.inbox-capture textarea) { min-width:0; max-width:100%; box-sizing:border-box; }

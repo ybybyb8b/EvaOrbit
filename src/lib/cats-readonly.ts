@@ -8,6 +8,7 @@ export type CatsReadonlySnapshot={
   records:Array<{kind:CatTimelineEntry["kind"];id:number;record:Record<string,unknown>}>;
 };
 const kinds=["event","symptom","vet_visit","medication","measurement"];
+const petFields=["id","name","avatarUrl","sex","birthday","adoptionDate","notes","isActive","createdAt","updatedAt"] as const;
 export function validateCatsSnapshot(value:CatsReadonlySnapshot,accountId:string){
   const fail=()=>{throw new Error("Invalid or incomplete Cats snapshot; previous cache preserved");};
   if(!value||value.format!=="eo-cats-readonly-v1"||value.accountId!==accountId||!Number.isFinite(Date.parse(value.capturedAt)))fail();
@@ -20,7 +21,7 @@ export function validateCatsSnapshot(value:CatsReadonlySnapshot,accountId:string
   if(details.length!==pets.length||new Set(details.map(d=>d.pet.id)).size!==pets.length)fail();
   const timeline=[...value.dashboard.timeline];
   for(const detail of details){
-    if(!petIds.has(detail.pet?.id)||JSON.stringify(detail.pet)!==JSON.stringify(pets.find(p=>p.id===detail.pet.id)))fail();
+    if(!petIds.has(detail.pet?.id)||petFields.some(key=>detail.pet[key]!==pets.find(p=>p.id===detail.pet.id)?.[key]))fail();
     for(const name of ["timeline","reminders","routines","medications","measurements"] as const)rows(detail[name],2000);
     timeline.push(...detail.timeline);
   }

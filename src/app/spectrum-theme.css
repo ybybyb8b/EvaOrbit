@@ -3,13 +3,27 @@
 html[data-design-theme="spectrum"][data-mode] {
  --surface-canvas:#f2f2f2;--surface-card:#fcfcfc;--surface-raised:#fff;
  --surface-soft:#e9e9e9;--surface-tint:#e1e1e1;--text-primary:#252b30;--text-secondary:#596169;
- --accent-primary:#4c5768;--sp-indigo:#dde1f3;--sp-rose:#eed8e4;--sp-sage:#dce6d3;
+ --surface-card-rgb:252 252 252;--surface-raised-rgb:255 255 255;--surface-soft-rgb:233 233 233;
+ --surface-tint-rgb:225 225 225;--surface-warm-rgb:233 233 233;--surface-shell-rgb:242 242 242;
+ --surface-header-rgb:252 252 252;--surface-chat-rgb:242 242 242;
+ --surface-warm:var(--surface-soft);--surface-accent-soft:#e4e1ec;--surface-note:var(--surface-soft);--surface-list:var(--surface-card);--surface-segmented:var(--surface-soft);--surface-note-green:var(--surface-soft);
+ --paper:var(--surface-canvas);
+ --accent-primary:#4c5768;--text-action:var(--text-secondary);
+ --sp-control-solid:#303030;--sp-control-ink:#f5f5f5;
+ --sp-indigo:#dde1f3;--sp-rose:#eed8e4;--sp-sage:#dce6d3;
  --sp-key:#d9d2a6;
 }
 html[data-design-theme="spectrum"][data-mode="dark"] {
  --surface-canvas:#191919;--surface-card:#282828;--surface-raised:#343434;
  --surface-soft:#343434;--surface-tint:#414141;--text-primary:#f1f2ee;--text-secondary:#c1c6cb;
- --accent-primary:#d6dce7;--sp-indigo:#424374;--sp-rose:#77566d;--sp-sage:#485d4c;--sp-key:#bdbb92;
+ --surface-card-rgb:40 40 40;--surface-raised-rgb:52 52 52;--surface-soft-rgb:52 52 52;
+ --surface-tint-rgb:65 65 65;--surface-warm-rgb:52 52 52;--surface-shell-rgb:25 25 25;
+ --surface-header-rgb:40 40 40;--surface-chat-rgb:25 25 25;
+ --surface-accent-soft:#42464d;--text-tertiary:#aeb3b9;
+ --sp-control-solid:#d5d8dc;--sp-control-ink:#222529;
+ --accent-primary:var(--sp-control-solid);--accent-on:var(--sp-control-ink);--accent-strong:#dfe2e6;
+ --accent-rgb:213 216 220;--toggle-track-off:#484b50;--toggle-track-on:#6b737d;--toggle-thumb:#f0f2f4;
+ --sp-indigo:#424374;--sp-rose:#77566d;--sp-sage:#485d4c;--sp-key:#bdbb92;
 }
 html[data-design-theme="spectrum"] .app-shell {
  --colorway-log-disc:var(--surface-soft);--colorway-nav-accent:var(--text-primary);
@@ -51,7 +65,14 @@ html[data-design-theme="spectrum"] .vintage-task-list > li {padding:5px 0;}
 html[data-design-theme="spectrum"] .vintage-task-title {display:grid;grid-template-columns:20px minmax(0,1fr) 24px;gap:8px;align-items:start;}
 html[data-design-theme="spectrum"] .vintage-task-title strong {min-width:0;font:450 14px/1.4 var(--font-body);overflow-wrap:anywhere;}
 html[data-design-theme="spectrum"] .vintage-task-title input {width:17px;height:17px;margin:2px 0;}
-html[data-design-theme="spectrum"] .vintage-task-check span {display:none;}
+html[data-design-theme="spectrum"] .home-page .vintage-task-check {position:relative;display:grid;place-items:center;width:36px;height:36px;margin:-8px;cursor:pointer;}
+html[data-design-theme="spectrum"] .home-page .vintage-task-check input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit;}
+html[data-design-theme="spectrum"] .home-page :is(.vintage-task-check,.vintage-quick-complete) > span {width:17px;height:17px;box-sizing:border-box;border:1px solid currentColor;border-radius:4px;display:grid;place-items:center;color:var(--text-secondary);pointer-events:none;}
+html[data-design-theme="spectrum"] .home-page :is(.vintage-task-check,.vintage-quick-complete) > span .icon {width:12px;height:12px;visibility:hidden;}
+html[data-design-theme="spectrum"] .home-page :is(.vintage-task-check input:checked + span,.vintage-quick-complete[aria-pressed="true"] > span) {color:var(--surface-card);background:var(--text-primary);border-color:var(--text-primary);}
+html[data-design-theme="spectrum"] .home-page :is(.vintage-task-check input:checked + span,.vintage-quick-complete[aria-pressed="true"] > span) .icon {visibility:visible;}
+html[data-design-theme="spectrum"] .home-page .vintage-task-check input:focus-visible + span {outline:2px solid var(--text-primary);outline-offset:3px;}
+html[data-design-theme="spectrum"] .home-page .vintage-task-list [data-completed="true"] .vintage-task-title strong {color:var(--text-secondary);text-decoration:line-through;}
 html[data-design-theme="spectrum"] .vintage-task-meta {margin:2px 0 0 28px;display:flex;gap:8px;font-size:11px;color:var(--text-secondary);}
 html[data-design-theme="spectrum"] :is(.vintage-more,.vintage-quick-complete) {width:24px;height:24px;padding:0;border:0;background:transparent;color:var(--text-secondary);display:grid;place-items:center;}
 html[data-design-theme="spectrum"] .vintage-quick-complete > span {width:17px;height:17px;border:1px solid currentColor;border-radius:4px;}
@@ -84,8 +105,8 @@ html[data-design-theme="spectrum"] .app-shell {
 }
 
 html[data-design-theme="spectrum"] .home-page .vintage-task-list > li {position:relative;padding:8px 0;min-height:34px;}
-html[data-design-theme="spectrum"] .home-page .vintage-task-title {padding-right:100px;}
-html[data-design-theme="spectrum"] .home-page .vintage-task-meta {position:absolute;right:28px;top:10px;margin:0;font-size:11px;}
+
+html[data-design-theme="spectrum"] .home-page .vintage-task-meta {display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 8px;margin:2px 32px 0 28px;font:400 11px/1.35 var(--font-ui);color:var(--text-secondary);}
 html[data-design-theme="spectrum"] .home-page .vintage-task-title .vintage-more {position:absolute;right:0;top:7px;opacity:1;}
 html[data-design-theme="spectrum"] .home-page .vintage-task-title .vintage-more:focus-visible,
 html[data-design-theme="spectrum"] .home-page li:hover .vintage-more {opacity:1;background:var(--surface-card);}
@@ -116,7 +137,7 @@ html[data-design-theme="spectrum"][data-mode="dark"] .home-page .home-calendar-g
 html[data-design-theme="spectrum"] .home-page .home-tasks-pane {box-shadow:none;}
 html[data-design-theme="spectrum"] .home-page .vintage-task-list > li {border:0;}
 html[data-design-theme="spectrum"] .home-page .vintage-task-title strong {font-family:var(--font-ui);}
-html[data-design-theme="spectrum"] .home-page .vintage-task-title input {accent-color:#7188b5;}
+
 @media(max-width:720px) {
  html[data-design-theme="spectrum"] .local-shell:has(.home-page) .mobile-global-header .spaces-drawer-trigger {position:fixed;left:16px;top:12px;}
 }
@@ -140,9 +161,9 @@ html[data-design-theme="spectrum"] .home-page .home-tasks-pane header > svg {dis
 html[data-design-theme="spectrum"] .home-page .home-tasks-pane header h3 {font:600 20px/1.3 var(--font-ui);}
 html[data-design-theme="spectrum"] .home-page .vintage-task-list {gap:0;}
 html[data-design-theme="spectrum"] .home-page .vintage-task-list > li {padding:7px 0;}
-html[data-design-theme="spectrum"] .home-page .vintage-task-title {padding-right:68px;}
+
 html[data-design-theme="spectrum"] .home-page .vintage-task-title strong {font:450 15px/1.4 var(--font-ui);}
-html[data-design-theme="spectrum"] .home-page .vintage-task-title + .vintage-task-meta {position:absolute;right:28px;top:10px;margin:0;max-width:64px;font-size:10px;flex-wrap:wrap;}
+
 html[data-design-theme="spectrum"] .home-page .vintage-task-title .vintage-more {top:5px;}
 html[data-design-theme="spectrum"] .home-page .home-day-heading h2 {font:600 20px/1.3 var(--font-ui);}
 @media(max-width:360px) {html[data-design-theme="spectrum"] .home-page .home-masthead {padding:14px!important;gap:4px 8px;}html[data-design-theme="spectrum"] .home-page .home-masthead h1 {font-size:23px!important;}}
@@ -152,27 +173,44 @@ html[data-design-theme="spectrum"] .home-page .home-day-grid > .home-tasks-pane 
 /* Home controls share one safe-area origin; no brand placeholder. */
 html[data-design-theme="spectrum"] .home-page .spectrum-home-brand {display:none;}
 @media(max-width:720px) {
+ html[data-design-theme="spectrum"] .app-shell:has(.home-page) {--spectrum-home-top:max(12px,env(safe-area-inset-top));}
  html[data-design-theme="spectrum"] .app-shell:has(.home-page) .mobile-global-header {top:0!important;}
- html[data-design-theme="spectrum"] .app-shell:has(.home-page) .mobile-global-header .spaces-drawer-trigger {top:max(12px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));}
- html[data-design-theme="spectrum"] .app-shell:has(.home-page) .mobile-global-header .local-header-actions {top:max(12px,env(safe-area-inset-top));}
- html[data-design-theme="spectrum"] .home-page {padding-top:calc(max(12px,env(safe-area-inset-top)) + 46px);}
+ html[data-design-theme="spectrum"] .app-shell:has(.home-page) .mobile-global-header .spaces-drawer-trigger {top:var(--spectrum-home-top);left:max(16px,env(safe-area-inset-left));}
+ html[data-design-theme="spectrum"] .app-shell:has(.home-page) .mobile-global-header .local-header-actions {top:var(--spectrum-home-top);}
+ html .space-drawer-layer[data-side="left"] {justify-items:start;--sp-drawer-motion:200ms var(--motion-ease-drawer);}
+ html .space-drawer-layer[data-side="left"] > .space-drawer {
+  width:min(206px,calc(100vw - 64px));padding-left:max(14px,env(safe-area-inset-left));
+  border-radius:0 var(--radius-overlay) var(--radius-overlay) 0;
+  box-shadow:26px 0 64px rgb(var(--shadow-rgb) / .2),7px 0 20px rgb(var(--shadow-rgb) / .08);
+  transition:transform var(--sp-drawer-motion),opacity var(--sp-drawer-motion),width 160ms var(--motion-ease-out);
+ }
+ html .space-drawer-layer[data-side="left"] > .space-drawer:has([data-reordering]) {width:min(250px,calc(100vw - 64px));}
+ html .space-drawer-layer[data-side="left"] .space-drawer > header {gap:8px;padding-inline:8px;}
+ html .space-drawer-layer[data-side="left"] .space-drawer > header > strong {font-size:24px;}
+ html .space-drawer-layer[data-side="left"] .space-drawer > header > button {flex:none;}
+ html[data-mode="dark"] .space-drawer-layer[data-side="left"] > .space-drawer {box-shadow:26px 0 68px rgb(0 0 0 / .38),7px 0 20px rgb(0 0 0 / .2);}
+ html .space-drawer-layer[data-side="left"]:not([data-state="open"]) > .space-drawer {transform:translateX(-100%);}
+ html .space-drawer-layer[data-side="left"] > .space-drawer-backdrop {transition:opacity var(--sp-drawer-motion);}
+ /* Native Home already has a safe-area inset on its wrapper. Reserve it only on the page. */
+ html[data-design-theme="spectrum"] .local-home:has(.home-page) {padding-top:0;}
+ html[data-design-theme="spectrum"] .home-page {padding-top:calc(var(--spectrum-home-top) + 48px);}
 }
 
 /* Spectrum Home finish: neutral common controls, pigment reserved for content. */
-html[data-design-theme="spectrum"] .home-page .home-masthead {background:linear-gradient(100deg,var(--surface-card),var(--surface-soft));grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-content:center;}
+html[data-design-theme="spectrum"] .home-page .home-masthead {background:linear-gradient(100deg,var(--surface-card),var(--surface-soft));grid-template-columns:minmax(0,1fr) auto;align-content:center;}
 html[data-design-theme="spectrum"] .home-page .home-masthead > button {display:flex;gap:4px;align-items:center;}
 html[data-design-theme="spectrum"] .spectrum-weather-main {display:flex;justify-content:flex-end;align-items:center;gap:4px;}
 html[data-design-theme="spectrum"] .spectrum-weather-main .spectrum-weather-icon {width:24px;height:24px;color:var(--text-secondary);}
 html[data-design-theme="spectrum"] .home-page .spectrum-weather-reading {overflow:visible;white-space:normal;}
-html[data-design-theme="spectrum"][lang^="en"] .home-page .home-masthead h1 {font-size:clamp(16px,4.8vw,21px)!important;white-space:nowrap;}
-html[data-design-theme="spectrum"] .home-page .home-calendar-grid button.selected .home-date-pill {background:#dfe2e2;}
+html[data-design-theme="spectrum"][lang^="en"] .home-page .home-masthead h1 {font-size:clamp(19px,6.15vw,28px)!important;line-height:1.1;overflow-wrap:break-word;text-wrap:balance;}
+html[data-design-theme="spectrum"] .home-page .home-calendar-grid button.selected .home-date-pill {background:#dfe2e2;width:min(44px,100%);margin-inline:auto;border-radius:999px;}
 html[data-design-theme="spectrum"][data-mode="dark"] .home-page .home-calendar-grid button.selected .home-date-pill {background:#414448;}
 html[data-design-theme="spectrum"] .home-page .home-tasks-pane header h3,html[data-design-theme="spectrum"] .home-page .home-day-heading h2 {font:500 18px/1.3 var(--font-ui);}
 
 html[data-design-theme="spectrum"][data-mode="dark"] .home-page .home-masthead {background:linear-gradient(100deg,var(--surface-card),var(--surface-soft));}
 
 /* Light Home selection and paper weather surface. */
-html[data-design-theme="spectrum"][data-mode="light"] .home-page .home-calendar-grid button.selected .home-date-pill {background:#ffffff;color:#30343a;width:32px;max-width:100%;margin-inline:auto;border-radius:999px;}
+html[data-design-theme="spectrum"][data-mode="light"] .home-page .home-calendar-grid button.selected .home-date-pill {background:#ffffff;color:#30343a;}
 html[data-design-theme="spectrum"][data-mode="light"] .home-page .home-calendar-grid button.selected .home-date-pill strong {color:#30343a;font-weight:600!important;}
 html[data-design-theme="spectrum"][data-mode="light"] .home-page .home-calendar-grid button.selected .home-date-weekday {color:#596169!important;}
 html[data-design-theme="spectrum"][data-mode="light"] .home-page .home-masthead {background:linear-gradient(100deg,#ffffff 0%,#ffffff 56%,#f5f6f7 100%);}
@@ -180,49 +218,169 @@ html[data-design-theme="spectrum"][data-mode="light"] .home-page .spectrum-weath
 html[data-design-theme="spectrum"][data-mode="light"] .home-page .spectrum-weather-main .spectrum-weather-icon {color:#343c45;}
 
 /* Shared Spectrum primitives. Home and Health retain their approved surfaces. */
-html[data-design-theme="spectrum"] .home-page .home-masthead > button {justify-self:start;}
+html[data-design-theme="spectrum"] .home-page .home-masthead > button {justify-self:end;max-width:min(38vw,156px);margin-inline:0;padding:0;text-align:right;}
 html[data-design-theme="spectrum"]:not(:has(.home-page,.health-page)) {
- --surface-card-rgb:252 252 252;--surface-raised-rgb:255 255 255;--surface-soft-rgb:233 233 233;
  --accent-rgb:48 52 58;--border-rgb:93 101 108;--border-control:#dce0df;--border-subtle:#e2e5e3;
- --text-label:var(--text-primary);--text-action:var(--text-secondary);--text-overline:var(--text-secondary);--text-icon:var(--text-secondary);
+ --text-label:var(--text-primary);--text-overline:var(--text-secondary);--text-icon:var(--text-secondary);
  --surface-list:var(--surface-card);--surface-segmented:var(--surface-soft);--surface-note:var(--surface-soft);
  --paper:var(--surface-canvas);--ink:var(--text-primary);--muted:var(--text-secondary);--soft-muted:var(--text-secondary);--white:var(--surface-card);--green:var(--accent-primary);--line:var(--border-subtle);
- --sp-control-solid:#303030;--sp-control-ink:#f5f5f5;--focus-ring:#626b76;
  /* Opt-in origins only: shared neutral surfaces have no stable colored-card identity. */
  --sp-glow-origin-a:12% 22%;--sp-glow-origin-b:76% 84%;--sp-glow-origin-c:36% 74%;
 }
 html[data-design-theme="spectrum"][data-mode="dark"]:not(:has(.home-page,.health-page)) {
- --surface-card-rgb:40 40 40;--surface-raised-rgb:52 52 52;--surface-soft-rgb:52 52 52;
- --accent-rgb:215 220 226;--border-rgb:150 159 168;--border-control:#454b52;--border-subtle:#343a40;
- --sp-control-solid:#dadada;--sp-control-ink:#282828;--focus-ring:#c1c9d2;
+ --border-rgb:150 159 168;--border-control:#454b52;--border-subtle:#343a40;
 }
 html[data-design-theme="spectrum"]:not(:has(.home-page,.health-page)) :is(.editor-card,.settings-section) {background:var(--surface-card);border:0;box-shadow:none;}
 html[data-design-theme="spectrum"]:not(:has(.home-page,.health-page)) .section-heading {border:0;}
 html[data-design-theme="spectrum"]:not(:has(.home-page,.health-page)) .compact-task {border-bottom:0;padding-block:8px;}
-html[data-design-theme="spectrum"]:not(:has(.home-page,.health-page)) .button.primary:not(.danger) {background:var(--sp-control-solid);color:var(--sp-control-ink);border-color:transparent;box-shadow:none;}
-html[data-design-theme="spectrum"]:not(:has(.home-page,.health-page)) .button:is(.secondary,.ghost):not(.danger) {background:var(--surface-soft);border-color:transparent;color:var(--text-primary);box-shadow:none;}
-html[data-design-theme="spectrum"]:not(:has(.home-page,.health-page)) .button:focus-visible {outline:2px solid var(--focus-ring);outline-offset:3px;}
+html[data-design-theme="spectrum"][data-mode] .button.primary:not(.danger) {
+  background:var(--sp-submit-fill,var(--sp-control-solid));
+  color:var(--sp-submit-ink,var(--sp-control-ink));
+  border-color:transparent;
+  box-shadow:none;
+}
+html[data-design-theme="spectrum"][data-mode] .button:is(.secondary,.ghost):not(.danger),
+html[data-design-theme="spectrum"][data-mode] .form-sheet-header .text-button {
+  background:var(--surface-soft);
+  color:var(--text-primary);
+  border-color:transparent;
+  box-shadow:none;
+}
+html[data-design-theme="spectrum"][data-mode] .form-sheet-layer:has(.tracker-settings-confirm.destructive) .form-sheet-footer {
+  --sp-submit-fill:var(--surface-danger);
+  --sp-submit-ink:var(--state-danger);
+}
+html[data-design-theme="spectrum"][data-mode="dark"] .button.primary:not(.danger):disabled {
+  background:var(--surface-tint);
+  color:var(--text-secondary);
+  opacity:1;
+}
+html[data-design-theme="spectrum"][data-mode] :is(.button,.text-button,.icon-button):focus-visible {
+  outline:2px solid var(--sp-focus);
+  outline-offset:2px;
+}
 
 html[data-design-theme="spectrum"]:not(:has(.home-page,.health-page)) {--accent-primary:var(--sp-control-solid);--accent-on:var(--sp-control-ink);}
+
+/* Theme choices have text only, so they must not inherit the mode preview's icon column. */
+html[data-design-theme="spectrum"] .settings-appearance .theme-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html[data-design-theme="spectrum"] .settings-appearance .theme-options > button {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+html[data-design-theme="spectrum"] .settings-appearance,
+html[data-design-theme="spectrum"] .settings-appearance :is(.appearance-option-grid > button, .appearance-mode-preview, .settings-help) {
+  border: 0;
+  box-shadow: none;
+}
+html[data-design-theme="spectrum"][data-mode] .settings-appearance .appearance-option-grid > button[aria-pressed="true"] {
+  background: var(--sp-settings-selection,var(--sp-control-solid));
+  color: var(--sp-settings-ink,var(--sp-control-ink));
+  font-weight:650;
+}
+html[data-design-theme="spectrum"][data-mode] .settings-appearance .appearance-option-grid > button:focus-visible {
+  outline: none;
+  background: var(--sp-focus-fill);
+  color: var(--text-primary);
+}
+
+html[data-design-theme="spectrum"][data-mode="light"] .form-sheet-layer {
+  --toggle-track-off:#888992;
+  --toggle-track-on:#625675;
+  --toggle-thumb:#fff;
+  --sp-pill:var(--sp-field);
+  --sp-option-selected:#625675;
+  --sp-option-ink:#fff;
+}
+html[data-design-theme="spectrum"][data-mode="dark"] .form-sheet-layer {
+  --sp-pill:var(--sp-field);
+  --sp-option-selected:var(--sp-selection);
+  --sp-option-ink:var(--text-primary);
+}
+html[data-design-theme="spectrum"][data-mode] .tracker-create-form .tracker-property-builder {
+  border:0;
+  background:var(--surface-soft);
+}
+html[data-design-theme="spectrum"][data-mode] .tracker-create-form .tracker-add-property {
+  border:0;
+  background:var(--surface-list);
+}
+html[data-design-theme="spectrum"][data-mode] .tracker-create-form .tracker-field-type-strip > button:is(:hover,[aria-pressed="true"]) {
+  background:var(--sp-selection);
+  border-color:transparent;
+}
+html[data-design-theme="spectrum"][data-mode] .tracker-values-grid > .field:has(> .choice-select) {
+  grid-column:1 / -1;
+}
+html[data-design-theme="spectrum"][data-mode] .tracker-entry-form :is(.choice-select .choice-capsules,.searchable-multi-options) {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(84px,100%),1fr));
+  align-items:stretch;
+  gap:6px;
+  padding:0;
+  background:transparent;
+}
+html[data-design-theme="spectrum"][data-mode] .tracker-entry-form [data-tracker-rating] .choice-select .choice-capsules {
+  grid-template-columns:repeat(5,minmax(0,1fr));
+}
+html[data-design-theme="spectrum"][data-mode] .tracker-entry-form [data-tracker-rating] .choice-capsules > button {
+  min-width:0;
+  padding-inline:2px;
+  font-size:clamp(9px,2.8vw,14px);
+  white-space:nowrap;
+}
+html[data-design-theme="spectrum"][data-mode] .tracker-entry-form :is(.choice-select .choice-capsules > button,.searchable-multi-options > label,.input-selected-tags > button) {
+  background:var(--sp-pill);
+  border-radius:999px;
+  flex:0 1 auto;
+}
+html[data-design-theme="spectrum"][data-mode] .tracker-entry-form :is(.choice-capsules > button[aria-pressed="true"],.searchable-multi-options > label:has(input:checked),.input-selected-tags > button) {
+  background:var(--sp-option-selected);
+  color:var(--sp-option-ink);
+}
+html[data-design-theme="spectrum"][data-mode] .tracker-entry-form .searchable-multi-options input {accent-color:var(--sp-option-selected);}
+html[data-design-theme="spectrum"][data-mode] .tracker-entry-form :is(.choice-capsules > button,.input-selected-tags > button):focus-visible,
+html[data-design-theme="spectrum"][data-mode] .tracker-entry-form .searchable-multi-options > label:has(input:focus-visible) {
+  outline:none;
+  background:var(--sp-focus-fill);
+  color:var(--text-primary);
+  text-decoration:underline;
+  text-underline-offset:.2em;
+}
 
 /* Form controls belong to the theme, also when a sheet is opened from Home or Health. */
 html[data-design-theme="spectrum"][data-mode] {
   --sp-field: var(--surface-soft);
   --sp-selection: var(--surface-raised);
   --sp-focus: #53606a;
+  --sp-focus-fill: #cbd1d7;
+  --focus-ring: var(--sp-focus);
   --sp-segment-inset: 4px;
 }
 html[data-design-theme="spectrum"][data-mode="dark"] {
   --sp-field: #303030;
-  --sp-selection: #4b4b4b;
+  --sp-selection: #494d53;
+  --sp-settings-selection: var(--sp-selection);
+  --sp-settings-ink: var(--text-primary);
   --sp-focus: #c0cad2;
+  --sp-focus-fill: #555d67;
 }
 
 html[data-design-theme="spectrum"][data-mode] .form-sheet-backdrop { --backdrop-rgb: 0 0 0; }
 html[data-design-theme="spectrum"][data-mode] .form-sheet-layer .form-sheet-panel {
+  --accent-primary: var(--sp-control-solid);
+  --accent-on: var(--sp-control-ink);
+  --accent-strong: var(--text-primary);
+  --green: var(--accent-primary);
+  --surface-accent-soft: var(--sp-selection);
   --sheet-control-surface: var(--sp-field);
   --sheet-control-depth: none;
-  --sheet-control-focus: var(--sp-field);
+  --sheet-control-focus: var(--sp-focus-fill);
   background: var(--surface-card);
   border: 0;
 }
@@ -231,7 +389,7 @@ html[data-design-theme="spectrum"][data-mode] .form-sheet-panel :is(.form-sheet-
   border-color: transparent;
 }
 html[data-design-theme="spectrum"][data-mode] .form-sheet-panel .field-focus-surface {
-  --focused-field-surface: var(--sp-field);
+  --focused-field-surface: var(--sp-focus-fill);
   --focused-field-depth: none;
 }
 html[data-design-theme="spectrum"][data-mode] .form-sheet-panel .form-sheet-body :is(
@@ -250,11 +408,41 @@ html[data-design-theme="spectrum"][data-mode] .form-sheet-panel .form-sheet-body
   .suggested-input[data-recommendation-style="chips"] .suggested-input-row > input:focus,
   .suggested-input:not([data-recommendation-style="chips"]) .suggested-input-row:focus-within,
   .searchable-select summary:focus-visible,.food-link-picker summary:focus-visible,
-  .date-time-clock-row:focus-within,.date-time-add:focus-visible,
-  .choice-capsules > button:focus-visible
-) {
-  outline: 2px solid var(--sp-focus);
-  outline-offset: -2px;
+  .date-time-clock-row:focus-within,.date-time-add:focus-visible
+):not([aria-invalid="true"]) {
+  outline:none;
+  box-shadow:none;
+  background-color:var(--sp-focus-fill);
+  border-color:transparent;
+  color:var(--text-primary);
+}
+html[data-design-theme="spectrum"][data-mode] .form-sheet-body :is(input,textarea):focus::placeholder {
+  color:var(--text-primary);
+  opacity:.87;
+}
+html[data-design-theme="spectrum"][data-mode] .form-sheet-panel :is(
+  .button,.text-button,.icon-button,.tracker-field-type-strip > button,.tracker-add-property,[role="group"] > button[aria-pressed]
+):not(.danger,.danger-text,[type="submit"]):focus-visible {
+  outline:none;
+  background:var(--sp-focus-fill);
+  color:var(--text-primary);
+  text-decoration:underline;
+  text-underline-offset:.2em;
+}
+html[data-design-theme="spectrum"][data-mode] .form-sheet-panel .button.primary:focus-visible {
+  outline:none;
+  text-decoration:underline;
+  text-underline-offset:.24em;
+}
+html[data-design-theme="spectrum"][data-mode] .form-sheet-panel .toggle-switch[role="switch"]:focus-visible::before {
+  outline:none;
+  background:var(--sp-focus-fill);
+}
+@media (forced-colors: active) {
+  html[data-design-theme="spectrum"][data-mode] .form-sheet-panel :is(.button,.text-button,.icon-button,.date-time-add):focus-visible,
+  html[data-design-theme="spectrum"][data-mode] .settings-appearance .appearance-option-grid > button:focus-visible {
+    outline:2px solid Highlight;
+  }
 }
 html[data-design-theme="spectrum"][data-mode] :is(.choice-select .choice-capsules,.segmented-control),
 html[data-design-theme="spectrum"][data-mode]:not(:has(.home-page,.health-page)) :is(
@@ -290,6 +478,9 @@ html[data-design-theme="spectrum"][data-mode] :is(.choice-select .choice-capsule
 html[data-design-theme="spectrum"][data-mode]:not(:has(.home-page,.health-page)) :is(
   .segmented,.task-view-switch,.tracker-tabs,.media-filters,.notification-tabs,.cat-tabs
 ) > button:focus-visible {
-  outline: 2px solid var(--sp-focus);
-  outline-offset: -2px;
+  outline:none;
+  background:var(--sp-focus-fill);
+  color:var(--text-primary);
+  text-decoration:underline;
+  text-underline-offset:.2em;
 }

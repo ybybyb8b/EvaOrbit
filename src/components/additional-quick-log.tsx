@@ -54,7 +54,7 @@ export function AdditionalQuickLog({kind,initialDate,people=[],onClose,onSaved}:
   if(kind==="relation")return <FormSheet title={title} onClose={onClose} busy={busy} submitLabel={people.some(person=>!person.archivedAt)?(english?"Save exchange":"保存往来"):undefined} submitDisabled={preview}>
     {people.some(person=>!person.archivedAt)?<RelationEventEditor people={people} initialDate={initialDate} onBusy={setBusy} onSaved={()=>void saved()}/>:<p>{english?"Add a person in Relations before logging an exchange.":"请先在 Relations 添加人物，再记录往来。"}</p>}
   </FormSheet>;
-  return <FormSheet title={title} onClose={onClose} formId="additional-quick-log-form" submitLabel={english?"Save":"保存"} busy={busy} submitDisabled={preview}>
+  return <FormSheet title={title} onClose={onClose} formId="additional-quick-log-form" submitLabel={kind==="task"?(english?"Add task":"添加任务"):(english?"Save":"保存")} busy={busy} submitDisabled={preview}>
     <form id="additional-quick-log-form" className={`editor-card field-focus-surface ${kind==="task"?taskStyles.editor:kind==="memo"?"long-term-editor":""}`} onSubmit={submit}>
       {preview&&<FormPreviewNotice/>}
       {kind==="task"?<TaskEditor draft={task} setDraft={setTask}/>:kind==="memo"?<MemoEditor draft={memo} onChange={setMemo} knownTags={[]}/>:<ChronicleEditor draft={chronicle} onChange={setChronicle} error={error}/>}

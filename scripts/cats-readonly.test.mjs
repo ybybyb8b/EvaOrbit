@@ -46,3 +46,17 @@ test("Actual Cats aggregation, photos, all record kinds and stock read without b
     assert.equal(result.status,0,result.stderr||result.stdout);
   }finally{rmSync(directory,{recursive:true,force:true,maxRetries:5,retryDelay:50});}
 });
+
+test("Cats duplicate pet values are independent of native bridge key enumeration order",()=>{
+  const value=empty();
+  const pet={id:1,name:"Test cat",avatarUrl:"",sex:null,birthday:null,adoptionDate:null,notes:"Keep notes",isActive:true,createdAt:value.capturedAt,updatedAt:value.capturedAt};
+  value.dashboard.pets=[{pet,latest:null,nextRoutine:null}];
+  value.details=[{pet:Object.fromEntries(Object.entries(pet).reverse()),timeline:[],reminders:[],routines:[],medications:[],measurements:[]}];
+  assert.equal(validateCatsSnapshot(value,"a"),value);
+  for(const key of ["name","avatarUrl","sex","birthday","adoptionDate","notes","isActive","createdAt","updatedAt"]){
+    const invalid=structuredClone(value);invalid.details[0].pet[key]="conflicting";
+    assert.throws(()=>validateCatsSnapshot(invalid,"a"),/Invalid or incomplete Cats snapshot/);
+  }
+  const invalid=structuredClone(value);invalid.details[0].pet.id=2;
+  assert.throws(()=>validateCatsSnapshot(invalid,"a"),/Invalid or incomplete Cats snapshot/);
+});

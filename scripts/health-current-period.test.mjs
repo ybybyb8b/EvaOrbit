@@ -13,7 +13,7 @@ function fixture(remotePeriods = null, doseTime = '') {
   const empty=()=>null;
   const hooks={useState:value=>[value && typeof value==='object' && 'data' in value ? {data:remotePeriods,error:''}
     : doseTime && value && typeof value==='object' && 'time' in value && !value.time ? {...value,time:doseTime}
-    : typeof value==='function'?value():value,()=>{}],useEffect:()=>{}};
+    : typeof value==='function'?value():value,()=>{}],useEffect:()=>{},useSyncExternalStore:(_subscribe,_getSnapshot,getServerSnapshot)=>getServerSnapshot()};
   let section;
   const shared={
     HealthLink:props=>React.createElement("a",props),useHealthData:()=>({local:false,read:async(url,init)=>{writes.push({url,body:JSON.parse(init.body)});return {ok:true,json:async()=>({id:99})};}}),

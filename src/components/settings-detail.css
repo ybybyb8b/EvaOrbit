@@ -34,7 +34,7 @@
 .settings-detail-page .appearance-setting-group + .appearance-setting-group { margin-top:4px; }
 .settings-detail-page .appearance-setting-group > strong { font-size:12px;letter-spacing:0;text-transform:none; }
 .settings-detail-page .appearance-option-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
-.settings-detail-page :is(.font-options,.language-options,.colorway-options) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.settings-detail-page :is(.font-options,.language-options) { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .settings-detail-page .appearance-option-grid button { min-width:0;padding:14px; }
 .settings-detail-page .appearance-option-grid button b { font-size:14px;line-height:1.5; }
 .settings-detail-page .appearance-option-grid button small { font-size:12px;line-height:1.45; }
@@ -66,7 +66,7 @@
   .settings-detail-page .page-header { flex-wrap:wrap;gap:14px;margin-bottom:22px; }
   .settings-detail-page .settings-detail-content,.settings-detail-page .appearance-theme-settings { gap:16px; }
   .settings-detail-page :is(.settings-section,.provider-card,.backup-export-card,.apple-health-section,.calendar-rule-directory,.notification-channel) { padding:16px; }
-  .settings-detail-page .appearance-option-grid:not(.font-options,.language-options,.colorway-options) { grid-template-columns:1fr; }
+  .settings-detail-page .appearance-option-grid:not(.font-options,.language-options) { grid-template-columns:1fr; }
   .settings-detail-page .appearance-option-grid button { padding:12px; }
   .settings-detail-page .settings-help .eo-disclosure-body { padding:12px 16px 16px; }
   .settings-detail-page .settings-section-heading { flex-wrap:wrap; }

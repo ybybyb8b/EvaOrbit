@@ -1,0 +1,23 @@
+/* Spectrum food inventory is neutral; warning and empty-stock text retain semantic color. */
+html[data-design-theme="spectrum"] :is(.cat-food-page,.cat-food-detail-page) {
+  --surface-tint:var(--surface-soft);
+  --surface-tint-rgb:var(--surface-soft-rgb);
+  --surface-warm:var(--surface-soft);
+  --surface-warm-rgb:var(--surface-soft-rgb);
+}
+html[data-design-theme="spectrum"] :is(.cat-food-overview,.cat-food-stock-hero,.cat-food-stock-hero.low,.cat-food-stock-hero.empty) {
+  background:var(--surface-card);box-shadow:none;border:0;
+}
+html[data-design-theme="spectrum"] :is(.cat-food-card,.cat-food-insight-card,.cat-food-history,.cat-food-empty) {
+  background:var(--surface-card);box-shadow:none;
+}
+html[data-design-theme="spectrum"] :is(.cat-food-card-icon,.cat-food-card.low .cat-food-card-icon,.cat-food-card-footer,.cat-food-purchase-list article,.cat-food-purchase-list article.best,.cat-food-empty-icon,.cat-food-category) {
+  background:var(--surface-soft);
+}
+html[data-design-theme="spectrum"] .cat-food-stock.available { background:var(--surface-soft);color:var(--text-secondary); }
+html[data-design-theme="spectrum"] .cat-food-stock.low { background:var(--surface-soft);color:var(--state-warning); }
+html[data-design-theme="spectrum"] .cat-food-card.empty .cat-food-card-icon { background:var(--surface-danger);color:var(--state-danger); }
+html[data-design-theme="spectrum"] .cat-food-stock.empty { background:var(--surface-danger);color:var(--state-danger); }
+html[data-design-theme="spectrum"] .cat-food-search { background:var(--surface-soft); }
+html[data-design-theme="spectrum"] .cat-food-stock-breakdown span { background:var(--surface-soft); }
+html[data-design-theme="spectrum"] .cat-food-card-footer .text-button { color:var(--text-primary); }

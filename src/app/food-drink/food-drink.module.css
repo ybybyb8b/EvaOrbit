@@ -3,7 +3,7 @@
 .brief h2 { margin:0 0 12px; font-size:14px; font-weight:500; color:var(--text-secondary); }
 .briefLead { margin:0 0 6px; font-size:15px; line-height:1.7; font-variant-numeric:tabular-nums; }
 .latest { max-width:65ch; margin:0; color:var(--text-secondary); font-size:13px; line-height:1.8; overflow-wrap:anywhere; }
-.latestLink { padding:0; border:0; border-radius:2px; background:transparent; color:inherit; font:inherit; text-align:inherit; text-decoration:underline; text-decoration-color:var(--green); text-underline-offset:3px; overflow-wrap:anywhere; cursor:pointer; }
+.latestLink { display:inline-block; vertical-align:baseline; max-width:100%; padding:0; border:0; border-radius:2px; background:transparent; color:inherit; font:inherit; text-align:start; line-height:inherit; white-space:normal; text-decoration:underline; text-decoration-color:var(--green); text-underline-offset:3px; overflow-wrap:anywhere; cursor:pointer; }
 .latestLink:hover { color:var(--green); }
 .briefWarning { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:5px 0; border:0; background:transparent; color:var(--text-action); font:inherit; font-size:13px; text-align:left; cursor:pointer; }
 .briefWarning :global(.icon) { width:14px; height:14px; }
@@ -13,14 +13,14 @@
 .destinations a:active { background:rgb(var(--surface-tint-rgb) / .85); }
 .destinations a > :global(.feature-icon) { width:32px; height:32px; flex:none; }
 .hint { margin:8px 0 0; font-size:12px; line-height:1.7; color:var(--text-secondary); }
-.limits { scroll-margin-top:80px; padding:16px 18px; border-radius:var(--radius-content); background:rgb(var(--surface-card-rgb) / .55); }
-.limits :global(.section-heading) { margin-bottom:8px; }
+.limits { scroll-margin-top:80px; padding:10px 14px; border-radius:var(--radius-content); background:rgb(var(--surface-card-rgb) / .55); }
+.limits :global(.section-heading) { margin-bottom:2px; }
 .limits :global(.section-heading h2) { font-size:17px; }
-.limitList { max-height:264px; overflow:auto; overscroll-behavior:contain; }
-.limit { display:flex; align-items:center; gap:14px; width:100%; min-height:58px; padding:9px 0; border:0; background:transparent; color:var(--text-primary); font:inherit; text-align:left; cursor:pointer; }
+.limitList { max-height:240px; overflow:auto; overscroll-behavior:contain; }
+.limit { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:6px 0; border:0; background:transparent; color:var(--text-primary); font:inherit; text-align:left; cursor:pointer; }
 .limit > span:first-child { flex:1; min-width:0; }
-.limit strong { display:block; font-size:14px; font-weight:500; overflow-wrap:anywhere; }
-.limit small { display:block; margin-top:4px; font-size:11px; color:var(--text-secondary); }
+.limit strong { display:block; font-size:14px; line-height:1.35; font-weight:500; overflow-wrap:anywhere; }
+.limit small { display:block; margin-top:2px; font-size:11px; line-height:1.35; color:var(--text-secondary); }
 .limitCount { flex:none; font-size:18px; font-variant-numeric:tabular-nums; }
 .limit > :global(.icon) { width:15px; height:15px; flex:none; color:var(--text-secondary); }
 .limit[data-state="near_limit"] .limitCount,.limit[data-state="reached_limit"] .limitCount,.limit[data-state="exceeded_limit"] .limitCount { color:var(--text-action); }
@@ -51,7 +51,7 @@
   .destinations { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:24px; }
   .insightList { gap:20px; }
   .insightList h3 { font-size:16px; }
-  .limits { padding:14px 16px; }
+  .limits { padding-inline:12px; }
   .record { grid-template-columns:56px minmax(0,1fr) 44px; padding:14px 10px; gap:8px; }
   .recordTime span { font-size:10px; overflow-wrap:anywhere; }
   .recordBody h3 { font-size:16px; }

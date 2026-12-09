@@ -34,7 +34,9 @@ export function validateRelationsSnapshot(value:RelationsReadonlySnapshot,accoun
       for(const item of event.items){if(!id(item.id)||items.has(item.id)||!Number.isSafeInteger(item.sortOrder))fail();items.add(item.id);}
       for(const flow of event.flows){if(!id(flow.id)||eventFlows.has(flow.id)||!nullableText(flow.note)||(flow.settlesFlowId!==null&&!id(flow.settlesFlowId)))fail();eventFlows.add(flow.id);}
       validateRelationEvent({...event,parties:event.parties.map(p=>({...p,key:String(p.id)})),flows:event.flows.map(f=>({...f,fromKey:String(f.fromPartyId),toKey:String(f.toPartyId)}))});
-      const serialized=JSON.stringify(event),existing=events.get(event.id);
+      // Native dictionary bridging need not preserve object key order between copies.
+      const serialized=JSON.stringify(event,(_key,value)=>value&&typeof value==="object"&&!Array.isArray(value)
+        ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value),existing=events.get(event.id);
       if(existing&&existing!==serialized)fail();
       if(!existing){events.set(event.id,serialized);for(const flow of event.flows){if(flows.has(flow.id))fail();flows.set(flow.id,{event,flow});}}
     }

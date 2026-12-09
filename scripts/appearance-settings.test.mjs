@@ -6,9 +6,9 @@ import ts from "typescript";
 test("shared appearance controls retain all values; local saves never call the cloud", async () => {
   for (const localOnly of [true, false]) {
     const updates=[], requests=[], states=[]; let cursor=0,fail=false,theme="vintage";
-    const preference={appearanceMode:"system",vintageColorway:"mauve-ivory",language:"en",english:true,loadFailed:true,chineseFont:"canger",englishFont:"ibm",setPreferences:value=>{if(fail)throw Error("Storage unavailable");updates.push(value);}};
+    const preference={appearanceMode:"system",vintageColorway:"oat-plum",language:"en",english:true,loadFailed:true,chineseFont:"canger",englishFont:"ibm",setPreferences:value=>{if(fail)throw Error("Storage unavailable");updates.push(value);}};
     const jsx=(type,props)=>({type,props});
-    const imported={"./disclosure":{Disclosure:"disclosure"},"./settings-detail":{SettingsSection:"section"},"./floating-ball-preference":{useFloatingBallPreference:()=>({visible:true,setVisible:()=>{}})},"@/lib/theme":{APPEARANCE_MODES:["system","light","dark"],VINTAGE_COLORWAYS:["mauve-ivory","oat-plum"]},"@/lib/theme-runtime":{subscribeDesignTheme:()=>()=>{},readDesignTheme:()=>theme,saveDesignTheme:value=>{theme=value;}},react:{useSyncExternalStore:(_subscribe,getSnapshot)=>getSnapshot(),useState(initial){const i=cursor++;if(!(i in states))states[i]=initial;return[states[i],value=>states[i]=value];}},"react/jsx-runtime":{jsx,jsxs:jsx},"@/components/locale-controller":{useLocale:()=>preference},"@/components/error-notice":{ErrorNotice:"error"},"@/components/action-toast":{ToastNotice:"toast"},"@/lib/locale":{UI_LANGUAGES:["zh-CN","en"]},"@/lib/font-preferences":{CHINESE_FONTS:["canger","lxgw","alimama","ibm","chiron","zhisong"],ENGLISH_FONTS:["zen","ibm","polyamine","cormorant"]}};
+    const imported={"./disclosure":{Disclosure:"disclosure"},"./settings-detail":{SettingsSection:"section"},"./floating-ball-preference":{useFloatingBallPreference:()=>({visible:true,setVisible:()=>{}})},"@/lib/theme":{APPEARANCE_MODES:["system","light","dark"]},"@/lib/theme-runtime":{subscribeDesignTheme:()=>()=>{},readDesignTheme:()=>theme,saveDesignTheme:value=>{theme=value;}},react:{useSyncExternalStore:(_subscribe,getSnapshot)=>getSnapshot(),useState(initial){const i=cursor++;if(!(i in states))states[i]=initial;return[states[i],value=>states[i]=value];}},"react/jsx-runtime":{jsx,jsxs:jsx},"@/components/locale-controller":{useLocale:()=>preference},"@/components/error-notice":{ErrorNotice:"error"},"@/components/action-toast":{ToastNotice:"toast"},"@/lib/locale":{UI_LANGUAGES:["zh-CN","en"]},"@/lib/font-preferences":{CHINESE_FONTS:["canger","lxgw","alimama","ibm","chiron","zhisong"],ENGLISH_FONTS:["zen","ibm","polyamine","cormorant"]}};
     const loaded={};
     const code=ts.transpileModule(readFileSync("src/components/appearance-settings.tsx","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
     new Function("require","exports","fetch",code)(name=>{assert(name in imported,name);return imported[name];},loaded,async(url,options)=>{requests.push({url,...options});return{ok:true};});
@@ -16,9 +16,10 @@ test("shared appearance controls retain all values; local saves never call the c
     const nodes=node=>!node||typeof node!=="object"?[]:Array.isArray(node)?node.flatMap(nodes):[node,...nodes(node.props?.children)];
     const buttons=nodes(tree).filter(node=>node.type==="button");
     assert.match(nodes(tree).find(node=>node.type==="error").props.children,/Could not load appearance settings/);
-    assert.equal(buttons.length,19);
+    assert.equal(buttons.length,17);
+    assert(!nodes(tree).some(node=>node.type==="disclosure" && node.props.title==="Colorway"));
     const subtitles=nodes(tree).filter(node=>node.type==="small");
-    assert.equal(subtitles.length,17);
+    assert.equal(subtitles.length,15);
     assert(subtitles.every(node=>node.props.className==="sr-only"),"Redundant subtitles stay available to accessibility without remaining visible");
     const boundary=nodes(tree).find(node=>node.type==="section"&&node.props.title==="Display").props.description;
     assert.match(boundary,localOnly?/Saved on this device/:/other settings sync/);
@@ -38,13 +39,9 @@ test("shared appearance controls retain all values; local saves never call the c
     spectrumNodes.find(node=>node.type==="button" && text(node)==="Vintage").props.onClick();
     assert.equal(theme,"vintage");
     await buttons.find(node=>text(node).startsWith("Dark")).props.onClick();
-    assert.deepEqual(updates,[{appearanceMode:"dark",vintageColorway:"mauve-ivory",uiLanguage:"en",chineseFont:"canger",englishFont:"ibm"}]);
+    assert.deepEqual(updates,[{appearanceMode:"dark",vintageColorway:"oat-plum",uiLanguage:"en",chineseFont:"canger",englishFont:"ibm"}]);
     assert.equal(requests.length,localOnly?0:1);
     if(!localOnly){assert.equal(requests[0].method,"PATCH");assert.deepEqual(JSON.parse(requests[0].body),updates[0]);}
-    const count=requests.length;
-    await buttons.find(node=>text(node).startsWith("Oat & Plum")).props.onClick();
-    assert.equal(updates.at(-1).vintageColorway,"oat-plum");
-    assert.equal(requests.length,count,"colorway preferences persist on device without a cloud dependency");
     for (const [label, chineseFont] of [["昭源环方", "chiron"], ["霞鹜新致宋＋", "zhisong"]]) {
       await buttons.find(node=>text(node).startsWith(label)).props.onClick();
       assert.equal(updates.at(-1).chineseFont,chineseFont);

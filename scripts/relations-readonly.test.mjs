@@ -29,6 +29,18 @@ test('Relations reads actual people/photos/notes/ledger without writes, paginate
    for(const method of ['POST','PUT','PATCH','DELETE'])assert.throws(()=>readRelationsSnapshot(snapshot,'/api/relations/people',{method}),/refused a write/);
    assert.throws(()=>readRelationsSnapshot(snapshot,'/api/relations/people?includeArchived=true'),/path refused/);
    assert.throws(()=>validateRelationsSnapshot(snapshot,'b'),/cache preserved/);
+   // Native bridges may enumerate object keys differently for separate copies of one shared event.
+   const bridgeCopy=JSON.parse(JSON.stringify(snapshot));
+   const copies=bridgeCopy.details.flatMap(detail=>detail.events);
+   const duplicate=copies.find((event,index)=>copies.findIndex(other=>other.id===event.id)!==index);
+   assert(duplicate);
+   const reverseKeys=value=>Array.isArray(value)?value.map(reverseKeys):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).reverse().map(([key,item])=>[key,reverseKeys(item)])):value;
+   const reordered=reverseKeys(duplicate);
+   const owner=bridgeCopy.details.find(detail=>detail.events.includes(duplicate));
+   owner.events[owner.events.indexOf(duplicate)]=reordered;
+   assert.equal(validateRelationsSnapshot(bridgeCopy,'a'),bridgeCopy);
+   reordered.title+=': conflicting copy';
+   assert.throws(()=>validateRelationsSnapshot(bridgeCopy,'a'),/cache preserved/);
    for(const change of [v=>v.people.push(v.people[0]),v=>v.details[0].balance.socialMinor++,v=>v.details[0].events[0].occurredHasExplicitTime=null,v=>v.people[0].photoPath='https://example.invalid/private.png',v=>v.details.pop(),v=>v.details[0].memoryNotes[0].personId=999]){const invalid=structuredClone(snapshot);change(invalid);assert.throws(()=>validateRelationsSnapshot(invalid,'a'));}
    await assert.rejects(withRelationsReadOnlyRepository(async()=>(await getRepository()).updateRelationPerson(alice.id,{name:'NO'})),/refused/);
    await assert.rejects(withRelationsReadOnlyRepository(async()=>(await getRepository()).createPersonMemoryNote(alice.id,'NO')),/refused/);

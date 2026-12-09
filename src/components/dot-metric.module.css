@@ -1,0 +1,17 @@
+.art { display:none; }
+:global(html[data-design-theme="spectrum"]) .text {
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+}
+:global(html[data-design-theme="spectrum"]) .art {
+  display:inline-flex;
+  align-items:baseline;
+  vertical-align:baseline;
+  gap:.15em;
+}
+.art svg { display:block; width:auto; height:clamp(26px,8.3vw,38px); }
+.unit { font:500 clamp(13px,3.8vw,17px)/1 var(--font-ui); letter-spacing:normal; }

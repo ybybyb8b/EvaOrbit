@@ -10,7 +10,9 @@ import { ToastNotice, showActionToast } from "@/components/action-toast";
 
 import {CatsLink as Link, useCatsData} from "@/components/cats-data-context";
 import type { FormEvent } from "react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { readDesignTheme, subscribeDesignTheme } from "@/lib/theme-runtime";
+import spectrumStyles from "./cats-spectrum.module.css";
 import { Icon } from "@/components/icons";
 import { FormSheet } from "@/components/form-sheet";
 import { PageHeading as PageHeader } from "@/components/page-heading";
@@ -73,6 +75,7 @@ export function CatsView({ initialDashboard, foodSummary }: { initialDashboard: 
   const businessFetch=useBusinessRequest(); const previewOnly=useFormPreview(); const {read}=useCatsData();
   useDataRefresh("/cats", () => load());
   const { english } = useLocale();
+  const spectrum = useSyncExternalStore(subscribeDesignTheme, readDesignTheme, () => "vintage") === "spectrum";
   const [dashboard, setDashboard] = useServerDataState(initialDashboard);
   const [panel, setPanel] = useState<"log" | "record" | "pet" | "care" | "reminder" | "routine" | null>(null);
   const [editingRecord, setEditingRecord] = useState<{ kind: CatTimelineEntry["kind"]; id: number; record: Record<string, unknown> }>();
@@ -93,16 +96,22 @@ export function CatsView({ initialDashboard, foodSummary }: { initialDashboard: 
     ...dashboard.oneTimeTasks.map(reminder => ({ key: `reminder-${reminder.id}`, due: reminder.nextDueAt!, petId: reminder.targetType === "cat" ? reminder.targetId : null, title: reminder.title, reminder, routine: null })),
     ...(dashboard.routines ?? dashboard.household.map(item => item.routine)).filter(item => item.enabled).map(routine => ({ key: `routine-${routine.id}`, due: routine.nextDueAt, petId: routine.petId, title: routine.title, reminder: null, routine })),
   ].sort((a,b) => a.due.localeCompare(b.due));
+  const careGroups = Array.from(careItems.reduce((groups, item) => {
+    const key = item.petId ?? "household";
+    const group = groups.get(key) ?? { key, petId:item.petId, items:[] as typeof careItems };
+    group.items.push(item); groups.set(key, group); return groups;
+  }, new Map<string | number, {key:string | number;petId:number | null;items:typeof careItems}>()).values());
+  const hasMoreCare = careGroups.some(group => group.items.length > 1);
   const careTitle = english ? "Care to do" : "护理待办";
   const expandLabel = english ? "Expand" : "展开";
   const collapseLabel = english ? "Collapse" : "收起";
-  function careCard(item: (typeof careItems)[number]) {
+  function careCard(item: (typeof careItems)[number], grouped = false) {
     const subject = pets.find(pet => pet.id === item.petId)?.name ?? (english ? "Household" : "全家共用");
-    return <article key={item.key} className="cat-care-card">
+    return <article key={item.key} className="cat-care-card" data-due-state={routineDueState(item.due)}>
       <div className="cat-care-card-body">
         <div className="cat-care-copy">
           <strong>{item.title}</strong>
-          <small>{subject} · {routineDueLabel(item.due, english)}</small>
+          <small>{!grouped && <>{subject} · </>}{routineDueLabel(item.due, english)}</small>
           <small>{item.routine
             ? `${routineCadence(item.routine, english)} · ${routineLastDoneLabel(item.routine.lastCompletedOn ?? item.routine.lastCompletedAt, english)}`
             : english ? "One-time" : "单次待办"}</small>
@@ -168,9 +177,24 @@ export function CatsView({ initialDashboard, foodSummary }: { initialDashboard: 
     {panel === "pet" && (
       <PetEditor onCancel={() => setPanel(null)} onSaved={() => { setPanel(null); setMessage("Cat added"); void load(); }}/>
     )}
-    <section className={`cats-care-section cat-care-disclosure due-stack ${careExpanded ? "expanded" : ""}`}>
+    <section className={`cats-care-section cat-care-disclosure ${spectrum ? spectrumStyles.section : "due-stack"} ${careExpanded ? "expanded" : ""}`}>
       {careError && <ErrorNotice role="alert">{careError}</ErrorNotice>}
-      {careItems.length ? <div className={careItems.length > 1 ? "due-stack-shell" : undefined}
+      {spectrum && careItems.length > 0 ? <div className={spectrumStyles.care}>
+        <header className={spectrumStyles.heading}>
+          <h2>{careTitle}<span>{careItems.length}</span></h2>
+          {hasMoreCare && <button type="button" className="text-button" aria-expanded={careExpanded} onClick={()=>setCareExpanded(value=>!value)}>{careExpanded ? collapseLabel : expandLabel}</button>}
+        </header>
+        <div className={spectrumStyles.groups}>
+          {careGroups.map(group=>{
+            const pet=pets.find(pet=>pet.id===group.petId);
+            return <section className={spectrumStyles.group} key={group.key} aria-label={pet?.name ?? (english ? "Household" : "全家共享")}>
+              <header><span>{pet ? <CatAvatar pet={pet} size={30}/> : <Icon name="cats"/>}<strong>{pet?.name ?? (english ? "Household" : "全家共享")}</strong></span><small>{group.items.length}</small></header>
+              {careCard(group.items[0],true)}
+              {group.items.length > 1 && <div hidden={!careExpanded}>{group.items.slice(1).map(item=>careCard(item,true))}</div>}
+            </section>;
+          })}
+        </div>
+      </div> : careItems.length ? <div className={careItems.length > 1 ? "due-stack-shell" : undefined}
         data-layers={careItems.length === 2 ? 1 : undefined}>
         <div className="cat-care-list">
           <div className="cat-care-head">
@@ -185,7 +209,7 @@ export function CatsView({ initialDashboard, foodSummary }: { initialDashboard: 
           </div>
           {careCard(careItems[0])}
           {careItems.length > 1 && <div id="cats-care-more" className="cat-care-more" hidden={!careExpanded}>
-            {careItems.slice(1).map(careCard)}
+            {careItems.slice(1).map(item=>careCard(item))}
           </div>}
         </div>
       </div> : <>

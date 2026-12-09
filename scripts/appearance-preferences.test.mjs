@@ -36,14 +36,17 @@ test("first paint uses Vintage even with saved Classic preferences",()=>{
  assert.equal(f.storedAppearancePreferences(f.LOCAL_APPEARANCE_BASELINE).uiLanguage,"en");
 });
 
-test("Vintage colorways survive persistence and first paint in both shells",()=>{
+test("Vintage uses Oat & Plum at first paint and migrates saved colorways",()=>{
  for(const vintageColorway of ["mauve-ivory","oat-plum","invalid"])for(const mode of ["light","dark","system"]) {
  const f=runtime({"evaorbit.vintageColorway":vintageColorway,"evaorbit.appearanceMode":mode});
- const value=f.storedAppearancePreferences();f.applyAppearancePreferences(value);
+ const value=f.storedAppearancePreferences();
  const root={dataset:{},style:{}},meta={setAttribute:(key,value)=>meta[key]=value};
  runInNewContext(readFileSync("public/theme-init.js","utf8"),{document:{documentElement:root,querySelector:()=>meta},localStorage:f.storage,matchMedia:()=>({matches:true})});
- assert.equal(root.dataset.vintageColorway,value.vintageColorway);assert.equal(f.storedAppearancePreferences().vintageColorway,value.vintageColorway);
- assert.equal(meta.content,mode==="light"?(vintageColorway==="oat-plum"?"#f1eee6":"#f2f3f5"):(vintageColorway==="oat-plum"?"#222222":"#202124"));
+ assert.equal(root.dataset.vintageColorway,"oat-plum");
+ assert.equal(value.vintageColorway,"oat-plum");
+ assert.equal(meta.content,mode==="light"?"#f1eee6":"#222222");
+ f.applyAppearancePreferences(value);
+ assert.equal(f.stored.get("evaorbit.vintageColorway"),"oat-plum");
  }
 });
 

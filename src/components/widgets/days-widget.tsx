@@ -1,5 +1,6 @@
 "use client";
 import { useCallback } from "react";
+import { DotDigits } from "../dot-metric";
 import { importantDateStats, importantDateDisplay, sortImportantDates, type ImportantDate } from "@/lib/important-dates";
 import { dateInEvaOrbit } from "@/lib/time";
 import { useLocale } from "../locale-controller";
@@ -10,8 +11,14 @@ export function useWidgetDates() {
   const { json } = useWidgetEnvironment();
   return useWidgetResource(useCallback(() => json<ImportantDate[]>("/api/important-dates"),[json]));
 }
-const digitRows=["11111/10001/10001/10001/10001/10001/11111","00100/01100/00100/00100/00100/00100/01110","11111/00001/00001/11111/10000/10000/11111","11111/00001/00001/01111/00001/00001/11111","10001/10001/10001/11111/00001/00001/00001","11111/10000/10000/11111/00001/00001/11111","11111/10000/10000/11111/10001/10001/11111","11111/00001/00010/00100/01000/01000/01000","11111/10001/10001/11111/10001/10001/11111","11111/10001/10001/11111/00001/00001/11111"];
-function DaysNumber({value}:{value:string}){const digits=value.replaceAll(",","");return <><span className="days-number-text">{value}</span>{/^\d+$/.test(digits)&&<svg className="days-number-matrix" viewBox={'0 0 '+(digits.length*18-3)+' 21'} width={Math.min(140,digits.length*24)} height="34" aria-hidden="true">{[...digits].flatMap((digit,index)=>digitRows[Number(digit)].split('/').flatMap((row,y)=>[...row].map((cell,x)=>cell==='1'?<circle key={index*100+y*5+x} cx={index*18+x*3+1.5} cy={y*3+1.5} r="1" fill="currentColor"/>:null)))}</svg>}</>;}
+function DaysNumber({value}:{value:string}) {
+  const match = value.match(/^([^0-9]*)([0-9][0-9,]*)([^0-9]*)$/);
+  if (!match) return <span className="days-number-text">{value}</span>;
+  const [, prefix, digits, suffix] = match;
+  return <><span className="days-number-text">{value}</span><span className="days-number-art" aria-hidden="true">
+    {prefix && <span>{prefix}</span>}<DotDigits digits={digits}/>{suffix && <span>{suffix}</span>}
+  </span></>;
+}
 export function DaysWidget({ widget }: WidgetCardProps) {
   const { english } = useLocale(), resource = useWidgetDates();
   if (widget.type !== "days") return null;

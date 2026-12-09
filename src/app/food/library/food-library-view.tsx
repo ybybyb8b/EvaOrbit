@@ -20,7 +20,6 @@ import { useLocale } from "@/components/locale-controller";
 import { translateUiCopy } from "@/lib/ui-copy";
 import styles from "./food-library.module.css";
 
-import {FoodWebLink as Link} from "@/components/food-web-link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/icons";
 import { FormSheet } from "@/components/form-sheet";
@@ -148,7 +147,7 @@ export function FoodLibraryView(){
     {!showForm && error && <ErrorNotice>{error}</ErrorNotice>}
     {notice && <ToastNotice message={notice} onShown={() => setNotice("")} />}
     <div className={styles.content}><label className={`search-box ${styles.search}`}><Icon name="search" /><input type="search" aria-label={t("搜索食品名称或品牌")} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("搜索食品名称或品牌")} /></label>
-    <div className={styles.summary}><span role="status">{loading?t("正在加载…"):`${t("当前显示")} ${items.length} ${t("项")}`}</span>{query&&<button type="button" className="text-button" onClick={()=>setQuery("")}>清除搜索</button>}</div>
+    <div className={styles.summary}><span role="status">{loading?t("正在加载…"):english ? `Showing ${items.length} items` : `显示 ${items.length} 项`}</span>{query&&<button type="button" className="text-button" onClick={()=>setQuery("")}>清除搜索</button>}</div>
     {loadError&&<div className={styles.loadError}><ErrorNotice inline as="span">{t(loadError)}</ErrorNotice><button type="button" className="text-button" onClick={()=>void load()}>重试</button></div>}
     {loading&&!items.length?<PageLoading title="食品库" englishTitle="library" inline/>:items.length ? <ul className={styles.list} aria-label={t("食品列表")} aria-busy={loading}>{items.map((item) => {
       const kcal=item.servingKcal??foodReferenceKcal(item);
@@ -164,6 +163,5 @@ export function FoodLibraryView(){
         {!previewOnly&&<FoodDeleteAction iconOnly className={styles.rowDelete} label={`${t("移除食品")} ${item.name}`} description={`${t("确定移除")}「${item.name}」？${t("有关联记录时会归档，历史记录保持不变。")}`} disabled={saving} onDelete={()=>remove(item)}/>}
       </li>;
     })}</ul> : !loadError&&<div className={`empty-state compact-empty ${styles.empty}`}><Icon name="foodLibrary"/><h2>{query ? "没有匹配的食品" : "食品库还是空的"}</h2><p>{query?"试试其他名称或品牌。":"添加常用食品，记录时就能直接选择。"}</p><button type="button" className="button secondary" onClick={query?()=>setQuery(""):openCreate}>{query?"清除搜索":"添加食品"}</button></div>}</div>
-    <Link className={`section-link ${styles.back}`} href="/food-drink">返回 Food & Drink <Icon name="arrow" /></Link>
   </div>;
 }

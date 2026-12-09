@@ -126,16 +126,6 @@ html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-col
     background:linear-gradient(180deg,color-mix(in srgb,var(--action-primary-hover) 94%,transparent),var(--action-primary-hover));
   }
 }
-.appearance-option-grid.colorway-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.appearance-option-grid.colorway-options button { grid-template-columns:1fr; }
-.appearance-option-grid.colorway-options button small { grid-column:1; }
-.appearance-colorway-preview { display:flex;gap:4px;margin-bottom:4px;--swatch-canvas:#f2f3f5;--swatch-card:#fcfcfd;--swatch-tint:#ccd4df;--swatch-accent:#5f3e54;--swatch-soft:#e8e4ec; }
-.appearance-colorway-preview[data-colorway="oat-plum"] { --swatch-canvas:#f1eee6;--swatch-card:#faf8f3;--swatch-tint:#bdcfe2;--swatch-accent:#47394b;--swatch-soft:#e6e1e9; }
-.appearance-colorway-preview i { width:18px;height:18px;border-radius:50%;background:var(--swatch-canvas); }
-.appearance-colorway-preview i:nth-child(2) { background:var(--swatch-card); }
-.appearance-colorway-preview i:nth-child(3) { background:var(--swatch-tint); }
-.appearance-colorway-preview i:nth-child(4) { background:var(--swatch-accent); }
-.appearance-colorway-preview i:nth-child(5) { background:var(--swatch-soft); }
 html[data-design-theme="vintage"] body { background:var(--surface-canvas); }
 html[data-design-theme="vintage"] :is(input,textarea,[contenteditable="true"],.user-content,button,select) { font-family:var(--font-ui); }
 /* Heading roles stay shared across Web and bundled React; metrics retain --font-editorial. */

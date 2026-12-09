@@ -1,4 +1,5 @@
 "use client";
+import { SpectrumMetric } from "@/components/dot-metric";
 import { Disclosure } from "@/components/disclosure";
 import {useHealthData} from "@/components/health-data-context";
 import { ErrorNotice } from "@/components/error-notice";
@@ -42,7 +43,7 @@ export function SleepSection({ initial }: { initial: DailySleepSummary }) {
     <div className={`section-heading ${styles.dateHeading}`}><div><h2 id="health-sleep-title">{english ? "Daily sleep" : "当日睡眠"}</h2><p>{summary.date} · {english ? "Wake date" : "醒来日期"}</p></div><button className="text-button" onClick={() => void refresh()}>{english ? "Refresh" : "刷新"}</button></div>
     <div className={styles.main}>
       {display ? <>
-        <div className={styles.duration}><span>{summary.actual ? english ? "Main sleep · measured" : "主睡眠 · 实测" : english ? "Sleep window · estimated" : "睡眠窗口 · 估算"}</span><strong>{duration(display.durationMinutes)}</strong></div>
+        <div className={styles.duration}><span>{summary.actual ? english ? "Main sleep · measured" : "主睡眠 · 实测" : english ? "Sleep window · estimated" : "睡眠窗口 · 估算"}</span><strong><SpectrumMetric value={duration(display.durationMinutes)}/></strong></div>
         <dl className={styles.times}><div><dt>{summary.actual ? english ? "Fell asleep" : "入睡" : english ? "Window start" : "窗口开始"}</dt><dd>{clock(display.startAt)}</dd></div><div><dt>{summary.actual ? english ? "Woke up" : "醒来" : english ? "Window end" : "窗口结束"}</dt><dd>{clock(display.endAt)}</dd></div></dl>
         {summary.actual && summary.secondary.length > 0 && <p className={styles.other}><span>{english ? "Other sleep" : "其他睡眠"} {duration(summary.napMinutes)}</span><span>{english ? "Total measured" : "实测合计"} {duration(summary.actual.durationMinutes + summary.napMinutes)}</span></p>}
         {!summary.actual && <p className={styles.note}>{english ? "Measured sleep has not synced for this wake date. This window comes from Timeline." : "这个醒来日期的实际睡眠尚未同步，当前显示时间线估算窗口。"}</p>}

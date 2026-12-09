@@ -58,6 +58,7 @@ export function AppSidebar({pathname,LinkComponent:Link,allowedPaths,brandImage,
 export function SpacesNavigation({pathname,LinkComponent:Link,allowedPaths,renderTrigger,onOpenChange,aiLabel="Parlor"}:NavigationProps&{renderTrigger?:(trigger:ReactNode)=>ReactNode;onOpenChange?:(open:boolean)=>void}){
  const {english}=useLocale();
   const [spacesDrawerPhase, setSpacesDrawerPhase] = useState<SpacesDrawerPhase>("closed");
+  const [spacesDrawerSide, setSpacesDrawerSide] = useState<"left" | "right">("right");
   const spacesTriggerRef = useRef<HTMLButtonElement>(null);
   const spacesLayerRef = useRef<HTMLDivElement>(null);
   const spacesDrawerRef = useRef<HTMLElement>(null);
@@ -65,8 +66,9 @@ export function SpacesNavigation({pathname,LinkComponent:Link,allowedPaths,rende
   const {refresh:refreshNavigation}=useNavigationOrder();
   useEffect(()=>{if(spacesDrawerPhase==="opening"){const id=window.setTimeout(()=>void refreshNavigation(),0);return()=>window.clearTimeout(id);}},[spacesDrawerPhase,refreshNavigation]);
   const openSpacesDrawer = useCallback(() => {
+    setSpacesDrawerSide(pathname === "/" && document.documentElement.dataset.designTheme === "spectrum" ? "left" : "right");
     setSpacesDrawerPhase((phase) => phase === "closed" || phase === "closing" ? "opening" : phase);
-  }, []);
+  }, [pathname]);
   const closeSpacesDrawer = useCallback(() => {
     setSpacesDrawerPhase((phase) => phase === "opening" || phase === "open" ? "closing" : phase);
   }, []);
@@ -142,7 +144,7 @@ export function SpacesNavigation({pathname,LinkComponent:Link,allowedPaths,rende
   useEffect(()=>{onOpenChange?.(spacesDrawerMounted);},[onOpenChange,spacesDrawerMounted]);
   const spacesTrigger = <button ref={spacesTriggerRef} type="button" className={`spaces-drawer-trigger ${spacesDrawerMounted ? "active" : ""}`} aria-label={english ? "Open spaces" : "打开空间导航"} aria-haspopup="dialog" aria-expanded={spacesDrawerMounted} onClick={openSpacesDrawer}><Menu4 className="spaces-drawer-icon" size={20} weight="Outline" strokeWidth={1.25} aria-hidden="true" /></button>;
   return <>{renderTrigger?renderTrigger(spacesTrigger):spacesTrigger}
-      {spacesDrawerMounted && <div ref={spacesLayerRef} className="space-drawer-layer" data-state={spacesDrawerPhase} role="presentation">
+      {spacesDrawerMounted && <div ref={spacesLayerRef} className="space-drawer-layer" data-side={spacesDrawerSide} data-state={spacesDrawerPhase} role="presentation">
         <button className="space-drawer-backdrop" type="button" aria-label={english ? "Close spaces" : "关闭空间导航"} onClick={closeSpacesDrawer} />
         <aside ref={spacesDrawerRef} className="space-drawer" role="dialog" aria-modal="true" aria-label={english ? "All spaces" : "总览"} tabIndex={-1} onTransitionEnd={finishSpacesDrawerClose}>
           <header><strong>{english ? "All Spaces" : "总览"}</strong><button type="button" aria-label={english ? "Close spaces" : "关闭空间导航"} onClick={closeSpacesDrawer}><Icon name="close" /></button></header>

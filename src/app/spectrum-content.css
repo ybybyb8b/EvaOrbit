@@ -1,0 +1,128 @@
+/* Spectrum uses the approved Health light-field material only on leading content.
+   The rest of each list stays neutral; Vintage never matches these selectors. */
+html[data-design-theme="spectrum"][data-mode] {
+  --sp-content-rose:#e5c7d9;
+  --sp-content-blue:#c9d2e9;
+  --sp-content-lilac:#dcd9eb;
+  --sp-content-mist:#d7e2ee;
+  --sp-content-edge:#fff8fc;
+  --sp-content-text:#303038;
+  --sp-content-muted:#55505b;
+  --sp-content-base:#f7f6fa;
+}
+html[data-design-theme="spectrum"][data-mode="dark"] {
+  --sp-content-rose:#6b426d;
+  --sp-content-blue:#333d68;
+  --sp-content-lilac:#494263;
+  --sp-content-mist:#394859;
+  --sp-content-edge:#77718d;
+  --sp-content-text:#f3f0f6;
+  --sp-content-muted:#d4ccd9;
+  --sp-content-base:#27252f;
+}
+
+/* The four destinations share a material, not a single accent color. */
+html[data-design-theme="spectrum"] .page > nav:has(> a[href="/food"]) > a {
+  --sp-content-pigment:var(--sp-content-rose);
+  --sp-content-origin:0% 8%;
+  background:
+    radial-gradient(ellipse 115% 130% at var(--sp-content-origin),var(--sp-content-edge),transparent 78%),
+    linear-gradient(125deg,var(--sp-content-pigment),var(--sp-content-base));
+  color:var(--sp-content-text);
+  border:0;
+  box-shadow:none;
+}
+html[data-design-theme="spectrum"] .page > nav:has(> a[href="/food"]) > a[href="/drinks/history"] {--sp-content-pigment:var(--sp-content-blue);--sp-content-origin:100% 95%;}
+html[data-design-theme="spectrum"] .page > nav:has(> a[href="/food"]) > a[href="/food/places"] {--sp-content-pigment:var(--sp-content-lilac);--sp-content-origin:0% 100%;}
+html[data-design-theme="spectrum"] .page > nav:has(> a[href="/food"]) > a[href="/food/library"] {--sp-content-pigment:var(--sp-content-mist);--sp-content-origin:100% 0%;}
+html[data-design-theme="spectrum"] .page > nav:has(> a[href="/food"]) > a:is(:hover,:focus-visible) {filter:brightness(1.025);}
+html[data-design-theme="spectrum"] .page > nav:has(> a[href="/food"]) > a > .feature-icon {color:currentColor;}
+
+/* Lead cards inherit the same light-field vocabulary as the Health overview. */
+html[data-design-theme="spectrum"] :is(
+  .food-page .food-log-list > .food-log-card:first-child,
+  .drink-history-page .drink-record-list > .drink-record-card:first-child,
+  .food-places-page .food-place-list > .food-place-row:first-child,
+  .food-library-page > div > ul > li:first-child,
+  .health-page[data-view="weight"] .weight-overview,
+  .health-page[data-view="cycle"] :is(.period-overview,.period-empty),
+  .health-page[data-view="training"] .training-plan-card,
+  .health-page[data-view="energy"] .daily-energy-primary
+) {
+  --sp-content-pigment:var(--sp-content-rose);
+  --sp-content-origin:0% 8%;
+  --text-secondary:var(--sp-content-muted);
+  color:var(--sp-content-text);
+  background:
+    radial-gradient(ellipse 110% 105% at var(--sp-content-origin),var(--sp-content-edge),transparent 78%),
+    radial-gradient(ellipse 85% 95% at 92% 92%,var(--sp-content-pigment),transparent 80%),
+    linear-gradient(125deg,var(--sp-content-pigment),var(--sp-content-base));
+  background-size:115% 125%,125% 115%,100% 100%;
+  animation:sp-content-light-field 22s ease-in-out infinite alternate;
+  border:0;
+  box-shadow:none;
+}
+html[data-design-theme="spectrum"] :is(
+  .drink-history-page .drink-record-list > .drink-record-card:first-child,
+  .health-page[data-view="cycle"] :is(.period-overview,.period-empty)
+) {--sp-content-pigment:var(--sp-content-lilac);--sp-content-origin:95% 92%;animation-delay:-8s;}
+html[data-design-theme="spectrum"] :is(
+  .food-places-page .food-place-list > .food-place-row:first-child,
+  .health-page[data-view="training"] .training-plan-card
+) {--sp-content-pigment:var(--sp-content-mist);--sp-content-origin:100% 0%;animation-delay:-14s;}
+html[data-design-theme="spectrum"] :is(
+  .food-library-page > div > ul > li:first-child,
+  .health-page[data-view="energy"] .daily-energy-primary
+) {--sp-content-pigment:var(--sp-content-blue);--sp-content-origin:5% 100%;animation-delay:-4s;}
+
+html[data-design-theme="spectrum"] .health-page[data-view="sleep"] {
+  --sp-sleep-material:
+    radial-gradient(ellipse 105% 95% at 98% 96%,var(--sp-content-edge),transparent 80%),
+    radial-gradient(ellipse 85% 90% at 12% 12%,var(--sp-content-blue),transparent 78%),
+    linear-gradient(135deg,var(--sp-content-blue),var(--sp-content-base));
+}
+@keyframes sp-content-light-field {
+  from {background-position:0% 0%,100% 100%,0% 0%;}
+  to {background-position:100% 65%,0% 20%,0% 0%;}
+}
+
+/* Five ranges retain equal, touch-friendly targets and the shared capsule logic. */
+html[data-design-theme="spectrum"] .health-page .weight-range-tabs {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:4px;
+  padding:4px;
+  border:0;
+  border-radius:999px;
+  background:var(--surface-soft);
+  box-shadow:none;
+}
+html[data-design-theme="spectrum"] .health-page .weight-range-tabs > button {
+  min-width:0;
+  min-height:44px;
+  padding:6px 4px;
+  border:0;
+  border-radius:999px;
+  background:transparent;
+  box-shadow:none;
+  color:var(--text-secondary);
+}
+html[data-design-theme="spectrum"] .health-page .weight-range-tabs > button[aria-pressed="true"] {
+  background:var(--sp-selection,var(--surface-raised));
+  color:var(--text-primary);
+  font-weight:600;
+}
+html[data-design-theme="spectrum"] .health-page .weight-range-tabs > button:focus-visible {outline:2px solid var(--sp-focus,var(--text-primary));outline-offset:-2px;}
+
+@media(prefers-reduced-motion:reduce) {
+  html[data-design-theme="spectrum"] :is(
+    .food-page .food-log-list > .food-log-card:first-child,
+    .drink-history-page .drink-record-list > .drink-record-card:first-child,
+    .food-places-page .food-place-list > .food-place-row:first-child,
+    .food-library-page > div > ul > li:first-child,
+    .health-page[data-view="weight"] .weight-overview,
+    .health-page[data-view="cycle"] :is(.period-overview,.period-empty),
+    .health-page[data-view="training"] .training-plan-card,
+    .health-page[data-view="energy"] .daily-energy-primary
+  ) {animation:none;}
+}

@@ -98,7 +98,7 @@ export function TrackerFieldInput({ field, value, onChange }: { field: TrackerFi
         options={field.options.map(option => ({ value: option, label: copy(option) }))} value={selected} onValueChange={onChange}/>
     </fieldset>;
   }
-  if (field.type === "rating") return <label className="field"><span className="user-content">{fieldName}</span><ChoiceSelect required={field.required} value={typeof value === "number" ? value : ""} onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}><option value="">{english?"Not rated":"未评分"}</option>{[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{"★".repeat(score)}</option>)}</ChoiceSelect></label>;
+  if (field.type === "rating") return <label className="field" data-tracker-rating><span className="user-content">{fieldName}</span><ChoiceSelect required={field.required} value={typeof value === "number" ? value : ""} onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}><option value="">{english?"Not rated":"未评分"}</option>{[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{"★".repeat(score)}</option>)}</ChoiceSelect></label>;
   return <label className="field"><span className="user-content">{fieldName}{field.unit && ` (${field.unit})`}</span><input required={field.required} type={field.type === "number" ? "number" : "text"} step={field.type === "number" ? 10 ** -field.precision : undefined} value={typeof value === "string" || typeof value === "number" ? String(value) : ""} onChange={(event) => onChange(field.type === "number" ? (event.target.value ? Number(event.target.value) : null) : event.target.value)} /></label>;
 }
 

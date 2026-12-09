@@ -1,0 +1,24 @@
+.section { margin-block:24px; }
+.care { min-width:0; }
+.heading { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px; }
+.heading h2 { display:flex;align-items:baseline;gap:9px;margin:0;font:500 18px/1.4 var(--font-ui); }
+.heading h2 > span { color:var(--text-secondary);font:400 12px/1 var(--font-body);font-variant-numeric:tabular-nums; }
+.heading > button { min-height:44px; }
+.groups { display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));align-items:start; }
+:global(html[data-design-theme="spectrum"]) .group { min-width:0;padding:12px;border-radius:22px;background:var(--surface-card); }
+:global(html[data-design-theme="spectrum"]) .group > header { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 4px 6px;color:var(--text-secondary); }
+:global(html[data-design-theme="spectrum"]) .group > header > span { display:flex;align-items:center;gap:9px;min-width:0; }
+:global(html[data-design-theme="spectrum"]) .group > header strong { font-size:13px;font-weight:500;overflow-wrap:anywhere; }
+:global(html[data-design-theme="spectrum"]) .group > header > small { font-size:12px;font-variant-numeric:tabular-nums; }
+:global(html[data-design-theme="spectrum"]) .group > header :global(.icon) { width:20px;height:20px; }
+:global(html[data-design-theme="spectrum"]) .group > [hidden] { display:none; }
+:global(html[data-design-theme="spectrum"]) .group :global(.cat-care-card) { padding:10px 4px;border-radius:0;background:transparent;box-shadow:none; }
+:global(html[data-design-theme="spectrum"]) .group :global(.cat-care-card-body) { gap:6px 12px;align-items:start; }
+:global(html[data-design-theme="spectrum"]) .group :global(.cat-care-card-body .cat-care-copy) { flex:1 1 170px;gap:2px; }
+:global(html[data-design-theme="spectrum"]) .group :global(.cat-care-copy > strong) { font-size:14px;font-weight:500;line-height:1.4; }
+:global(html[data-design-theme="spectrum"]) .group :global(.cat-care-copy > small) { font-size:11px;line-height:1.45; }
+:global(html[data-design-theme="spectrum"]) .group :global(.cat-care-card[data-due-state="overdue"] .cat-care-copy > small:first-of-type) { color:var(--state-warning); }
+:global(html[data-design-theme="spectrum"]) .group :global(.cat-care-actions) { gap:3px; }
+:global(html[data-design-theme="spectrum"]) .group :global(.cat-care-actions > button) { min-height:44px;padding-inline:8px;border-radius:999px;font-size:11px; }
+:global(html[data-design-theme="spectrum"]) .group :global(.cat-care-actions > .cat-care-done) { inline-size:auto;min-width:56px;background:var(--text-primary);color:var(--surface-card); }
+:global(html[data-design-theme="spectrum"]) .group :global(.cat-care-actions > .cat-care-done:not(:disabled):hover) { background:var(--text-secondary);color:var(--surface-card); }
