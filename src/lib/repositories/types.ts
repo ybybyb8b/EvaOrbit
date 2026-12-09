@@ -310,6 +310,10 @@ export interface EvaOrbitRepository {
   deleteHealthRecord(id: number): Promise<boolean>;
 
   listTrainingLogs(input?: TrainingLogListInput): Promise<TrainingLog[]>;
+
+  listTrainingLibrary(): Promise<import("../training-library").TrainingLibraryItem[]>;
+  saveTrainingLibraryItem(id: number | null, item: import("../training-library").TrainingLibraryInput): Promise<import("../training-library").TrainingLibraryItem | null>;
+  deleteTrainingLibraryItem(id: number): Promise<boolean>;
   getTrainingPlan(): Promise<import("../types").TrainingPlan | null>;
   listTrainingSuggestionExclusions(): Promise<import("../types").TrainingSuggestionExclusion[]>;
   setTrainingSuggestionExcluded(input: import("../types").TrainingSuggestionExclusion, hidden: boolean): Promise<void>;

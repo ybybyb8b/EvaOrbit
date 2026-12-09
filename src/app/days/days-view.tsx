@@ -124,9 +124,8 @@ export function DaysView({ initial, local = false, cachedRequest }: { initial?: 
     <FeaturedDates items={visible} today={today} onEdit={(item,rect)=>setPreview({item,rect})} />
     <div className={styles.toolbar}>
       <label className={styles.search}><Icon name="search" /><input type="search" aria-label={english ? "Search important dates" : "搜索重要日子"} placeholder={english ? "Find a day…" : "寻找一个日子……"} value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <label className={styles.filter}><select aria-label={english ? "Category" : "分类"} value={category} onChange={event => setCategory(event.target.value)}><option value="">{english ? "All" : "全部分类"}</option>{categories.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+      <label className={styles.filter}><select aria-label={english ? "Category" : "分类"} value={category} onChange={event => setCategory(event.target.value)}><option value="">{english ? "All" : "全部"}</option>{categories.map(value => <option key={value} value={value}>{value}</option>)}</select><Icon name="chevronDown" /></label>
     </div>
-    {local && <p className={styles.connection}>{english ? "Save while online; previously opened dates are available offline." : "联网保存，已读取的日子可离线查看。"}</p>}
     <div className={styles.list} aria-busy={loading}>
       {renderItems(visible)}
     </div>

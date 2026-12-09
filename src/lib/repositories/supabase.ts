@@ -1,3 +1,4 @@
+import { trainingLibraryNameKey, type TrainingLibraryItem } from "../training-library";
 import { normalizeNavigationOrder } from "../navigation-order";
 import "server-only";
 import { colorCalendarRecords, type CalendarColorBinding } from "../calendar-colors";
@@ -364,6 +365,28 @@ function buildSupabaseRepository(client: SupabaseClient, userId: string, agent?:
     async setTrainingSuggestionExcluded(input,hidden){
       const result=hidden?await client.from("training_suggestion_exclusions").upsert({...input,user_id:userId},{onConflict:"user_id,kind,value"}):await client.from("training_suggestion_exclusions").delete().eq("user_id",userId).eq("kind",input.kind).eq("value",input.value);
       fail(result.error,"更新训练历史选项");
+    },
+    async listTrainingLibrary() {
+      const items: TrainingLibraryItem[] = [];
+      for (let offset=0;;offset+=200) {
+        const {data,error} = await client.from("training_library").select("id,payload").eq("user_id",userId).order("kind").order("name_key").order("id").range(offset,offset+199);
+        fail(error,"读取训练库");
+        items.push(...(data??[]).map(row=>({...row.payload,id:Number(row.id)})));
+        if (!data || data.length < 200) return items;
+      }
+    },
+    async saveTrainingLibraryItem(id,item) {
+      const row = { kind:item.kind, name_key:trainingLibraryNameKey(item.name), payload:item };
+      const target = client.from("training_library");
+      const {data,error} = await (id===null ? target.insert({...row,user_id:userId}) : target.update(row).eq("user_id",userId).eq("id",id)).select("id,payload").maybeSingle();
+      if(error?.code==="23505")throw new ConflictError("训练库中已有同名条目");
+      fail(error,"保存训练模板");
+      return data ? {...data.payload,id:Number(data.id)} : null;
+    },
+    async deleteTrainingLibraryItem(id) {
+      const {data,error} = await client.from("training_library").delete().eq("user_id",userId).eq("id",id).select("id").maybeSingle();
+      fail(error,"删除训练模板");
+      return Boolean(data);
     },
     async getTrainingPlan() {
       const { data, error } = await client.from("training_plans").select("*").maybeSingle();

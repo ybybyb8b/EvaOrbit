@@ -39,6 +39,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
     if (name.endsWith("icons")) return { Icon: "icon" };
     if (name.endsWith("date-time-field")) return { compactDateTimeValue: () => "" };
     if (name.endsWith("time")) return { dateInEvaOrbit: () => "2026-10-15", shiftDate: value => value };
+    if (name.endsWith("training-library")) return { TrainingLibraryManager: "training-library" };
     if (name.endsWith("training-plan-editor")) return { TrainingPlanEditor: "plan-editor" };
     if (name.endsWith("training-session")) return { trainingSessionTitle };
     if (name.endsWith("training-workout")) return { workoutActivityLabel, workoutStatus };
@@ -91,4 +92,11 @@ test("Day capsules only preview; switching requires an explicit action and confi
   assert.equal(tree.find(node => node.type === editor).props.resumeDirty, true, "closing after changing Workout still protects unsaved work");
   assert.equal(tree.find(node => node.type === editor).props.planCompletion.requestKey, originalEditor.props.planCompletion.requestKey, "changing dates keeps the same completion request");
   assert.equal(requests.filter(request => request.method === "PUT" || request.method === "POST").length, 1, "choosing a previous date only reads; progress waits for save");
+  tree.find(node => node.type === "log-action").props.onClick(); tree = render();
+  const temporaryEditor = tree.find(node => node.type === editor);
+  assert.equal(temporaryEditor.props.compact, true, "Log opens the compact standalone editor directly");
+  assert.equal(temporaryEditor.props.planCompletion, undefined);
+  assert.equal(temporaryEditor.props.resumeDraft, undefined, "temporary training never inherits an unfinished plan draft");
+  assert.equal(temporaryEditor.props.record, undefined);
+  assert.equal(requests.filter(request => request.method === "PUT" || request.method === "POST").length, 1, "choosing temporary training leaves the plan unchanged");
 });

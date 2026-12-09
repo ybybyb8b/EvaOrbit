@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { register } from "node:module";
+import test from "node:test";
+
+const directory = mkdtempSync(path.join(tmpdir(),"eo-training-library-"));
+process.env.EVAORBIT_DATA_BACKEND="sqlite";
+process.env.EVAORBIT_SQLITE_PATH=path.join(directory,"library.db");
+process.env.VERCEL="";
+register("./typescript-test-loader.mjs",import.meta.url);
+const { parseTrainingLibraryItem,copyTrainingLibraryCourse,searchTrainingLibrary } = await import("../src/lib/training-library.ts");
+const { getRepository } = await import("../src/lib/repositories/index.ts");
+const { parseTrainingPlanWrite,trainingDayDraft,trainingTemplate }=await import("../src/lib/training-plan.ts");
+const { parseNewTrainingLog }=await import("../src/lib/validation.ts");
+const { normalizeBackupRowForSqlite,sanitizeExportRow,toSqliteValue }=await import("../src/lib/data-backup.ts");
+const exercise=parseTrainingLibraryItem({kind:"exercise",name:" Plank ",exercise:{sets:3,target:"30s"}});
+const course=parseTrainingLibraryItem({kind:"course",name:"Core flow",course:{teacher:"Anna",durationMinutes:12,bodyParts:["核心"],exercises:[{id:"first",name:"Plank",sets:3,target:"30s"}],videos:[{url:"https://example.test/video",title:"Follow along"}]}});
+test("validates video-only courses, exercise limits and safe links",()=>{
+  const videoOnly=parseTrainingLibraryItem({kind:"course",name:"Stretch",course:{videos:[{url:"https://example.test/stretch"}]}});
+  assert.deepEqual(videoOnly.course.bodyParts,[]);
+  assert.deepEqual(videoOnly.course.exercises,[]);
+  assert.throws(()=>parseTrainingLibraryItem({kind:"course",name:"Unsafe",course:{videos:[{url:"javascript:alert(1)"}]}}));
+  assert.throws(()=>parseTrainingLibraryItem({kind:"exercise",name:"Plank",exercise:{sets:51}}));
+  assert.throws(()=>parseTrainingLibraryItem({kind:"course",name:"Bad minutes",course:{durationMinutes:1.5}}));
+});
+
+test("SQLite create, search, edit and delete leave copied sessions and plans intact",async()=>{
+  const repository=await getRepository();
+  const savedExercise=await repository.saveTrainingLibraryItem(null,exercise);
+  await assert.rejects(repository.saveTrainingLibraryItem(null,{...exercise,name:"ＰＬＡＮＫ"}));
+  const savedCourse=await repository.saveTrainingLibraryItem(null,course);
+  assert.deepEqual(searchTrainingLibrary(await repository.listTrainingLibrary(),"course","ANNA"),[savedCourse]);
+  assert.deepEqual(searchTrainingLibrary(await repository.listTrainingLibrary(),"course","plank"),[savedCourse]);
+  assert.deepEqual(searchTrainingLibrary(await repository.listTrainingLibrary(),"exercise"," PlAnK "),[savedExercise]);
+  const copy=copyTrainingLibraryCourse(savedCourse.course);
+  assert.notEqual(copy.exercises[0].id,savedCourse.course.exercises[0].id);
+  copy.exercises[0].sets=2; copy.videos[0].title="My edition";
+  const day=trainingTemplate();
+  day.days[0]={...day.days[0],courseName:savedCourse.name,courseTeacher:copy.teacher,exercises:copy.exercises,videoUrls:copy.videos.map(video=>video.url)};
+  const plan=await repository.saveTrainingPlan(parseTrainingPlanWrite({...day,expectedVersion:0}));
+  assert.equal(trainingDayDraft(plan).course,savedCourse.name);
+  assert.equal(trainingDayDraft(plan).teacher,copy.teacher);
+  const log=await repository.createTrainingLog(parseNewTrainingLog({occurredAt:"2026-12-09T06:00:00Z",bodyParts:copy.bodyParts,trainingType:copy.trainingType,course:savedCourse.name,durationMinutes:copy.durationMinutes,sessionDetails:{plan:null,exercises:copy.exercises,videos:copy.videos}}));
+  assert.deepEqual(await repository.getTrainingPlan(),plan);
+  await repository.saveTrainingLibraryItem(savedCourse.id,{...course,name:"Updated flow"});
+  assert.equal((await repository.listTrainingLibrary()).find(item=>item.id===savedCourse.id).name,"Updated flow");
+  assert.equal(await repository.deleteTrainingLibraryItem(savedCourse.id),true);
+  assert.equal(await repository.deleteTrainingLibraryItem(savedCourse.id),false);
+  assert.deepEqual(await repository.getTrainingPlan(),plan);
+  const logAgain=await repository.getTrainingLog(log.id);
+  assert.equal(logAgain.course,"Core flow");
+  assert.equal(logAgain.sessionDetails.exercises[0].sets,2);
+  assert.equal(logAgain.sessionDetails.videos[0].title,"My edition");
+  assert.equal(savedCourse.course.exercises[0].sets,3);
+  assert.equal(savedCourse.course.videos[0].title,"Follow along");
+  const encoded=normalizeBackupRowForSqlite("training_library",{id:savedCourse.id,kind:"course",name_key:"core flow",payload:course});
+  encoded.payload=toSqliteValue(encoded.payload);
+  assert.equal(typeof encoded.payload,"string");
+  assert.deepEqual(sanitizeExportRow("training_library",encoded).payload,JSON.parse(JSON.stringify(course)));
+});
+
+test("Postgres grants no anonymous access and scopes CRUD to the template owner",async()=>{
+  const {PGlite}=await import("@electric-sql/pglite");
+  const db=new PGlite();
+  try {
+    await db.exec("create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql as $$select current_setting('request.jwt.claim.sub',true)::uuid$$; grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;");
+    await db.exec(readFileSync("supabase/migrations/202612090001_training_library.sql","utf8"));
+    const owner=crypto.randomUUID(),other=crypto.randomUUID();
+    await db.query("insert into auth.users values($1),($2)",[owner,other]);
+    const as=async(id)=>{await db.exec("reset role");await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec("set role authenticated")};
+    await as(owner);
+    const insert="insert into training_library(kind,name_key,payload) values($1,$2,$3) returning id";
+    const params=["exercise","plank",JSON.stringify(exercise)];
+    const {id}=(await db.query(insert,params)).rows[0];
+    await assert.rejects(db.query(insert,params),/duplicate key/);
+    await as(other);
+    assert.deepEqual((await db.query("select id from training_library")).rows,[]);
+    assert.deepEqual((await db.query("delete from training_library where id=$1 returning id",[id])).rows,[]);
+    await assert.rejects(db.query("insert into training_library(user_id,kind,name_key,payload) values($1,$2,$3,$4)",[owner,...params]),/row-level security/);
+    await db.query(insert,params);
+    await as(owner);
+    assert.deepEqual((await db.query("select id from training_library")).rows,[{id}]);
+    await db.exec("reset role; set role anon");
+    await assert.rejects(db.query("select id from training_library"),/permission denied/);
+  } finally {await db.close();}
+});
+
+test.after(()=>{try{rmSync(directory,{recursive:true,force:true});}catch{/* Windows can keep the SQLite handle open until process exit. */}});

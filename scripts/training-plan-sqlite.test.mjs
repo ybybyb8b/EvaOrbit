@@ -18,6 +18,8 @@ test("SQLite training completion is atomic, idempotent, version-safe and preserv
       import { BACKUP_TABLES, BACKUP_VERSION, BACKUP_SCHEMA_VERSION, emptyBackupResources, sanitizeExportRow } from "./src/lib/data-backup.ts";
       import { getRepository } from "./src/lib/repositories/index.ts";
       import { parseTrainingPlanWrite, trainingTemplate, trainingDayDraft, retainedTrainingDay } from "./src/lib/training-plan.ts";
+      const { createTrainingLog, getTrainingLog, deleteTrainingLog } = await import("./src/lib/services/training.ts");
+      const { parseNewTrainingLog } = await import("./src/lib/validation.ts");
       const r = await getRepository();
       const template = trainingTemplate();
       template.days[0].exercises = [{ id: "row", name: "划船", phase: "warmup", sets: 3, target: "12 次" }];
@@ -35,6 +37,13 @@ test("SQLite training completion is atomic, idempotent, version-safe and preserv
       assert.equal((await r.getTrainingPlan()).version, plan.version, "removing a candidate never advances or edits the plan");
       await assert.rejects(r.saveTrainingPlan({ ...trainingTemplate(), expectedVersion: 0 }), /更新/);
       const initial = structuredClone(plan);
+      const temporary = await createTrainingLog(parseNewTrainingLog({ ...log, course: "Temporary core session", sessionDetails: null }));
+      assert.equal((await getTrainingLog(temporary.id)).course, "Temporary core session", "standalone session persists through the same validation and service path as POST");
+      assert.equal((await getTrainingLog(temporary.id)).sessionDetails ?? null, null);
+      assert.ok(!(await getTrainingLog(temporary.id)).planCompleted);
+      assert.deepEqual(await r.getTrainingPlan(), initial, "logging temporary training does not edit or advance an existing four-day plan");
+      await deleteTrainingLog(temporary.id);
+      assert.deepEqual(await r.getTrainingPlan(), initial, "deleting temporary training also leaves the plan alone");
       const firstRequest = { expectedVersion: plan.version, dayId: plan.currentDayId, requestKey: randomUUID(), log };
       const first = await r.completeTrainingPlan(firstRequest);
       assert.deepEqual(first.log.sessionDetails, log.sessionDetails);

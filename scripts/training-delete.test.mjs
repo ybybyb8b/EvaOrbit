@@ -9,13 +9,13 @@ function fixture({accepted=false,ok=true,preview=false,workout=false}={}){
  const jsx=(type,props)=>({type,props});
  const record={id:9,occurredAt:"2026-10-27T06:00:00Z",occurredHasExplicitTime:true,trainingType:"strength",bodyParts:[],teacher:"",course:"",durationMinutes:40,notes:"",trainingContent:"",workout:workout?{}:undefined};
  new Function("require","exports","confirm",code)(name=>{
-  if(name==="react")return{useRef:value=>({current:value}),useState:value=>[typeof value==="function"?value():value,next=>stateWrites.push(next)]};
+  if(name==="react")return{useRef:value=>({current:value}),useId:()=>"training-delete-fixture",useState:value=>[typeof value==="function"?value():value,next=>stateWrites.push(next)]};
   if(name==="react/jsx-runtime")return{jsx,jsxs:jsx};
   if(name.endsWith("health-data-context"))return{useHealthData:()=>({read:async(path,init)=>{requests.push({path,...init});return{ok};}})};
   if(name.endsWith("form-preview"))return{useFormPreview:()=>preview,FormPreviewNotice:"preview"};
   if(name.endsWith("use-training-suggestions"))return{useTrainingSuggestions:data=>({data,actions:()=>undefined})};
   if(name.endsWith("locale-controller"))return{useLocale:()=>({english:true})};
-  if(name.endsWith("date-time-field"))return{compactDateTimeValue:()=>"2026-10-27T14:00",DateTimeField:"date"};
+  if(name.endsWith("date-time-field"))return{currentLocalDate:()=>"2026-10-27",compactDateTimeValue:()=>"2026-10-27T14:00",DateTimeField:"date"};
   if(name.endsWith("client-json-cache"))return{invalidateCachedJson:path=>events.push(["invalidate",path])};
   if(name.endsWith("action-toast"))return{showActionToast:()=>events.push("toast")};
   if(name.endsWith("/types"))return{TRAINING_BODY_PARTS:[]};

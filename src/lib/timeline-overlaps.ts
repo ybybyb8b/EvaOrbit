@@ -19,3 +19,9 @@ export function timelineOverlaps(intervals: ReadonlyArray<{ start: number; end: 
   }
   return ranges;
 }
+
+/** Intersection of two duration records; touching endpoints and point records contribute nothing. */
+export function timelineOverlapMs(a: { start: number; end: number }, b: { start: number; end: number }) {
+  const overlap = Math.min(a.end, b.end) - Math.max(a.start, b.start);
+  return Number.isFinite(overlap) && overlap > 0 ? overlap : 0;
+}

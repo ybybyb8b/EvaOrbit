@@ -394,6 +394,10 @@
     ]
   },
   {
+    "pattern": "^/api/health/training/library$",
+    "methods": ["GET", "POST", "PATCH", "DELETE"]
+  },
+  {
     "pattern": "^/api/health/training/suggestions$",
     "methods": [
       "GET",

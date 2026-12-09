@@ -1,0 +1,10 @@
+/* Compact temporary-training entry uses the shared dialog, fields and action footer. */
+.compact:global(.training-form) { gap:14px; }
+.dateButton { display:inline-flex;align-items:center;gap:4px;min-width:44px;min-height:44px;margin-inline-end:auto;padding:0 2px;border:0;background:none;color:var(--text-secondary);font:inherit;font-size:13px;text-align:start;cursor:pointer; }
+.dateButton > span { overflow-wrap:anywhere; }
+.dateButton :global(.icon) { flex:none;width:12px;height:12px; }
+.dateButton[aria-expanded="true"] :global(.icon) { transform:rotate(180deg); }
+.compact > [hidden] { display:none; }
+.compact :global(.training-log-compact-fields) { display:grid;gap:12px; }
+.compact :global(.training-log-compact-time) { justify-self:start; }
+.compact :global(.training-area-error) { margin:6px 0 0;color:var(--state-danger);font-size:13px; }

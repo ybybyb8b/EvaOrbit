@@ -117,6 +117,8 @@
 .untimedList > li { align-items:start; }
 .untimedKind { padding-top:26px; }
 .untimed .entryCopy > strong { font-size:14px; }
+:global(html[data-design-theme="spectrum"]) .untimedKind {align-self:center;padding-top:0;}
+:global(html[data-design-theme="spectrum"]) .untimedList > li[data-untimed-group]:not(:first-child) {margin-top:6px;}
 @media(max-width:360px) { .chronology { --time-width:39px; --row-gap:9px; } }
 @media(prefers-reduced-motion:reduce) { .inlineReveal { transition:none; } }
 
@@ -137,7 +139,13 @@
 :global(html[data-design-theme="spectrum"]) .gapNote {background:transparent;}
 
 :global(html[data-design-theme="spectrum"]) .listEntry::after {content:"›";flex:none;margin-left:10px;font:400 24px/1 var(--font-ui);color:var(--text-secondary);}
-:global(html[data-design-theme="spectrum"]) .chronologyRow[data-beside-overlap] .rowRecords {padding-right:94px;}
+.compactOverlap {color:var(--text-secondary);font-size:.92em;}
+.overlapDetails {margin:6px 0;padding-inline-start:18px;color:var(--text-secondary);}
+:global(html[data-design-theme="spectrum"]) .chronologyBlock[data-overlap-next] {padding-bottom:0!important;margin-bottom:-4px;}
+:global(html[data-design-theme="spectrum"]) .chronologyBlock[data-stagger="left"] .rowRecords {margin-right:8px;}
+:global(html[data-design-theme="spectrum"]) .chronologyBlock[data-stagger="right"] .rowRecords {margin-left:8px;}
+:global(html[data-design-theme="spectrum"]) .chronologyBlock[data-overlap-next] + .chronologyBlock[data-stagger] .rowRecords {box-shadow:0 -2px 5px rgb(var(--shadow-rgb) / .12);}
+:global(html[data-design-theme="spectrum"]) .chronologyBlock:has(.listEntry:focus-visible) {z-index:1;}
 :global(html[data-design-theme="spectrum"]) .chronologyRow:has(.listRecord[data-expanded]) .rowTime {align-self:start;padding-top:30px;}
 :global(html[data-design-theme="spectrum"]) .chronologyRow:has(.listRecord[data-expanded]) .rowDot {align-self:start;margin-top:36px;}
 

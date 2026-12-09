@@ -86,6 +86,11 @@ html[data-design-theme="spectrum"] .health-page[data-view="sleep"] {
   to {background-position:100% 65%,0% 20%,0% 0%;}
 }
 
+/* Compact rows inside each training list; keep the group spacing and full-width video links. */
+html[data-design-theme="spectrum"] .health-page[data-view="training"] :is(.training-plan-exercise-summary,.training-plan-videos) {gap:0;}
+html[data-design-theme="spectrum"] .health-page[data-view="training"] .training-plan-exercise-summary li {padding-block:2px;}
+html[data-design-theme="spectrum"] .health-page[data-view="training"] .training-plan-videos a {min-height:28px;padding-block:2px;}
+
 /* Five ranges retain equal, touch-friendly targets and the shared capsule logic. */
 html[data-design-theme="spectrum"] .health-page .weight-range-tabs {
   display:grid;

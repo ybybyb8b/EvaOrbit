@@ -9,7 +9,7 @@ import { freeLocalPort } from "./local-navigation-browser.mjs";
 const { chromium } = await import(process.env.EVAORBIT_PLAYWRIGHT_MODULE || "playwright");
 const output = process.argv[2] ?? "tmp/home-day-timeline.png";
 const accountId = "10000000-0000-4000-8000-000000000001";
-const date = "2026-11-25", previous = "2026-11-24", earlier = "2026-11-23";
+const date = "2026-11-25", previous = "2026-11-24", earlier = "2026-11-23", staggerDay = "2026-11-26";
 const at = (time, day = date) => new Date(`${day}T${time}+08:00`).toISOString();
 const capturedAt = at("13:30");
 
@@ -23,6 +23,14 @@ function calendar(id, title, startAt, endAt, isAllDay = false) {
 }
 
 const days = {
+  [staggerDay]: [
+    ...buildCalendarTimelineEvents([
+      {...calendar(40, "\u9605\u8bfb", at("16:00", staggerDay), at("17:00", staggerDay)), calendarSource:{ color:"#709cc5" }},
+      {...calendar(41, "\u97f3\u4e50", at("15:30", staggerDay), at("16:20", staggerDay)), calendarSource:{ color:"#c887a5" }},
+      {...calendar(42, "\u5199\u4f5c", at("15:00", staggerDay), at("15:45", staggerDay)), calendarSource:{ color:"#bd924d" }},
+      calendar(43, "\u6563\u6b65", at("14:30", staggerDay), at("15:00", staggerDay)),
+    ], dateRange(staggerDay)),
+  ],
   [date]: [
     ...buildCalendarTimelineEvents([
       calendar(1, "图书馆还书日", date, "2026-11-26", true),
@@ -40,6 +48,7 @@ const days = {
   [previous]: [
     ...buildCalendarTimelineEvents([
       calendar(9, "跨夜阅读", at("23:25", earlier), at("00:35", previous)),
+      calendar(21, "Close by", at("01:05", previous), at("01:15", previous)),
       calendar(10, "整理相册", at("01:00", previous), at("01:05", previous)),
       calendar(20, "睡眠", at("01:59", previous), at("09:20", previous)),
     ], dateRange(previous)),
@@ -214,7 +223,34 @@ try {
     assert((await record.boundingBox()).width <= (await timeline.boundingBox()).width);
   }
   await page.setViewportSize({width:402,height:874});
+  const setTheme = async theme => page.locator('html').evaluate((element, value) => {
+    localStorage.setItem("evaorbit.localDesignTheme", value);
+    element.dataset.designTheme = value;
+    window.dispatchEvent(new Event("evaorbit:design-theme"));
+  }, theme);
+  await setTheme("spectrum");
+  const compact = timeline.locator('[data-compact-overlap]');
+  await compact.waitFor();
+  assert.equal(await compact.count(), 1);
+  assert.match(await compact.innerText(), /50/);
+  assert.equal(await band.count(), 0, 'Spectrum drops floating overlap marks');
+  const closePair = rows.filter({has: page.locator("[data-compact-overlap]")});
+  assert.equal(await closePair.evaluate(row => getComputedStyle(row.parentElement).paddingBottom), '0px');
+  assert.equal(await closePair.evaluate(row => getComputedStyle(row.querySelector('[data-timeline-card]').parentElement).paddingRight), '14px');
+  assert.equal(await timeline.locator('[data-untimed-kind]').count(), 2, 'all-day and date-only keep separate left labels');
+  await page.evaluate(()=>document.activeElement?.blur());
+  for (const mode of ['light','dark']) {
+    await page.locator('html').evaluate((element, value) => { element.dataset.mode = value; }, mode);
+    await page.setViewportSize({width:320,height:874});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.setViewportSize({width:402,height:874});
+    await page.evaluate(()=>document.fonts.ready);
+    await timeline.locator('[class*="chronology"]').first().screenshot({path:output.replace(/\.png$/,'-spectrum-'+mode+'.png'),animations:'disabled'});
+  }
   await page.getByRole('button',{name:new RegExp('^'+previous)}).click();
+  await timeline.locator('[data-timeline-card="calendar:20:'+previous+'"]').waitFor();
+  assert.equal(await compact.count(), 0, 'point events and touching durations have no overlap note');
+  await setTheme('vintage');
   const sleep=timeline.locator('[data-timeline-card="calendar:20:'+previous+'"]');
   await sleep.waitFor();
   assert.equal(await timeline.locator('[data-overlapping="true"]').count(),0,'exclusive endpoints do not create overlapping paragraphs');
@@ -222,8 +258,12 @@ try {
   assert.match(await sleep.innerText(),/01:59 → 09:20/);
   await timeline.screenshot({path:output.replace(/\.png$/,'-overnight.png'),animations:'disabled'});
   await page.getByRole('button',{name:new RegExp('^'+earlier)}).click();
+  await setTheme('spectrum');
   assert.equal(await rows.count(),0);
   await timeline.getByRole('button',{name:'再显示 1 条'}).click();
+  assert.equal(await timeline.locator('[data-untimed-kind]').count(), 1, 'a single left label survives expanding the date-only group');
+  await timeline.locator('[class*=untimed]').first().screenshot({path:output.replace(/\.png$/,'-spectrum-untimed.png'),animations:'disabled'});
+  await setTheme('vintage');
   const dateOnly=timeline.getByRole('button',{name:/无时刻记录 4/});
   await dateOnly.click();
   assert.equal(await dateOnly.getAttribute('aria-expanded'),'true');
@@ -231,6 +271,35 @@ try {
   await page.emulateMedia({reducedMotion:'reduce'});
   await dateOnly.press('Escape');
   assert.equal(await dateOnly.getAttribute('aria-expanded'),'false');
+  await setTheme("spectrum");
+  await page.getByRole("button",{name:new RegExp("^"+staggerDay)}).click();
+  const middleCard = timeline.locator('[data-timeline-card="calendar:41:'+staggerDay+'"]');
+  await middleCard.waitFor();
+  const layers = () => rows.evaluateAll(elements => elements.map(row=>row.parentElement.dataset.stagger ?? null));
+  const geometry = () => rows.evaluateAll(elements => elements.map(row=>{
+    const rect = row.querySelector("[data-timeline-card]").parentElement.getBoundingClientRect();
+    return { left:rect.left, right:rect.right, top:rect.top, bottom:rect.bottom, time:row.querySelector("time").getBoundingClientRect().left };
+  }));
+  for(const width of [320,402]) {
+    await page.setViewportSize({width,height:874});
+    assert.deepEqual(await layers(),["left","right","left",null]);
+    const [a,b,c,d] = await geometry();
+    assert.equal(b.left-a.left,8); assert.equal(b.right-a.right,8);
+    assert.equal(a.left,c.left); assert.equal(a.time,b.time); assert.equal(b.time,c.time);
+    assert.equal(a.bottom-b.top,4); assert.equal(b.bottom-c.top,4);
+    assert.equal(d.top-c.bottom,8,"touching event retains normal spacing");
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  }
+  for(const mode of ["light","dark"]) {
+    await page.locator("html").evaluate((element,value)=>{element.dataset.mode=value}, mode);
+    await timeline.locator("[class*=chronology]").first().screenshot({path:output.replace(/\.png$/,"-stagger-"+mode+".png"),animations:"disabled"});
+  }
+  await middleCard.getByRole("button").first().click();
+  assert.deepEqual(await layers(),[null,null,null,null],"opening a card restores normal spacing throughout its stack");
+  await middleCard.getByRole("button").first().press("Escape");
+  assert.deepEqual(await layers(),["left","right","left",null]);
+  await setTheme("vintage");
+  assert.deepEqual(await layers(),[null,null,null,null],"Vintage has no stagger styling");
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({passed:true,latestFirst:true,completeTitles:true,calendarDots:true,sameTime:true,compactSleep:true,inlineDetails:true,widths:[320,402,1280]}));
 

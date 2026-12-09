@@ -1,0 +1,11 @@
+.tabs:global(.training-body-parts) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.tabs:global(.training-body-parts) button:global(.active)[aria-pressed="true"] {
+  background:color-mix(in srgb,var(--text-primary) 16%,var(--surface-card));
+  color:var(--text-primary);
+  box-shadow:none;
+}
+.controls { display:flex; align-items:end; gap:8px; }
+.controls > label { flex:1; min-width:0; }
+.controls > button { min-height:44px; flex:none; white-space:nowrap; }
+.controls > label:global(.field) > input[type="search"] { background:var(--surface-soft); }
+.itemCopy { min-width:0; max-width:100%; overflow-wrap:anywhere; }

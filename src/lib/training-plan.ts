@@ -33,7 +33,7 @@ export function trainingDayDraft(plan: TrainingPlan) {
   const index = plan.days.findIndex(day => day.id === plan.currentDayId);
   const day = plan.days[index];
   if (!day) throw new ValidationError("请先添加训练日");
-  return { trainingType: day.trainingType, bodyParts: [...day.bodyParts], teacher: "", course: "", durationMinutes: day.durationMinutes, notes: "", sessionDetails: {
+  return { trainingType: day.trainingType, bodyParts: [...day.bodyParts], teacher: day.courseTeacher ?? "", course: day.courseName ?? "", durationMinutes: day.durationMinutes, notes: "", sessionDetails: {
     plan: { name: plan.name, dayName: day.name, dayNumber: index + 1, content: day.content },
     exercises: (day.exercises ?? []).map(exercise => ({ ...exercise, completedSets: 0, completed: false })),
     videos: day.videoUrls.map(url => ({ url, ...(day.videoTitles?.[url] ? { title: day.videoTitles[url] } : {}), completed: false })),
@@ -71,7 +71,7 @@ export function parseTrainingPlanWrite(value: unknown): TrainingPlanWrite {
     });
     const titles = day.videoTitles === undefined ? undefined : object(day.videoTitles);
     const videoTitles = titles && Object.fromEntries(videoUrls.filter(url => titles[url] !== undefined).map(url => [url, text(titles[url], 300)]));
-    return { id, name: text(day.name, 120), trainingType: fields.trainingType, bodyParts: fields.bodyParts, durationMinutes: fields.durationMinutes, content: text(day.content, 2500, false), videoUrls, ...(videoTitles ? { videoTitles } : {}), ...(day.exercises === undefined ? {} : { exercises: parseTrainingExercises(day.exercises) }) };
+    return { id, name: text(day.name, 120), trainingType: fields.trainingType, bodyParts: fields.bodyParts, durationMinutes: fields.durationMinutes, content: text(day.content, 2500, false), videoUrls, ...(day.courseName === undefined ? {} : { courseName: text(day.courseName, 120, false) }), ...(day.courseTeacher === undefined ? {} : { courseTeacher: text(day.courseTeacher, 120, false) }), ...(videoTitles ? { videoTitles } : {}), ...(day.exercises === undefined ? {} : { exercises: parseTrainingExercises(day.exercises) }) };
   });
   if (new Set(days.map(day => day.id)).size !== days.length) throw new ValidationError("训练日 ID 不能重复");
   const currentDayId = input.currentDayId === null ? null : text(input.currentDayId, 64);

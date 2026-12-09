@@ -1,3 +1,4 @@
+import { trainingLibraryNameKey } from "./training-library.ts";
 import { normalizeNavigationOrder } from "./navigation-order";
 import { ValidationError } from "./validation";
 import { isDeepStrictEqual } from "node:util";
@@ -2091,6 +2092,28 @@ if (!hasV110) {
       INSERT INTO migrations(version) VALUES(110); COMMIT;`);
   } catch (error) { database.exec("ROLLBACK"); throw error; }
 }
+
+const trainingLibraryExists = database.prepare("SELECT 1 FROM migrations WHERE version=111").get();
+if (!trainingLibraryExists) database.exec("BEGIN; CREATE TABLE training_library (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK(kind IN ('exercise','course')), name_key TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload) AND json_type(payload)='object' AND json_extract(payload,'$.kind') IS kind), UNIQUE(kind,name_key)); INSERT INTO migrations(version) VALUES(111); COMMIT;");
+function trainingLibraryRow(row: Record<string, unknown>): import("./training-library").TrainingLibraryItem {
+  return { ...JSON.parse(String(row.payload)), id: Number(row.id) };
+}
+export function listTrainingLibrary() {
+  return database.prepare("SELECT id,payload FROM training_library ORDER BY kind,name_key,id").all().map(trainingLibraryRow);
+}
+export function saveTrainingLibraryItem(id: number | null, item: import("./training-library").TrainingLibraryInput) {
+  const params = [item.kind, trainingLibraryNameKey(item.name), JSON.stringify(item)];
+  try {
+    const row = id === null
+      ? database.prepare("INSERT INTO training_library(kind,name_key,payload) VALUES(?,?,?) RETURNING id,payload").get(...params)
+      : database.prepare("UPDATE training_library SET kind=?, name_key=?,payload=? WHERE id=? RETURNING id,payload").get(...params,id);
+    return row ? trainingLibraryRow(row) : null;
+  } catch(error) {
+    if (error instanceof Error && error.message.includes("UNIQUE constraint failed")) throw new ConflictError("训练库中已有同名条目");
+    throw error;
+  }
+}
+export function deleteTrainingLibraryItem(id: number) { return database.prepare("DELETE FROM training_library WHERE id=?").run(id).changes > 0; }
 
 export function getNavigationOrder(): string[] {
   const row = database.prepare("SELECT navigation_order FROM ui_preferences WHERE id=1").get();

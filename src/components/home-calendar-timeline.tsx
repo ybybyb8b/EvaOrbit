@@ -219,7 +219,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     return <button type="button" key={date} className={selected === date ? "selected" : ""} data-today={date === today} data-before-today={date < today} data-has-record={count > 0} data-highlighted={daySummary?.highlighted === true} data-outside-month={date.slice(0, 7) !== month} data-period={Boolean(context)} aria-current={date === today ? "date" : undefined} aria-pressed={selected === date} aria-label={`${date}${periodLabel}${count ? english ? `, ${count} entries` : `，${count} 条记录` : english ? ", no entries" : "，没有记录"}`} onClick={() => selectCalendarDate(date)}><span className={`${capsuleStyles.pill} home-date-pill`}><span className={`${capsuleStyles.weekday} home-date-weekday`}>{weekday}</span><strong>{Number(date.slice(-2))}</strong>{indicator}</span></button>;
   }
 
-  function renderTimelineEntry(item: TimelineEvent, view: TimelineEntryView) {
+  function renderTimelineEntry(item: TimelineEvent, view: TimelineEntryView, overlap?: ReactNode) {
     const source = sourceMeta[item.sourceType], calendar = item.sourceType === "calendar";
     const meal = item.metadata.calendarMeal as FoodLog["calendarMeal"];
     const start = meal?.startAt ?? item.occurredAt, end = meal?.endAt ?? item.endAt;
@@ -232,7 +232,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     return <span className={capsuleStyles.entryCopy}>
       <span className={capsuleStyles.listSource}>{english ? source.en : source.zh}{tentative ? english ? " · Tentative" : " · 待定" : ""}</span>
       <strong className="user-content">{titleFor(item, english)}</strong>
-      {time && <small>{time}</small>}
+      {time && <small>{time}{overlap && <> · {overlap}</>}</small>}
     </span>;
   }
 
@@ -284,7 +284,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
       <section className="home-day-timeline" aria-busy={loadingDate === selected}>
         <header className="home-day-heading"><h2>{english ? "Timeline" : "时间轴"}</h2></header>
         {periodContext && <div className="home-period-context"><strong>{english ? "Period" : "经期"}</strong><span>{english ? `Day ${periodContext.day}` : `第 ${periodContext.day} 天`}</span>{periodFlow && typeof periodFlow.metadata.flow === "string" && flowLabels[periodFlow.metadata.flow] && <span>{english ? flowLabels[periodFlow.metadata.flow].en : flowLabels[periodFlow.metadata.flow].zh}</span>}{periodDose && <span>{english ? `${periodDose.title} recorded` : `已记录 ${periodDose.title}`}</span>}</div>}
-        {events.length ? <HomeDayTimeline key={selected} date={selected} events={events} english={english} timeLabel={timeLabel} renderEntry={renderTimelineEntry} renderDetails={renderTimelineDetails} /> : <p className="home-today-empty">{english ? "No timeline records on this day" : "这一天还没有时间轴记录"}</p>}
+        {events.length ? <HomeDayTimeline key={selected} date={selected} events={events} english={english} compactOverlaps={spectrum} timeLabel={timeLabel} renderEntry={renderTimelineEntry} renderDetails={renderTimelineDetails} /> : <p className="home-today-empty">{english ? "No timeline records on this day" : "这一天还没有时间轴记录"}</p>}
       </section>
     </>}
     <BottomLogScope selectedDate={selected} onSaved={refreshTasks} />

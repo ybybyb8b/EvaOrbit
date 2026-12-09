@@ -588,6 +588,8 @@ export type TrainingType = "cardio" | "strength" | "mixed";
 export const TRAINING_BODY_PARTS = ["胸", "背", "腿", "肩", "手臂", "核心", "全身", "其他"] as const;
 export type TrainingBodyPart = typeof TRAINING_BODY_PARTS[number];
 export interface TrainingPlanDay {
+  courseName?: string;
+  courseTeacher?: string;
   id: string;
   name: string;
   trainingType: TrainingType;

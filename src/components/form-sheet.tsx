@@ -11,6 +11,7 @@ type FormSheetProps = {
   closeIcon?: ReactNode;
   className?: string;
   title: string;
+  headerAccessory?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   formId?: string;
@@ -41,6 +42,7 @@ export function FormSheet({
   closeIcon,
   className = "",
   title,
+  headerAccessory,
   onClose,
   children,
   formId,
@@ -233,6 +235,7 @@ export function FormSheet({
         onInvalidCapture={event => { if (event.target instanceof HTMLElement) scrollFormSheetField(bodyRef.current, event.target); }}>
         <header className="form-sheet-header" style={bare ? { background: "transparent", boxShadow: "none", backdropFilter: "none", WebkitBackdropFilter: "none" } : undefined}>
           <h2 id={titleId}>{copy(title)}</h2>
+          {headerAccessory}
           <button className="text-button" type="button" aria-label={language === "en" ? "Close" : "关闭"} onClick={requestClose} disabled={busy || discardOpen}>{closeIcon ?? (language === "en" ? "Close" : "关闭")}</button>
         </header>
         <div
