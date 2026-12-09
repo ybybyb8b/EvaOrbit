@@ -4,6 +4,7 @@ import type { BusinessRequest } from "@/lib/business-request";
 import type { TrackerEntry, TrackerField } from "@/lib/types";
 import type { StackTracker } from "@/lib/home-tracker-stack";
 import type { HomeLinkProps } from "../home-calendar-timeline";
+import { DAYS_WIDGET_PATH, loadDaysWidget } from "@/lib/days-widget-load";
 import { responseError } from "@/lib/response-error";
 import { homeCacheChanged } from "@/lib/home-cache";
 import { useLocale } from "../locale-controller";
@@ -18,10 +19,11 @@ export type TrackerWidgetAdapter = {
   detail: (id: string) => Promise<WidgetTrackerDetail>;
   save: (id: string, input: Pick<TrackerEntry, "occurredAt" | "values" | "note">) => Promise<void>;
 };
-export type WidgetEnvironment = { request: BusinessRequest; trackers: TrackerWidgetAdapter; canCompleteCare: boolean; Link: ComponentType<HomeLinkProps> };
+export type WidgetEnvironment = { request: BusinessRequest; daysCache?: BusinessRequest; trackers: TrackerWidgetAdapter; canCompleteCare: boolean; Link: ComponentType<HomeLinkProps> };
 type WidgetContextValue = WidgetEnvironment & { json: <T>(path: string) => Promise<T>; refresh: () => void; revision: number; trackerList: () => Promise<WidgetTracker[]>; trackerDetail: TrackerWidgetAdapter["detail"] };
 const Context = createContext<WidgetContextValue | null>(null);
 export function WidgetProvider({ environment, children }: { environment: WidgetEnvironment; children: ReactNode }) {
+  const { english } = useLocale();
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
   useEffect(() => {
@@ -39,11 +41,11 @@ export function WidgetProvider({ environment, children }: { environment: WidgetE
       return pending.get(key) as Promise<T>;
     };
     return { ...environment, refresh, revision,
-      json: <T,>(path: string) => cached<T>(path, async () => { const response = await environment.request(path, { cache: "no-store" }); if (!response.ok) throw new Error(await responseError(response, "Could not load widget. Please try again.")); return response.json() as Promise<T>; }),
+      json: <T,>(path: string) => cached<T>(path, async () => { if (path === DAYS_WIDGET_PATH) return await loadDaysWidget(environment.request, environment.daysCache, undefined, english ? "Days took too long to load." : "如期加载超时，请重试。") as T; const response = await environment.request(path, { cache: "no-store" }); if (!response.ok) throw new Error(await responseError(response, "Could not load widget. Please try again.")); return response.json() as Promise<T>; }),
       trackerList: () => cached("trackers", environment.trackers.list),
       trackerDetail: (id: string) => cached(`tracker:${id}`, () => environment.trackers.detail(id)),
     };
-  }, [environment, refresh, revision]);
+  }, [environment, refresh, revision, english]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 export function useWidgetEnvironment() { const value = useContext(Context); if (!value) throw new Error("WidgetProvider required"); return value; }

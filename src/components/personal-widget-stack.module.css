@@ -76,6 +76,7 @@
 
 .widgetIcon { display:inline-flex; vertical-align:middle; align-items:center; justify-content:center; width:24px; height:24px; margin-right:8px; border-radius:7px; overflow:hidden; background:rgb(var(--widget-tint) / .5); color:var(--widget-ink); }
 .widgetIcon img { display:block; width:100%; height:100%; object-fit:contain; }
+:global(html[data-design-theme="spectrum"]) :global(.home-page) .widgetIcon { background:var(--surface-card); }
 
 .widgetIcon[data-avatar="true"] { border-radius:50%; }
 .widgetIcon[data-avatar="true"] img { object-fit:cover; }

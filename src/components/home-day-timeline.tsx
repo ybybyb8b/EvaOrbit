@@ -120,11 +120,20 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
     return () => { stop(); inputs.forEach(type => window.removeEventListener(type, stop)); };
   }, [expanded]);
   const record = (item: TimelineEvent, untimed = false, overlap?: ReactNode, overlapDetails?: ReactNode) => <TimelineRecord key={item.id} item={item} expanded={expanded === item.id} onToggle={toggle} renderSummary={() => renderEntry(item, untimed ? "untimed" : "list", overlap)} renderDetails={renderDetails} overlapDetails={overlapDetails} />;
+  const dateOnlyCaption = english ? "Date only" : "仅日期";
+  const visibleUntimed = showUntimed ? untimed : untimed.slice(0, 3);
+  const isAllDay = (item: TimelineEvent) => item.sourceType === "calendar" && item.metadata.isAllDay === true;
+  const visibleAllDay = visibleUntimed.filter(isAllDay);
+  const visibleDateOnly = visibleUntimed.filter(item => !isAllDay(item));
+  function toggleUntimed() {
+    setShowUntimed(!showUntimed);
+    if (showUntimed && untimed.slice(3).some(item => item.id === expanded)) setExpanded(null);
+  }
+  const untimedMore = untimed.length > 3 && <button type="button" className={`section-link ${styles.untimedToggle}`} aria-controls={untimedId} aria-expanded={showUntimed} onClick={toggleUntimed}>{showUntimed ? english ? "Show fewer" : "收起" : english ? `Show ${untimed.length - 3} more` : `再显示 ${untimed.length - 3} 条`}</button>;
   const untimedRow = (item: TimelineEvent, index: number) => {
-    const allDay = item.metadata.isAllDay === true;
-    const showKind = !compactOverlaps || index === 0 || (untimed[index - 1].metadata.isAllDay === true) !== allDay;
-    return <li key={item.id} data-untimed-group={compactOverlaps && showKind || undefined}>
-      <span className={styles.untimedKind} data-untimed-kind={showKind || undefined}>{showKind && (allDay ? english ? "All day" : "全天" : english ? "Date only" : "仅日期")}</span>{record(item, true)}
+    const showKind = !compactOverlaps || index === 0;
+    return <li key={item.id}>
+      <span className={styles.untimedKind} data-untimed-kind={showKind || undefined}>{showKind && (isAllDay(item) ? english ? "All day" : "全天" : dateOnlyCaption)}</span>{record(item, true)}
     </li>;
   };
   return <div className="home-selected-day-events" onKeyDown={event => {
@@ -133,13 +142,20 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
     if (button) { toggle(expanded, button.parentElement!); button.focus({ preventScroll: true }); }
     event.stopPropagation();
   }}>
-    {untimed.length > 0 && <div className={styles.untimed}>
+    {untimed.length > 0 && (compactOverlaps ? <div className={styles.untimedSections}>
+      <div id={untimedId} className={styles.untimedSections}>
+        {visibleAllDay.length > 0 && <div className={styles.untimed}><ul className={styles.untimedList}>{visibleAllDay.map(untimedRow)}</ul></div>}
+        {visibleDateOnly.length > 0 && <div className={styles.dateOnlyGroup} data-date-only-group>
+          <span id={untimedId+"-date-only"} className={styles.dateOnlyLabel} data-untimed-kind>{dateOnlyCaption}</span>
+          <ul className={`${styles.untimed} ${styles.dateOnlyList}`} aria-labelledby={untimedId+"-date-only"}>{visibleDateOnly.map(item => <li key={item.id}>{record(item,true)}</li>)}</ul>
+        </div>}
+      </div>
+      {untimedMore}
+    </div> : <div className={styles.untimed}>
       <ul className={styles.untimedList}>{untimed.slice(0, 3).map(untimedRow)}</ul>
-      {untimed.length > 3 && <>
-        <ul id={untimedId} className={styles.untimedList} hidden={!showUntimed}>{untimed.slice(3).map((item, index) => untimedRow(item, index + 3))}</ul>
-        <button type="button" className={`section-link ${styles.untimedToggle}`} aria-controls={untimedId} aria-expanded={showUntimed} onClick={() => { setShowUntimed(!showUntimed); if (showUntimed && untimed.slice(3).some(item => item.id === expanded)) setExpanded(null); }}>{showUntimed ? english ? "Show fewer" : "收起" : english ? `Show ${untimed.length - 3} more` : `再显示 ${untimed.length - 3} 条`}</button>
-      </>}
-    </div>}
+      {untimed.length > 3 && <ul id={untimedId} className={styles.untimedList} hidden={!showUntimed}>{untimed.slice(3).map((item, index) => untimedRow(item, index + 3))}</ul>}
+      {untimedMore}
+    </div>)}
     <div ref={plot} className={styles.chronology} style={{ "--plot-top": extendTop ? "52px" : "0px" } as CSSProperties}>
       {timed.map((mark, index) => {
         const next = timed[index + 1];

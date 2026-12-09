@@ -38,11 +38,16 @@ function shiftMonth(month: string, offset: number) { const [year, value] = month
 function startOfWeek(date: string) { const value = new Date(`${date}T12:00:00Z`); return shiftDate(date, -((value.getUTCDay() + 6) % 7)); }
 function dateFor(month: string, day: number) { return `${month}-${String(day).padStart(2, "0")}`; }
 function timeLabel(value: string, timeZone = EVAORBIT_TIME_ZONE) { return new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(new Date(value)); }
+function foodMealLabel(item: TimelineEvent, english: boolean) {
+  if (item.sourceType !== "food" || typeof item.metadata.mealType !== "string") return undefined;
+  const label = mealLabels[item.metadata.mealType];
+  return english ? label?.en : label?.zh;
+}
 function titleFor(item: TimelineEvent, english: boolean) {
   if (item.eventType === "health.weight") return english ? "Weight" : "体重";
   if (item.eventType === "health.menstrual_flow") return item.metadata.isCycleStart ? (english ? "Period started" : "经期开始") : (english ? "Menstrual flow" : "经量记录");
   if (item.eventType === "health.medication_dose") return item.title;
-  if (item.sourceType === "food" && typeof item.metadata.mealType === "string") { const meal = mealLabels[item.metadata.mealType]; if (meal) return english ? meal.en : meal.zh; }
+  const meal = foodMealLabel(item, english); if (meal) return meal;
   if (item.sourceType === "training") { const course = typeof item.metadata.course === "string" ? item.metadata.course.trim() : ""; const training = typeof item.metadata.trainingType === "string" ? trainingLabels[item.metadata.trainingType] : null; return course || (training ? english ? training.en : training.zh : english ? "Training" : "训练"); }
   return item.title;
 }
@@ -229,9 +234,11 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
         hasDuration ? spectrum?compactDuration((Date.parse(end!) - Date.parse(start)) / 60000):homeDurationLabel(Math.round((Date.parse(end!) - Date.parse(start)) / 60000), english) : null].filter(Boolean).join(" · ");
     if(spectrum&&view!=="untimed"&&(!calendar||(Date.parse(String(item.metadata.startAt))===Date.parse(start)&&Date.parse(String(item.metadata.endAt))===Date.parse(end??"")))&&item.hasExplicitTime&&hasDuration&&!item.metadata.isAllDay&&dateInEvaOrbit(new Date(start))===selected&&dateInEvaOrbit(new Date(end!))===selected&&!events.some(other=>{if(other.id===item.id||!other.hasExplicitTime||other.metadata.isAllDay)return false;const m=other.metadata.calendarMeal as FoodLog["calendarMeal"];const a=Date.parse(m?.startAt??other.occurredAt),b=Date.parse(m?.endAt??other.endAt??other.occurredAt);return a<Date.parse(end!)&&b>Date.parse(start);}))time=(english?"Until ":"至 ")+timeLabel(end!)+" · "+compactDuration((Date.parse(end!)-Date.parse(start))/60000);
     const tentative = calendar && item.metadata.status === "tentative";
+    const mealLabel = foodMealLabel(item, english);
+    const dishes = item.sourceType === "food" ? (item.eventType === "food.meal" ? item.detail.trim() || item.title.trim() : item.title.trim()) : "";
     return <span className={capsuleStyles.entryCopy}>
-      <span className={capsuleStyles.listSource}>{english ? source.en : source.zh}{tentative ? english ? " · Tentative" : " · 待定" : ""}</span>
-      <strong className="user-content">{titleFor(item, english)}</strong>
+      <span className={capsuleStyles.listSource}>{english ? source.en : source.zh}{mealLabel && dishes && <> · {mealLabel}</>}{tentative ? english ? " · Tentative" : " · 待定" : ""}</span>
+      <strong className="user-content">{dishes || titleFor(item, english)}</strong>
       {time && <small>{time}{overlap && <> · {overlap}</>}</small>}
     </span>;
   }

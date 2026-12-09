@@ -117,7 +117,7 @@ export function LocalQuickLog({account,platform}:{account:LocalAccount;platform:
       setDate(action?.selectedDate??dateInEvaOrbit());setError("");setActive("picker");if(action?.picker)void choose(action.picker);
     }}/>
     {error&&<ErrorNotice>{error}</ErrorNotice>}
-    {active==="picker"&&<FormSheet title={action?.label??(english?"Quick Log":"快速记录")} onClose={close} busy={loading}><QuickLogPicker options={options} disabled={loading} onChoose={kind=>void choose(kind)}/>{loading&&<p role="status">{english?"Loading downloaded data…":"正在读取本机数据…"}</p>}</FormSheet>}
+    {active==="picker"&&<FormSheet className="home-quick-log-picker-sheet" title={action?.label??(english?"Quick Log":"快速记录")} onClose={close} busy={loading}><QuickLogPicker options={options} disabled={loading} onChoose={kind=>void choose(kind)}/>{loading&&<p role="status">{english?"Loading downloaded data…":"正在读取本机数据…"}</p>}</FormSheet>}
     {isAdditionalQuickLog(active)&&<RelationsDataProvider read={readRelations} Link={PreviewLink}><OnlineForms><AdditionalQuickLog key={`${active}-${date}`} kind={active} initialDate={date} people={relations?.people} onClose={close} onSaved={onlineSaved}/></OnlineForms></RelationsDataProvider>}
     {active==="inbox"&&<OnlineForms><FormSheet title="Inbox" onClose={close} formId="local-inbox-capture" busy={loading} submitLabel={english?"Save":"记下"} submitDisabled={!onlineBusiness}><InboxCaptureForm onSavingChange={setLoading} sheet formId="local-inbox-capture" onSaved={onlineSaved}/></FormSheet></OnlineForms>}
     {(active==="food"||active==="drink")&&<FoodPreviewEditor date={date} editor={{kind:active}} onClose={close}/>}

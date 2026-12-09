@@ -95,7 +95,7 @@ export function HomeQuickLog() {
   const HealthQuickLogEditor = healthQuickLog?.Editor;
   return <>
     <QuickLogTrigger label={action?.label} disabled={action?.disabled||loading} onClick={()=>{ playNativeHaptic("light"); if (action?.onClick) { action.onClick(); return; } setSelectedDate(action?.selectedDate ?? dateInEvaOrbit()); setActive("picker"); if (action?.picker) void choose(action.picker); }}/>
-    {active === "picker" && <FormSheet title={action?.label ?? (english ? "Quick Log" : "快速记录")} onClose={close} busy={loading}><QuickLogPicker options={visibleOptions} disabled={loading} onChoose={kind=>void choose(kind)}/>{error && <ErrorNotice role="alert">{error}</ErrorNotice>}</FormSheet>}
+    {active === "picker" && <FormSheet className="home-quick-log-picker-sheet" title={action?.label ?? (english ? "Quick Log" : "快速记录")} onClose={close} busy={loading}><QuickLogPicker options={visibleOptions} disabled={loading} onChoose={kind=>void choose(kind)}/>{error && <ErrorNotice role="alert">{error}</ErrorNotice>}</FormSheet>}
     {isAdditionalQuickLog(active) && <AdditionalQuickLog key={`${active}-${selectedDate}`} kind={active} initialDate={selectedDate} people={people} onClose={close} onSaved={saved}/>}
     {active === "food" && <FoodRecordEditor key={`food-${selectedDate}`} date={selectedDate} onClose={close} onSaved={saved} />}
     {active === "drink" && <DrinkRecordEditor key={`drink-${selectedDate}`} initialDate={selectedDate} onClose={close} onSaved={saved} />}

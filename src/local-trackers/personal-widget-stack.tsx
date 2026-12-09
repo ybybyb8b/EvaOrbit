@@ -26,7 +26,7 @@ export function LocalPersonalWidgetStack({ account, platform }: { account:LocalA
     throw new Error(english ? "Connect and open this module to download its data first." : "请先联网打开对应模块，下载数据后再查看组件。");
   },[account,platform,english]);
   const request=useOnlineReader(fallback);
-  const environment=useMemo<WidgetEnvironment>(() => ({request,Link:LocalRouteLink,canCompleteCare:online,
+  const environment=useMemo<WidgetEnvironment>(() => ({request,daysCache:fallback,Link:LocalRouteLink,canCompleteCare:online,
     trackers:{
       list:async () => {
         await store.initialize();const current=store.getSnapshot(),hidden=new Set(current.outbox.filter(item => item.operation === "delete").map(item => item.localId));
@@ -46,6 +46,6 @@ export function LocalPersonalWidgetStack({ account, platform }: { account:LocalA
     },
   // Store revisions refresh every mounted instance, including Universal Log writes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }),[account,platform,store,state.revision,request,online,english]);
+  }),[account,platform,store,state.revision,request,online,english,fallback]);
   return <PersonalWidgetStack cacheScope={account.accountId} environment={environment}/>;
 }

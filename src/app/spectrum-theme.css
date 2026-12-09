@@ -89,7 +89,7 @@ html[data-design-theme="spectrum"] .home-page .home-masthead {
 }
 html[data-design-theme="spectrum"] .home-page .home-masthead > .spectrum-home-date {display:block;min-height:0;padding:0;font-size:12px;}
 html[data-design-theme="spectrum"] .home-page .home-masthead h1 {font-size:26px!important;color:var(--text-primary);}
-html[data-design-theme="spectrum"] .mobile-global-header {position:fixed;top:12px!important;}
+html[data-design-theme="spectrum"] .mobile-global-header {--spectrum-header-offset:12px;position:fixed;top:var(--spectrum-header-offset)!important;}
 html[data-design-theme="spectrum"] .home-page .home-calendar-grid {padding:0;gap:4px;}
 html[data-design-theme="spectrum"] .home-page .home-calendar-grid > button {height:58px;min-height:58px;}
 html[data-design-theme="spectrum"] .home-page .home-calendar-grid .home-date-pill {height:58px;min-height:58px;}
@@ -112,11 +112,16 @@ html[data-design-theme="spectrum"] .home-page .vintage-task-title .vintage-more:
 html[data-design-theme="spectrum"] .home-page li:hover .vintage-more {opacity:1;background:var(--surface-card);}
 
 html[data-design-theme="spectrum"] .local-shell:has(.home-page) .mobile-global-header {
- position:absolute;top:12px!important;transform:none!important;background:transparent;backdrop-filter:none;
+ transform:none!important;background:transparent;backdrop-filter:none;
 }
 
-html[data-design-theme="spectrum"] .local-shell:has(.home-page) .mobile-global-header::before,
-html[data-design-theme="spectrum"] .local-shell:has(.home-page) .mobile-global-header::after {display:none;}
+/* Keep the shared mask below the header, including on pages with a navigation title. */
+@media (max-width:720px) and (prefers-reduced-transparency:no-preference) {
+ html[data-design-theme="spectrum"] .mobile-global-header::before,
+ html[data-design-theme="spectrum"] .mobile-global-header:has(.page-navigation-title)::before {
+  top:calc(0px - var(--spectrum-header-offset));bottom:-56px;
+ }
+}
 
 /* Spectrum Home follows the approved compact header and neutral weekly calendar. */
 html[data-design-theme="spectrum"] .home-page {position:relative;}
@@ -174,7 +179,7 @@ html[data-design-theme="spectrum"] .home-page .home-day-grid > .home-tasks-pane 
 html[data-design-theme="spectrum"] .home-page .spectrum-home-brand {display:none;}
 @media(max-width:720px) {
  html[data-design-theme="spectrum"] .app-shell:has(.home-page) {--spectrum-home-top:max(12px,env(safe-area-inset-top));}
- html[data-design-theme="spectrum"] .app-shell:has(.home-page) .mobile-global-header {top:0!important;}
+ html[data-design-theme="spectrum"] .app-shell:has(.home-page) .mobile-global-header {--spectrum-header-offset:0px;}
  html[data-design-theme="spectrum"] .app-shell:has(.home-page) .mobile-global-header .spaces-drawer-trigger {top:var(--spectrum-home-top);left:max(16px,env(safe-area-inset-left));}
  html[data-design-theme="spectrum"] .app-shell:has(.home-page) .mobile-global-header .local-header-actions {top:var(--spectrum-home-top);}
  html .space-drawer-layer[data-side="left"] {justify-items:start;}
@@ -256,17 +261,6 @@ html[data-design-theme="spectrum"][data-mode] :is(.button,.text-button,.icon-but
 
 html[data-design-theme="spectrum"]:not(:has(.home-page,.health-page)) {--accent-primary:var(--sp-control-solid);--accent-on:var(--sp-control-ink);}
 
-/* Theme choices have text only, so they must not inherit the mode preview's icon column. */
-html[data-design-theme="spectrum"] .settings-appearance .theme-options {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-html[data-design-theme="spectrum"] .settings-appearance .theme-options > button {
-  display: flex;
-  justify-content: center;
-  min-height: 44px;
-  padding-inline: 6px;
-  white-space: nowrap;
-}
 html[data-design-theme="spectrum"] .settings-appearance,
 html[data-design-theme="spectrum"] .settings-appearance :is(.appearance-option-grid > button, .appearance-mode-preview, .settings-help) {
   border: 0;
@@ -382,6 +376,31 @@ html[data-design-theme="spectrum"][data-mode] .form-sheet-panel :is(.form-sheet-
   background: var(--surface-card);
   border-color: transparent;
 }
+html[data-design-theme="spectrum"][data-mode] .home-quick-log-picker-sheet .home-quick-log-grid > button {
+  background:var(--surface-soft);
+}
+html[data-design-theme="spectrum"][data-mode="dark"] .home-quick-log-picker-sheet .home-quick-log-grid > button {
+  background:var(--surface-tint);
+}
+html[data-design-theme="spectrum"] .home-quick-log-picker-sheet .home-quick-log-grid > button .home-quick-log-icon {
+  color:currentColor;
+}
+html[data-design-theme="spectrum"] .home-quick-log-picker-sheet .home-quick-log-grid > button strong {
+  font-size:14px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+html[data-design-theme="spectrum"] .home-quick-log-picker-sheet .home-quick-log-grid > button:focus-visible {
+  outline:2px solid var(--focus-ring);
+  outline-offset:1px;
+}
+@media (hover:hover) and (pointer:fine) {
+  html[data-design-theme="spectrum"][data-mode] .home-quick-log-picker-sheet .home-quick-log-grid > button:hover:not(:disabled) {
+    background:var(--surface-accent-soft);
+    color:var(--text-primary);
+  }
+}
+
 html[data-design-theme="spectrum"][data-mode] .form-sheet-panel .field-focus-surface {
   --focused-field-surface: var(--sp-focus-fill);
   --focused-field-depth: none;
