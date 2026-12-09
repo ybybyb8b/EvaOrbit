@@ -18,7 +18,7 @@ import { TrainingSection } from "./training-section";
 import { WeightSection } from "./weight-section";
 import { PeriodMedicationSection } from "./period-medication-section";
 import { SleepSection } from "./sleep-section";
-import type { DailySleepSummary } from "@/lib/sleep";
+import type { MeasuredSleepNight, DailySleepSummary } from "@/lib/sleep";
 import { subscribeDataChanged } from "@/lib/data-changed";
 import { EVAORBIT_TIME_ZONE } from "@/lib/time";
 import { HealthOverview } from "./health-overview";
@@ -30,7 +30,7 @@ import styles from "./health-detail.module.css";
 type Dashboard = { current: HealthRecord[]; recent: HealthRecord[] };
 export type HealthViewName = "overview" | "sleep" | "weight" | "training" | "energy" | "cycle";
 
-export function HealthViewContent({ navigation, view = "overview", initialSleep, initial, initialEnergy, initialEnergyHistory, initialTraining, initialRecentTraining, initialTrainingSuggestions, initialFocusedTraining, initialTrainingPlan, initialWeights, initialWeightSettings, initialFocusedWeight, initialPeriods, initialMenstrualFlows, initialMedicationPresets, initialMedicationDoses, initialMedicationReminders, today }: { navigation:HealthNavigation; view?: HealthViewName; initialSleep: DailySleepSummary; initial: Dashboard; initialEnergy: DailyNutritionSummary; initialEnergyHistory: DailyNutritionSummary[]; initialTraining: TrainingLog[]; initialRecentTraining: TrainingLog[]; initialTrainingSuggestions: TrainingInputSuggestions; initialFocusedTraining?: TrainingLog; initialTrainingPlan: TrainingPlan | null; initialWeights: WeightRecord[]; initialWeightSettings: WeightSettings; initialFocusedWeight?: WeightRecord; initialPeriods:MenstrualPeriod[]; initialMenstrualFlows:MenstrualFlowRecord[]; initialMedicationPresets:MedicationPreset[]; initialMedicationDoses:MedicationDoseEvent[]; initialMedicationReminders:ScheduledNotification[]; today: string }) {
+export function HealthViewContent({ navigation, view = "overview", initialSleepHistory, initialSleep, initial, initialEnergy, initialEnergyHistory, initialTraining, initialRecentTraining, initialTrainingSuggestions, initialFocusedTraining, initialTrainingPlan, initialWeights, initialWeightSettings, initialFocusedWeight, initialPeriods, initialMenstrualFlows, initialMedicationPresets, initialMedicationDoses, initialMedicationReminders, today }: { navigation:HealthNavigation; view?: HealthViewName; initialSleepHistory?:MeasuredSleepNight[]; initialSleep: DailySleepSummary; initial: Dashboard; initialEnergy: DailyNutritionSummary; initialEnergyHistory: DailyNutritionSummary[]; initialTraining: TrainingLog[]; initialRecentTraining: TrainingLog[]; initialTrainingSuggestions: TrainingInputSuggestions; initialFocusedTraining?: TrainingLog; initialTrainingPlan: TrainingPlan | null; initialWeights: WeightRecord[]; initialWeightSettings: WeightSettings; initialFocusedWeight?: WeightRecord; initialPeriods:MenstrualPeriod[]; initialMenstrualFlows:MenstrualFlowRecord[]; initialMedicationPresets:MedicationPreset[]; initialMedicationDoses:MedicationDoseEvent[]; initialMedicationReminders:ScheduledNotification[]; today: string }) {
   const preview=useFormPreview();
 
   const { english } = useLocale();
@@ -58,7 +58,7 @@ export function HealthViewContent({ navigation, view = "overview", initialSleep,
     {message && <ToastNotice message={message} onShown={() => setMessage("")} />}
     {error && <ErrorNotice>{error}</ErrorNotice>}
     {editorOpen && <FormSheet title={editing ? (english ? "Edit health record" : "编辑健康记录") : (english ? "Add health record" : "新增健康记录")} onClose={closeEditor} formId="health-record-form" submitLabel={english ? "Save" : "保存"} busy={saving} submitDisabled={preview}><HealthRecordEditor key={editing ? `edit-${editing.id}` : "new"} formId="health-record-form" editing={editing} onSavingChange={setSaving} onCancel={closeEditor} onSaved={() => { closeEditor(); setMessage(english ? "Health record saved" : "健康记录已保存"); router.refresh(); }} /></FormSheet>}
-    {view === "overview" && <HealthOverview initialSleep={initialSleep} initialEnergy={initialEnergy} initialTraining={initialTraining} initialWeights={initialWeights} initialPeriods={initialPeriods} initialMedicationReminders={initialMedicationReminders} today={today}>{attention}</HealthOverview>}
+    {view === "overview" && <HealthOverview initialSleepHistory={initialSleepHistory} initialSleep={initialSleep} initialEnergy={initialEnergy} initialTraining={initialTraining} initialWeights={initialWeights} initialPeriods={initialPeriods} initialMedicationReminders={initialMedicationReminders} today={today}>{attention}</HealthOverview>}
     {view === "cycle" && <PeriodMedicationSection initialPeriods={initialPeriods} initialFlows={initialMenstrualFlows} initialPresets={initialMedicationPresets} initialDoses={initialMedicationDoses} initialReminders={initialMedicationReminders}/>}
     {view === "weight" && <WeightSection initialRecords={initialWeights} initialSettings={initialWeightSettings} initialFocused={initialFocusedWeight} />}
     {view === "sleep" && <SleepSection initial={initialSleep} />}

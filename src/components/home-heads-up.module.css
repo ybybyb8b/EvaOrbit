@@ -25,3 +25,15 @@
   .dots i { width: 4px; height: 4px; }
   .badge { padding-inline: 7px; }
 }
+
+.spectrumDots {display:none;}
+:global(html[data-design-theme="spectrum"]) .banner {border-radius:14px;box-shadow:none;min-height:40px;}
+:global(html[data-design-theme="spectrum"]) .drink {background:color-mix(in srgb,var(--sp-rose) 45%,var(--surface-card));flex-wrap:wrap;}
+:global(html[data-design-theme="spectrum"]) .drink .copy {gap:6px;}
+:global(html[data-design-theme="spectrum"]) .dots {display:none;}
+:global(html[data-design-theme="spectrum"]) .spectrumDots {display:flex;flex-wrap:wrap;max-width:72px;gap:4px;}
+:global(html[data-design-theme="spectrum"]) .dots i {width:4px;height:4px;background:color-mix(in srgb,var(--text-secondary) 22%,var(--surface-card));box-shadow:none;}
+:global(html[data-design-theme="spectrum"]) .dots i[data-filled="true"] {background:var(--text-secondary);box-shadow:none;}
+:global(html[data-design-theme="spectrum"]) .dots i[data-exceeded="true"] {background:var(--state-danger);}
+:global(html[data-design-theme="spectrum"]) .badge {background:transparent;padding-inline:3px;color:var(--text-secondary);}
+:global(html[data-design-theme="spectrum"]) .badge[data-exceeded="true"] {color:var(--state-danger);}

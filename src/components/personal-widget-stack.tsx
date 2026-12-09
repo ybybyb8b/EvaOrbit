@@ -16,6 +16,12 @@ export function PersonalWidgetStack({ cacheScope, environment }: { cacheScope: s
 function WidgetStack({ cacheScope }: { cacheScope: string }) {
   const { english } = useLocale(), environment = useWidgetEnvironment();
   const key = `eo:personal-widget-stack:${cacheScope}`;
+  const holdTimer=useRef<ReturnType<typeof setTimeout>|null>(null),holdOrigin=useRef<{x:number;y:number}|null>(null),holdClick=useRef(false);
+  const stopHold=useCallback(()=>{if(holdTimer.current!==null)clearTimeout(holdTimer.current);holdTimer.current=null;holdOrigin.current=null;},[]);
+  const spectrumHome=(target:Element)=>document.documentElement.dataset.designTheme==="spectrum"&&Boolean(target.closest('.home-page'));
+  const holdFace=(target:Element)=>{const control=target.closest('a,button,input,select,textarea,[contenteditable],[role="button"],[role="slider"]');return !control||control.classList.contains(styles.openLink);};
+  useEffect(()=>{const visibility=()=>{if(document.hidden)stopHold();};window.addEventListener('blur',stopHold);window.addEventListener('scroll',stopHold,true);document.addEventListener('visibilitychange',visibility);return()=>{stopHold();window.removeEventListener('blur',stopHold);window.removeEventListener('scroll',stopHold,true);document.removeEventListener('visibilitychange',visibility);};},[stopHold]);
+
   const [config,setConfig] = useState<WidgetStackConfig | null>(null), [editing,setEditing] = useState(false), [error,setError] = useState("");
   const viewport = useRef<HTMLDivElement>(null), railThumb = useRef<HTMLSpanElement>(null), navigating = useRef(false), previous = useRef<string[]>([]);
   const railPointer=useRef(false);
@@ -121,7 +127,12 @@ function WidgetStack({ cacheScope }: { cacheScope: string }) {
   return <section className={styles.stack} aria-label={english ? "Personal Widget Stack" : "日常小组件叠放"}>
     {error && <ErrorNotice>{error}<button type="button" className="text-button" onClick={() => setAttempt(value => value+1)}>{english ? "Retry" : "重试"}</button></ErrorNotice>}
     {!config ? <p role="status">{english ? "Loading your widgets…" : "正在读取小组件…"}</p> : widgets?.length ? <div className={styles.deck} data-instant={instant}>
-      <div className={styles.viewport} ref={viewport} data-pull-refresh-disabled onPointerDown={() => {resetWheel();setInstant(false);}} onTouchStart={() => {resetWheel();setInstant(false);}} onScroll={event => {
+      <div className={styles.viewport} ref={viewport} data-pull-refresh-disabled onPointerDown={event => {resetWheel();setInstant(false);stopHold();holdClick.current=false;if(!event.isPrimary||event.button!==0||!spectrumHome(event.currentTarget)||!holdFace(event.target as Element))return;holdOrigin.current={x:event.clientX,y:event.clientY};holdTimer.current=setTimeout(()=>{holdClick.current=true;stopHold();setEditing(true);},500);}}
+      onPointerMove={event=>{if(holdOrigin.current&&Math.hypot(event.clientX-holdOrigin.current.x,event.clientY-holdOrigin.current.y)>8)stopHold();}}
+      onWheelCapture={stopHold} onPointerUp={stopHold} onPointerCancel={stopHold} onPointerLeave={stopHold} onLostPointerCapture={stopHold}
+      onContextMenu={event=>{if(spectrumHome(event.currentTarget)&&holdFace(event.target as Element))event.preventDefault();}}
+      onClickCapture={event=>{if(holdClick.current&&event.detail!==0){holdClick.current=false;event.preventDefault();event.stopPropagation();}}} onTouchStart={() => {resetWheel();setInstant(false);}} onScroll={event => {
+        stopHold();
         if(navigating.current || !config)return;
         const position=event.currentTarget.scrollTop/event.currentTarget.clientHeight;
         moveRail(position,widgets.length);
@@ -132,6 +143,7 @@ function WidgetStack({ cacheScope }: { cacheScope: string }) {
         {widgets.map((widget,index) => {const Card=widgetDefinition(widget.type).Card;return <article className={styles.card} data-widget-type={widget.type} data-active={index === active} key={widget.id} inert={index !== active} aria-label={`${english ? widgetDefinition(widget.type).en : widgetDefinition(widget.type).zh} ${index+1}/${widgets.length}`}><Card key={JSON.stringify(widget)} widget={widget}/></article>;})}
       </div>
       <button type="button" className={styles.menu} aria-label={english ? "Edit Personal Widget Stack" : "编辑日常小组件叠放"} title={english ? "Edit widgets" : "编辑小组件"} aria-haspopup="dialog" onClick={() => setEditing(true)}><MoreH size={18} weight="Filled" aria-hidden="true"/></button>
+      {widgets.length>1 && <div className={styles.pageDots} role="status" aria-label={english?`${active+1} of ${widgets.length}`:`第 ${active+1} 页，共 ${widgets.length} 页`}>{widgets.map((widget,index)=><span key={widget.id} data-active={index===active} aria-hidden="true"/>)}</div>}
       <div className={styles.pagination}>
         <div className={styles.rail}>
           <span className={styles.railTrack} aria-hidden="true"><span ref={railThumb} className={styles.railThumb}/></span>

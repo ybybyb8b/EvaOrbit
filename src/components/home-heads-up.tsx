@@ -27,6 +27,7 @@ export function HomeHeadsUpBanners({ items, english, LinkComponent: Link }: { it
           {drink && <span className={styles.count}>{item.count} / {item.limit}</span>}
         </span>
         {drink && <span className={styles.dots} aria-hidden="true">{Array.from({ length: Math.min(10, Math.ceil(item.limit)) }, (_, index) => <i key={index} data-filled={index < Math.round(Math.min(item.count / item.limit, 1) * Math.min(10, Math.ceil(item.limit)))}/>)}</span>}
+        {drink && <span className={styles.dots+" "+styles.spectrumDots} aria-hidden="true">{Array.from({length:Math.ceil(Math.max(item.limit,item.count))},(_,index)=><i key={index} data-filled={index<item.count} data-exceeded={index>=item.limit&&index<item.count}/>)}</span>}
         {!drink && <time className={styles.countdown} dateTime={item.date} title={item.date}>{status}</time>}
         <span className={styles.badge} data-exceeded={drink && remaining < 0}>
           {drink ? status : <>{item.manual && item.amountMinor !== null && <span className={styles.previous}>{english ? "Last " : "上次 "}</span>}{price}</>}

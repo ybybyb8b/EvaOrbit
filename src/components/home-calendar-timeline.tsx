@@ -7,11 +7,12 @@ import { ErrorNotice } from "@/components/error-notice";
 import { PageLoading } from "@/components/page-loading";
 
 import type { ComponentType, ReactNode } from "react";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowDown5, ArrowLeft2, ArrowRight2 } from "reicon-react";
 import { FormSheet } from "@/components/form-sheet";
 
 import { calendarCategoryLabel, matchingCalendarRule, type CalendarRule } from "@/lib/calendar-interpretation";
+import {readDesignTheme,subscribeDesignTheme} from "@/lib/theme-runtime";
 import { homeDurationLabel, type HomeDayOverview } from "@/lib/home-day";
 import type { UiLanguage } from "@/lib/locale";
 import { playNativeHaptic } from "@/lib/native-haptics";
@@ -63,6 +64,8 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
   const Link=LinkComponent, CalendarRuleSheet=RuleEditor ?? EmptySlot, BottomLogScope=LogScope ?? EmptySlot;
   const readHomeSnapshot=dataSource?.read ?? cachedRead,saveHomeSnapshot=dataSource?.save ?? cachedSave;
   const english = language === "en";
+  const spectrum=useSyncExternalStore(subscribeDesignTheme,readDesignTheme,()=>"vintage")==="spectrum";
+  const compactDuration=(minutes:number)=>{const label=homeDurationLabel(Math.round(minutes),english);return english?label:label.replaceAll(" ","").replace(/分$/,"分钟");};
   const [today, setToday] = useState(readOnly ? dateInEvaOrbit() : initialDay.date);
   const [month, setMonth] = useState(initialSummary.month), [summaries, setSummaries] = useState<Record<string, TimelineMonthSummary>>({ [initialSummary.month]: initialSummary });
   const [selected, setSelected] = useState(initialDay.date), [calendarExpanded, setCalendarExpanded] = useState(false);
@@ -221,9 +224,10 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     const meal = item.metadata.calendarMeal as FoodLog["calendarMeal"];
     const start = meal?.startAt ?? item.occurredAt, end = meal?.endAt ?? item.endAt;
     const hasDuration = Boolean(end && Date.parse(end) > Date.parse(start));
-    const time = view === "untimed" ? null : calendar ? calendarTimelineRangeLabel(item, english, selected) :
+    let time = view === "untimed" ? null : calendar ? calendarTimelineRangeLabel(item, english, selected, spectrum?compactDuration:undefined) :
       [hasDuration ? timeLabel(start) + "–" + timeLabel(end!) : timeLabel(start),
-        hasDuration ? homeDurationLabel(Math.round((Date.parse(end!) - Date.parse(start)) / 60000), english) : null].filter(Boolean).join(" · ");
+        hasDuration ? spectrum?compactDuration((Date.parse(end!) - Date.parse(start)) / 60000):homeDurationLabel(Math.round((Date.parse(end!) - Date.parse(start)) / 60000), english) : null].filter(Boolean).join(" · ");
+    if(spectrum&&view!=="untimed"&&(!calendar||(Date.parse(String(item.metadata.startAt))===Date.parse(start)&&Date.parse(String(item.metadata.endAt))===Date.parse(end??"")))&&item.hasExplicitTime&&hasDuration&&!item.metadata.isAllDay&&dateInEvaOrbit(new Date(start))===selected&&dateInEvaOrbit(new Date(end!))===selected&&!events.some(other=>{if(other.id===item.id||!other.hasExplicitTime||other.metadata.isAllDay)return false;const m=other.metadata.calendarMeal as FoodLog["calendarMeal"];const a=Date.parse(m?.startAt??other.occurredAt),b=Date.parse(m?.endAt??other.endAt??other.occurredAt);return a<Date.parse(end!)&&b>Date.parse(start);}))time=(english?"Until ":"至 ")+timeLabel(end!)+" · "+compactDuration((Date.parse(end!)-Date.parse(start))/60000);
     const tentative = calendar && item.metadata.status === "tentative";
     return <span className={capsuleStyles.entryCopy}>
       <span className={capsuleStyles.listSource}>{english ? source.en : source.zh}{tentative ? english ? " · Tentative" : " · 待定" : ""}</span>
@@ -256,6 +260,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     const category=day?.calendarInterpretation.categories.find(category=>category.id===rule?.categoryId);
     return <>
       {showTitle&&<h3 className="user-content">{titleFor(item,english)}</h3>}
+      {spectrum&&<p className={capsuleStyles.detailTime}>{calendar?calendarTimelineRangeLabel(item,english,selected,compactDuration):range(meal?.startAt??item.occurredAt,meal?.endAt??item.endAt,item.hasExplicitTime)}</p>}
       {meal&&<p className={capsuleStyles.detailSource}>{english?"Time from Calendar":"时间来自日历"}</p>}
       {detail&&<p className="user-content">{detail}</p>}{notes&&notes!==detail&&notes!==location&&<p className="user-content">{notes}</p>}
       {category&&<p>{english?'EO meaning':'EO 解读'} · {calendarCategoryLabel(category,english)}{rule&&!rule.enabled?(english?' · Disabled':' · 已停用'):''}</p>}

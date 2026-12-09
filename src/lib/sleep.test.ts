@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { actualSleepSessions, buildDailySleepSummary, sleepDisplay, sleepOverviewRows, sleepPresentationRows, recordedSleepWindows, type SleepSample } from "./sleep.ts";
+import { measuredSleepHistory, actualSleepSessions, buildDailySleepSummary, sleepDisplay, sleepOverviewRows, sleepPresentationRows, recordedSleepWindows, type SleepSample } from "./sleep.ts";
 import { enabledHealthKitReadMetrics, parseHealthKitReadChanges } from "./healthkit-read.ts";
 import { parseHealthKitUpload } from "./healthkit.ts";
 import type { HomeSleepSummary } from "./home-day.ts";
@@ -147,4 +147,13 @@ test("October 1 cutoff retains September 30 night stages and excludes earlier wa
   const rows = [sample("before-midnight", "2026-09-30T14:00:00Z", "2026-09-30T16:00:00Z"), sample("after-midnight", "2026-09-30T16:00:00Z", "2026-09-30T23:00:00Z")];
   assert.equal(buildDailySleepSummary("2026-10-01", rows, null).actual?.durationMinutes, 540);
   assert.equal(buildDailySleepSummary("2026-09-30", [sample("old", "2026-09-29T14:00:00Z", "2026-09-29T23:00:00Z")], null).actual, null);
+});
+
+test("seven wake dates preserve missing nights and exclude naps from main duration", () => {
+  const rows = measuredSleepHistory("2026-10-07", [...night, sample("nap-only-secondary", "2026-10-05T06:00:00Z", "2026-10-05T07:00:00Z")]);
+  assert.equal(rows.length, 7);
+  assert.deepEqual(rows.map(row => row.date), ["2026-10-01","2026-10-02","2026-10-03","2026-10-04","2026-10-05","2026-10-06","2026-10-07"]);
+  assert.equal(rows[4].durationMinutes, 420);
+  assert.equal(rows[3].durationMinutes, null);
+  assert.equal(rows[5].durationMinutes, null);
 });

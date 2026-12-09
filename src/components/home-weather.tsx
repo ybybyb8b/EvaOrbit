@@ -13,8 +13,19 @@ function WeatherIcon({code, size=16}: {code: string; size?: number}) {
   const Icon=code.includes("SNOW")?Snowflake:code.includes("RAIN")?CloudRain:code.includes("HAZE")||code==="FOG"||code==="DUST"||code==="SAND"?CloudFog:code==="WIND"?Wind:code==="CLEAR_DAY"?Sun:code==="CLEAR_NIGHT"?Moon:code==="PARTLY_CLOUDY_DAY"?CloudSun:code==="PARTLY_CLOUDY_NIGHT"?MoonCloud:Cloud;
   return <Icon size={size} aria-hidden="true"/>;
 }
+function DotWeatherIcon({code}: {code:string}) {
+  const pattern=code.includes("SNOW")?["....#....",".#..#..#.","..#.#.#..","...###...","#########","...###...","..#.#.#..",".#..#..#.","....#...."]:
+    code.includes("RAIN")?[".........","...###...","..#####..",".#######.","#########",".........","..#..#.#.",".#..#.#..","........."]:
+    code.includes("HAZE")||code==="FOG"||code==="DUST"||code==="SAND"?[".........","..#####..",".........","#########",".........",".#######.",".........","..#####..","........."]:
+    code==="WIND"?[".....##..","......#..","#######..",".........","########.",".......#.",".#######.",".........","........."]:
+    code==="CLEAR_DAY"?["....#....",".#.....#.","...###...","..#####..","#.#####.#","..#####..","...###...",".#.....#.","....#...."]:
+    code==="CLEAR_NIGHT"?["...###...","..##.....",".##......",".##......",".##......",".###...#.","..######.","...####..","........."]:
+    code.startsWith("PARTLY_CLOUDY")?["..#......","#...#....","..##.....",".####.##.","..#######",".########","#########",".........","........."]:
+    [".........","...###...","..#...#..",".##...##.","#.......#","#.......#",".#######.",".........","........."];
+  return <svg className="spectrum-weather-icon" viewBox="0 0 27 27" width="32" height="32" aria-hidden="true">{pattern.flatMap((row,y)=>[...row].map((cell,x)=>cell==="#"?<circle key={y*9+x} cx={x*3+1.5} cy={y*3+1.5} r="1" fill="currentColor"/>:null))}</svg>;
+}
 const degrees=(value: number | null | undefined)=>value==null?"—":`${Math.round(value)}°C`;
-export function HomeWeather({cacheScope, english}: {cacheScope: string; english: boolean}) {
+export function HomeWeather({cacheScope, english, spectrum=false}: {cacheScope: string; english: boolean; spectrum?: boolean}) {
   const request=useBusinessRequest(),[data,setData]=useState<WeatherToday|null>(null),[forecast,setForecast]=useState<WeatherForecast|null>(null);
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[forecastBusy,setForecastBusy]=useState(false),[error,setError]=useState(""),[forecastError,setForecastError]=useState("");
   const [warmth,setWarmth]=useState<WarmthPreference>("balanced");
@@ -25,10 +36,11 @@ export function HomeWeather({cacheScope, english}: {cacheScope: string; english:
   const t=(en:string,zh:string)=>english?en:zh;
   useEffect(()=>{
     const mobile=window.matchMedia("(max-width:720px)");
-    const update=()=>setHeaderTarget(mobile.matches?document.querySelector<HTMLElement>("[data-home-weather-slot]"):null);
+    const update=()=>setHeaderTarget(mobile.matches && document.documentElement.dataset.designTheme !== "spectrum"?document.querySelector<HTMLElement>("[data-home-weather-slot]"):null);
+    window.addEventListener("evaorbit:appearance-applied",update);
     const frame=window.requestAnimationFrame(update);
     mobile.addEventListener("change",update);
-    return()=>{window.cancelAnimationFrame(frame);mobile.removeEventListener("change",update);};
+    return()=>{window.removeEventListener("evaorbit:appearance-applied",update);window.cancelAnimationFrame(frame);mobile.removeEventListener("change",update);};
   },[]);
   const refresh=useCallback(async()=>{
     if(refreshing.current)return;
@@ -71,8 +83,8 @@ export function HomeWeather({cacheScope, english}: {cacheScope: string; english:
     carousel?.scrollTo({left:value==="weather"?0:carousel.clientWidth});
   }
   const trigger=<button type="button" className={styles.trigger} onClick={()=>{setSection("weather");setOpen(true);void refresh();}} aria-haspopup="dialog" aria-label={t("Open weather and refresh","打开天气并刷新")} aria-busy={busy}>
-      <WeatherIcon code={data?.realtime.skycon??"CLOUDY"} size={20}/>
-      <span>{data?`${weatherLabel(data.realtime.skycon,english)} ${range?`${Math.round(range.min)}～${Math.round(range.max)}°C`:degrees(data.realtime.temperature)}`:busy?t("Locating · loading weather…","定位并获取天气…"):t("Tap for local weather","点击获取当地天气")}</span>
+      {!spectrum ? <WeatherIcon code={data?.realtime.skycon??"CLOUDY"} size={20}/> : !data ? <DotWeatherIcon code="CLOUDY"/> : null}
+      {spectrum && data ? <span className="spectrum-weather-reading"><span className="spectrum-weather-main"><DotWeatherIcon code={data.realtime.skycon}/><strong>{degrees(data.realtime.temperature)}</strong></span><small>{weatherLabel(data.realtime.skycon,english)}{data.realtime.apparent_temperature!=null?` · ${t("Feels ","体感 ")}${degrees(data.realtime.apparent_temperature)}`:""}</small></span> : <span>{data?`${weatherLabel(data.realtime.skycon,english)} ${range?`${Math.round(range.min)}～${Math.round(range.max)}°C`:degrees(data.realtime.temperature)}`:busy?t("Locating · loading weather…","定位并获取天气…"):t("Tap for local weather","点击获取当地天气")}</span>}
       {data&&(error||stale)&&<span className={styles.cached}>{t("cached","缓存")}</span>}
     </button>;
   return <>

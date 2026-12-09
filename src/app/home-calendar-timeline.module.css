@@ -119,3 +119,35 @@
 .untimed .entryCopy > strong { font-size:14px; }
 @media(max-width:360px) { .chronology { --time-width:39px; --row-gap:9px; } }
 @media(prefers-reduced-motion:reduce) { .inlineReveal { transition:none; } }
+
+:global(html[data-design-theme="spectrum"]) .rowRecords {padding:12px 14px;border-radius:16px;background:var(--surface-card);}
+
+:global(html[data-design-theme="spectrum"]) .gapNote {margin:6px 0;font-size:11px;}
+
+:global(html[data-design-theme="spectrum"]) .chronology {--time-width:44px;--dot-width:10px;--row-gap:10px;margin-top:14px;}
+:global(html[data-design-theme="spectrum"]) .chronology::before {display:none;}
+:global(html[data-design-theme="spectrum"]) .chronologyRow {align-items:center;}
+:global(html[data-design-theme="spectrum"]) .rowTime {padding-top:0;align-self:center;font-family:var(--font-ui);}
+:global(html[data-design-theme="spectrum"]) .rowDot {
+ width:7px;height:7px;margin:0 auto;align-self:center;border:0;background:var(--dot-color);box-shadow:none;
+}
+:global(html[data-design-theme="spectrum"]) .rowRecords {padding:10px 14px;border:0;border-radius:18px;box-shadow:none;}
+:global(html[data-design-theme="spectrum"]) .listEntry {padding:0;align-items:center;}
+:global(html[data-design-theme="spectrum"]) .entryCopy {gap:3px;}
+:global(html[data-design-theme="spectrum"]) .gapNote {background:transparent;}
+
+:global(html[data-design-theme="spectrum"]) .listEntry::after {content:"›";flex:none;margin-left:10px;font:400 24px/1 var(--font-ui);color:var(--text-secondary);}
+:global(html[data-design-theme="spectrum"]) .chronologyRow[data-beside-overlap] .rowRecords {padding-right:94px;}
+:global(html[data-design-theme="spectrum"]) .chronologyRow:has(.listRecord[data-expanded]) .rowTime {align-self:start;padding-top:30px;}
+:global(html[data-design-theme="spectrum"]) .chronologyRow:has(.listRecord[data-expanded]) .rowDot {align-self:start;margin-top:36px;}
+
+:global(html[data-design-theme="spectrum"]) .chronologyRow {grid-template-columns:var(--time-width) minmax(0,1fr);}
+:global(html[data-design-theme="spectrum"]) .rowDot {position:absolute;left:0;top:50%;width:0;height:0;margin:0;visibility:hidden;}
+:global(html[data-design-theme="spectrum"]) .rowRecords {grid-column:2;padding:10px 14px;}
+:global(html[data-design-theme="spectrum"]) .chronologyBlock {padding-bottom:8px!important;}
+:global(html[data-design-theme="spectrum"]) .chronologyBlock:last-of-type {padding-bottom:0!important;}
+:global(html[data-design-theme="spectrum"]) .gapNote {display:none;}
+:global(html[data-design-theme="spectrum"]) .chronologyRow:has(.listRecord[data-expanded]) .rowDot {margin:0;}
+
+:global(html[data-design-theme="spectrum"]) :global(.home-page) .rowRecords[data-calendar-surface="true"] {background:linear-gradient(110deg,color-mix(in srgb,var(--calendar-surface-color) 14%,var(--surface-card)),color-mix(in srgb,var(--calendar-surface-color) 4%,var(--surface-card)));}
+:global(html[data-design-theme="spectrum"][data-mode="dark"]) :global(.home-page) .rowRecords[data-calendar-surface="true"] {background:linear-gradient(90deg,color-mix(in srgb,var(--calendar-surface-color) 26%,var(--surface-card)) 0%,color-mix(in srgb,var(--calendar-surface-color) 12%,var(--surface-card)) 28%,var(--surface-card) 62%,var(--surface-card) 100%);}

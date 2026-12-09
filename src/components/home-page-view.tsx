@@ -1,6 +1,7 @@
 "use client";
 import vintageStyles from "@/app/home-vintage.module.css";
-import type {ReactNode} from "react";
+import {useSyncExternalStore, type ReactNode} from "react";
+import {readDesignTheme, subscribeDesignTheme} from "@/lib/theme-runtime";
 import type {UiLanguage} from "@/lib/locale";
 import {EVAORBIT_TIME_ZONE} from "@/lib/time";
 import styles from "@/app/home.module.css";
@@ -23,4 +24,6 @@ function greeting(english: boolean) {
 }
 
 
-export function HomePageView({language,children,cacheScope}:{language:UiLanguage;children:ReactNode;cacheScope?:string}){const english=language==="en";return <div className={`page home-page ${themeStyles.home} ${vintageStyles.vintage}`}><header className="home-masthead">{cacheScope?<HomeWeather key={cacheScope} cacheScope={cacheScope} english={english}/>:<span className={styles.date}>{dateLabel(english)}</span>}<h1>{greeting(english)}</h1></header><section className={`home-overview ${styles.overview}`}>{children}</section></div>;}
+export function HomePageView({language,children,cacheScope}:{language:UiLanguage;children:ReactNode;cacheScope?:string}){const english=language==="en";
+  const designTheme=useSyncExternalStore(subscribeDesignTheme,readDesignTheme,()=>"vintage");
+  return <div className={`page home-page ${themeStyles.home} ${vintageStyles.vintage}`}>{designTheme==="spectrum" && <div className="spectrum-home-brand">EvaOrbit</div>}<header className="home-masthead">{cacheScope && designTheme==="spectrum" && <span className="spectrum-home-date">{new Intl.DateTimeFormat(english ? "en" : "zh-CN", {weekday:"short",month:"short",day:"numeric",timeZone:EVAORBIT_TIME_ZONE}).format(new Date())}</span>}{cacheScope?<HomeWeather key={cacheScope} cacheScope={cacheScope} english={english} spectrum={designTheme==="spectrum"}/>:<span className={styles.date}>{dateLabel(english)}</span>}<h1>{greeting(english)}</h1></header><section className={`home-overview ${styles.overview}`}>{children}</section></div>;}

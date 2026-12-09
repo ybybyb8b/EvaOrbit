@@ -2,7 +2,7 @@ import "server-only";
 import { usesSupabase } from "../config";
 import { dateRange, shiftDate } from "../time";
 import type { SleepSample } from "../sleep";
-import { buildDailySleepSummary, firstSleepWakeDate } from "../sleep";
+import { buildDailySleepSummary, measuredSleepHistory, firstSleepWakeDate } from "../sleep";
 import { summarizeCalendarActivity } from "../home-day";
 import { getRepository } from "../repositories";
 
@@ -21,4 +21,12 @@ export async function getDailySleepSummary(date: string) {
     repository.getCalendarInterpretation(),
   ]);
   return buildDailySleepSummary(date, samples, summarizeCalendarActivity(events, date, interpretation).sleep);
+}
+
+/** One bounded sample read, using the existing wake-date/main-session rules. */
+export async function getMeasuredSleepHistory(today: string) {
+  const from = dateRange(shiftDate(today, -8)).from;
+  const to = dateRange(shiftDate(today, 2)).to;
+  const samples = usesSupabase() ? await (await getRepository()).listSleepSamples({ from, to }) : [];
+  return measuredSleepHistory(today, samples);
 }

@@ -135,7 +135,7 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
           <div className={styles.chronologyRow} data-timeline-row data-time={mark.start} data-beside-overlap={besideBand || undefined}>
             <time className={styles.rowTime} dateTime={new Date(mark.start).toISOString()}>{timeLabel(new Date(mark.start).toISOString())}</time>
             <span className={styles.rowDot} data-timeline-dot data-calendar-color={color} style={dotStyle} aria-hidden="true" />
-            <div className={styles.rowRecords}>{record(mark.item)}</div>
+            <div className={styles.rowRecords} data-calendar-surface={mark.item.sourceType==="calendar"&&color?true:undefined} style={mark.item.sourceType==="calendar"&&color?{"--calendar-surface-color":color} as CSSProperties:undefined}>{record(mark.item)}</div>
           </div>
           {next && gap > hour && <p className={styles.gapNote} data-time-gap>{english ? `Gap ${Math.round(gap / minute)} min` : `间隔 ${Math.round(gap / minute)} 分钟`}</p>}
         </div>;

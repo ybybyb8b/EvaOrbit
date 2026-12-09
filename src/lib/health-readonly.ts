@@ -1,11 +1,11 @@
-import type {DailySleepSummary} from "./sleep";
+import type {MeasuredSleepNight,DailySleepSummary} from "./sleep";
 import type {DailyNutritionSummary,HealthRecord,MedicationDoseEvent,MedicationPreset,MenstrualFlowRecord,MenstrualPeriod,ScheduledNotification,TrainingInputSuggestions,TrainingLog,TrainingPlan,WeightRecord,WeightSettings} from "./types";
 import {dateInEvaOrbit,dateRange} from "./time.ts";
 import {parseTrainingPlanWrite} from "./training-plan.ts";
 import { parseHealthKitReadChanges } from "./healthkit-read.ts";
 import {parseTrainingSessionDetails,parseTrainingExercises} from "./validation.ts";
 
-export type HealthReadonlySnapshot={format:"eo-health-readonly-v1";accountId:string;capturedAt:string;today:string;sleep:DailySleepSummary;records:HealthRecord[];energy:DailyNutritionSummary;energyHistory:DailyNutritionSummary[];training:TrainingLog[];recentTraining:TrainingLog[];pendingTraining?:TrainingLog[];suggestions:TrainingInputSuggestions;plan:TrainingPlan|null;weights:WeightRecord[];weightSettings:WeightSettings;periods:MenstrualPeriod[];flows:MenstrualFlowRecord[];presets:MedicationPreset[];doses:MedicationDoseEvent[];reminders:ScheduledNotification[]};
+export type HealthReadonlySnapshot={format:"eo-health-readonly-v1";accountId:string;capturedAt:string;today:string;sleep:DailySleepSummary;sleepHistory?:MeasuredSleepNight[];records:HealthRecord[];energy:DailyNutritionSummary;energyHistory:DailyNutritionSummary[];training:TrainingLog[];recentTraining:TrainingLog[];pendingTraining?:TrainingLog[];suggestions:TrainingInputSuggestions;plan:TrainingPlan|null;weights:WeightRecord[];weightSettings:WeightSettings;periods:MenstrualPeriod[];flows:MenstrualFlowRecord[];presets:MedicationPreset[];doses:MedicationDoseEvent[];reminders:ScheduledNotification[]};
 const day=(v:unknown):v is string=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const stamp=(v:unknown)=>typeof v==="string"&&Number.isFinite(Date.parse(v));
 const id=(v:unknown)=>Number.isSafeInteger(v)&&Number(v)>0;
@@ -42,6 +42,14 @@ export function validateHealthSnapshot(value:HealthReadonlySnapshot,accountId:st
   if(!suggestions||!Array.isArray(suggestions.teachers)||!Array.isArray(suggestions.courses)||!Array.isArray(suggestions.presets)||[...suggestions.teachers,...suggestions.courses].some(v=>!text(v)))fail();
   for(const row of suggestions.presets)if(!text(row.teacher)||!text(row.course)||!Array.isArray(row.bodyParts)||!["cardio","strength","mixed"].includes(row.trainingType)||!nullableNumber(row.durationMinutes))fail();
   if(value.plan!==null){parseTrainingPlanWrite({...value.plan,expectedVersion:value.plan.version});if(!Number.isSafeInteger(value.plan.version)||value.plan.version<1)fail();}
+  if(value.sleepHistory!==undefined) {
+    if(!Array.isArray(value.sleepHistory)||value.sleepHistory.length>7)fail();
+    const dates=new Set<string>();
+    for(const row of value.sleepHistory){
+      if(!row||!day(row.date)||row.date>value.today||dates.has(row.date)||!nullableNumber(row.durationMinutes)||(row.durationMinutes!==null&&row.durationMinutes<0))fail();
+      dates.add(row.date);
+    }
+  }
   const sleep=value.sleep;
   if(!sleep||sleep.date!==value.today||!Array.isArray(sleep.secondary)||!number(sleep.napMinutes)||!nullableNumber(sleep.efficiency)||!nullableNumber(sleep.windowMinusActualMinutes)||!bool(sleep.comparable)||!["apple_health","timeline_estimate","none"].includes(sleep.source))fail();
   for(const row of [sleep.actual,sleep.window,...sleep.secondary.map(row=>row.actual)].filter(row=>row!==null))if(!stamp(row.startAt)||!stamp(row.endAt)||!number(row.durationMinutes))fail();

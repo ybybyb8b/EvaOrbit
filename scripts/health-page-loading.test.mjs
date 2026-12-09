@@ -15,6 +15,7 @@ function pageFixture(oldActive = false) {
   const services = new Proxy({}, { get: (_, name) => (...args) => {
     calls.push({ name, args });
     if (name === 'getDailySleepSummary') return sleep;
+    if (name === 'getMeasuredSleepHistory') return [{ date: '2026-10-14', durationMinutes: 420 }];
     if (name === 'dateInEvaOrbit') return '2026-10-14';
     if (name === 'healthPeriodHistoryFrom') return healthPeriodHistoryFrom(args[0]);
     if (name === 'dateRange') return { from: args[0], to: args[0] };
@@ -34,14 +35,14 @@ function pageFixture(oldActive = false) {
 }
 
 const expected = {
-  overview: ['getDailySleepSummary', 'listHealthRecords', 'getDailyNutritionSummary', 'listTrainingLogs', 'listWeightRecords', 'listMenstrualPeriods', 'listScheduledNotifications'],
+  overview: ['getDailySleepSummary', 'listHealthRecords', 'getDailyNutritionSummary', 'listTrainingLogs', 'listWeightRecords', 'listMenstrualPeriods', 'listScheduledNotifications', 'getMeasuredSleepHistory'],
   sleep: ['getDailySleepSummary'],
   weight: ['listWeightRecords', 'getWeightSettings'],
   training: ['listTrainingLogs', 'listTrainingLogs', 'getTrainingInputSuggestions', 'getTrainingPlan'],
   energy: ['getDailyNutritionSummary', 'listDailyNutritionHistory'],
   cycle: ['listMenstrualPeriods', 'listMenstrualFlowRecords', 'listMedicationPresets', 'listMedicationDoseEvents', 'listScheduledNotifications', 'listMenstrualPeriods'],
 };
-const queried = call => /^(getDailySleepSummary|listHealthRecords|getDailyNutritionSummary|listDailyNutritionHistory|listTrainingLogs|getTrainingInputSuggestions|getTrainingLog|getTrainingPlan|listWeightRecords|getWeightSettings|getWeightRecord|listMenstrualPeriods|listMenstrualFlowRecords|listMedicationPresets|listMedicationDoseEvents|listScheduledNotifications)$/.test(call.name);
+const queried = call => /^(getDailySleepSummary|getMeasuredSleepHistory|listHealthRecords|getDailyNutritionSummary|listDailyNutritionHistory|listTrainingLogs|getTrainingInputSuggestions|getTrainingLog|getTrainingPlan|listWeightRecords|getWeightSettings|getWeightRecord|listMenstrualPeriods|listMenstrualFlowRecords|listMedicationPresets|listMedicationDoseEvents|listScheduledNotifications)$/.test(call.name);
 
 test('Health routes query only their displayed data; sleep does not serialize overview queries', async () => {
   for (const [view, names] of Object.entries(expected)) {
@@ -51,7 +52,10 @@ test('Health routes query only their displayed data; sleep does not serialize ov
     fixture.releaseSleep({});
     const props = await pending;
     assert.equal(props.view, view);
-    if (view === 'overview') assert.equal(fixture.calls.find(call => call.name === 'listWeightRecords').args[0].limit, 2);
+    if (view === 'overview') {
+      assert.equal(fixture.calls.find(call => call.name === 'listWeightRecords').args[0].limit, 7);
+      assert.deepEqual(props.initialSleepHistory, [{ date: '2026-10-14', durationMinutes: 420 }]);
+    } else assert.deepEqual(props.initialSleepHistory, []);
     if (view === 'weight') assert.equal(fixture.calls.find(call => call.name === 'listWeightRecords').args[0].limit, 1000);
     if (view === 'cycle') {
       for (const name of ['listMenstrualPeriods', 'listMenstrualFlowRecords', 'listMedicationDoseEvents']) assert.equal(fixture.calls.find(call => call.name === name).args[0].from, '2026-04-14');

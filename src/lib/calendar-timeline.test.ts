@@ -3,6 +3,7 @@ import test from "node:test";
 import { buildCalendarTimelineEvents, calendarTimelineQuery, calendarTimelineRangeLabel, readCalendarTimelineRecords, timelineDurationLabel } from "./calendar-timeline.ts";
 import { compareTimelineEvents, summarizeTimelineDays } from "./timeline.ts";
 import { dateRange } from "./time.ts";
+import { homeDurationLabel } from "./home-day.ts";
 import type { CalendarEvent } from "./types.ts";
 
 const overnight: CalendarEvent = { id: 1, title: "😴 8h", notes: "原始评论\n不解读标签", startAt: "2026-09-30T15:00:00.000Z", endAt: "2026-09-30T23:00:00.000Z", isAllDay: false, timezone: "Asia/Shanghai", location: "卧室", status: "confirmed", createdAt: "", updatedAt: "" };
@@ -111,4 +112,16 @@ test("busy Calendar ranges fall back to daily reads and deduplicate cross-day re
   let dailyCalls = 0;
   await readCalendarTimelineRecords(dateRange("2026-10-01"), async () => { dailyCalls += 1; return records.slice(0, 500); });
   assert.equal(dailyCalls, 1);
+});
+
+test("Home can localize structured calendar durations without changing default labels or record content",()=>{
+ const format=(minutes:number)=>homeDurationLabel(Math.round(minutes),false).replaceAll(" ","").replace(/分$/,"分钟");
+ for(const [minutes,label] of [[45,"45分钟"],[60,"1小时"],[90,"1小时30分钟"]] as const){
+  const record={...overnight,title:"User title 1h",notes:"User notes 45m",endAt:new Date(Date.parse(overnight.startAt)+minutes*60000).toISOString()};
+  const [event]=buildCalendarTimelineEvents([record],dateRange("2026-09-30"));
+  assert.equal(timelineDurationLabel(event,format),label);
+  assert(calendarTimelineRangeLabel(event,false,"2026-09-30",format).endsWith(label));
+  assert.match(timelineDurationLabel(event),/[hm]$/);
+  assert.equal(record.title,"User title 1h");assert.equal(record.notes,"User notes 45m");
+ }
 });

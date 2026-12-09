@@ -13,3 +13,8 @@
 .details { margin-top:20px; }
 .detailsBody { padding:0; }
 @media (max-width:720px) { .main { padding:20px; } .duration > strong { font-size:32px; } }
+
+:global(html[data-design-theme="spectrum"]) .main {
+  background: var(--sp-indigo);
+  --text-secondary: var(--text-primary);
+}

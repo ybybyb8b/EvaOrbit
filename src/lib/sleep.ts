@@ -1,5 +1,5 @@
 import type { HomeSleepSummary } from "./home-day.ts";
-import { zonedDateParts } from "./time.ts";
+import { shiftDate, zonedDateParts } from "./time.ts";
 export const firstSleepWakeDate = "2026-10-01";
 
 export type SleepSample = {
@@ -140,4 +140,13 @@ export function sleepOverviewRows(summary: DailySleepSummary): Array<{ kind: "to
     ...summary.secondary.map(({ actual }) => ({ kind: "other" as const, durationMinutes: actual.durationMinutes })),
     { kind: "total", durationMinutes: summary.actual.durationMinutes + summary.napMinutes },
   ];
+}
+
+export type MeasuredSleepNight = { date: string; durationMinutes: number | null };
+
+export function measuredSleepHistory(today: string, samples: SleepSample[]): MeasuredSleepNight[] {
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = shiftDate(today, index - 6);
+    return { date, durationMinutes: buildDailySleepSummary(date, samples, null).actual?.durationMinutes ?? null };
+  });
 }
