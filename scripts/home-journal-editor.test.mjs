@@ -15,6 +15,7 @@ function fixture(readOnly = false) {
   const react = {
     useState(initial) { const i = cursor++; if (!(i in hooks)) hooks[i] = initial; return [hooks[i], value => { hooks[i] = typeof value === "function" ? value(hooks[i]) : value; }]; },
     useRef(initial) { const i = cursor++; return hooks[i] ??= { current: initial }; },
+    useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot(); },
     useEffect() {}, useEffectEvent: fn => fn, useMemo: fn => fn(),
   };
   const jsx = (type, props) => ({ type, props });
@@ -25,6 +26,7 @@ function fixture(readOnly = false) {
     "@/components/error-notice": { ErrorNotice: "error-notice" },
     "@/lib/journal-draft": { journalDraftChanged, journalPreviewEntries },
     "@/lib/journal-emotions": { journalEmotions: [], journalMoodLabel: () => null },
+    "@/lib/theme-runtime": { subscribeDesignTheme: () => () => {}, readDesignTheme: () => "vintage" },
     "@/lib/timeline": { periodDayForDate: () => null },
     "@/lib/time": { EVAORBIT_TIME_ZONE: "Asia/Shanghai", shiftDate, dateInEvaOrbit: () => "2026-10-19" },
     "@/lib/home-day": { homeActivitySentence: () => null },

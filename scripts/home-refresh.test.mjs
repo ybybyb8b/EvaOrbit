@@ -13,6 +13,7 @@ function fixture(local = true) {
   const react = {
     useState(initial) { const index = cursor++; if (!(index in hooks)) hooks[index] = initial; return [hooks[index], value => { hooks[index] = typeof value === "function" ? value(hooks[index]) : value; }]; },
     useRef(initial) { return hooks[cursor++] ??= { current: initial }; },
+    useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot(); },
     useEffect() {}, useMemo: fn => fn(), useEffectEvent: fn => { refresh = fn; return fn; },
   };
   const jsx = (type, props) => ({ type, props });
@@ -23,6 +24,7 @@ function fixture(local = true) {
     "@/components/error-notice": { ErrorNotice: "error-notice" },
     "@/lib/journal-draft": { journalDraftChanged, journalPreviewEntries },
     "@/lib/journal-emotions": { journalEmotions: [], journalMoodLabel: () => null },
+    "@/lib/theme-runtime": { subscribeDesignTheme: () => () => {}, readDesignTheme: () => "vintage" },
     "@/lib/timeline": { periodDayForDate: () => null },
     "@/lib/time": { EVAORBIT_TIME_ZONE: "Asia/Shanghai", shiftDate },
     "@/lib/home-day": { homeActivitySentence: () => null },
