@@ -1,13 +1,15 @@
 "use client";
 import { useBottomLogAction } from "@/components/bottom-log-core";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Plus, ArrowRight2 } from "reicon-react";
 import { SettingsDetail } from "@/components/settings-detail";
 import { Disclosure } from "@/components/disclosure";
 import { FormSheet } from "@/components/form-sheet";
 import { ChoiceSelect } from "@/components/choice-select";
 import { ErrorNotice } from "@/components/error-notice";
+import { CalendarRuleSheetContent } from "@/components/calendar-rule-sheet";
+import { parseCalendarInterpretation, type CalendarInterpretation, type CalendarRule } from "@/lib/calendar-interpretation";
 import { useLocale } from "@/components/locale-controller";
 import { showActionToast } from "@/components/action-toast";
 import { useServerDataState } from "@/components/use-data-refresh";
@@ -48,7 +50,8 @@ export function TimelineAssociationView({ settings: initialSettings, trackers, r
   }
   useBottomLogAction({label:english ? "Add association rule" : "添加关联规则",disabled:busy,onClick:()=>{setError("");setEditor({});}});
   const feedback = <>{error && <ErrorNotice>{error}</ErrorNotice>}{conflict && <button type="button" className="button secondary" disabled={busy} onClick={() => void reload()}>{english ? "Reload rules, keep draft" : "刷新规则，保留草稿"}</button>}</>;
-  return <SettingsDetail embedded={embedded} className="calendar-interpretation-page" title={english ? "Timeline association rules" : "Timeline 关联规则"} description={english ? "Show Calendar and Tracker records of one activity together. Original records and statistics stay unchanged." : "将同一次活动的 Calendar 与 Tracker 记录合并展示，保留原始记录与统计。"}>
+  return <SettingsDetail embedded={embedded} className="calendar-interpretation-page" title={english ? "Timeline association rules" : "Timeline 关联规则"} description={english ? "Show related Calendar, Food and Tracker records together. Original records and statistics stay unchanged." : "将相关的日历、餐食与 Tracker 记录合并展示，保留原始记录与统计。"}>
+    <MealAssociationSection request={request} onSaved={onSaved} />
     {!editor && feedback}
     <section className="calendar-rule-directory">
       <header><h2>{english ? "Association rules" : "关联规则"}</h2><button type="button" className="button secondary" disabled={busy} onClick={() => { setError(""); setEditor({}); }}><Plus size={16} weight="Outline" aria-hidden="true" />{english ? "Add rule" : "添加规则"}</button></header>
@@ -62,6 +65,39 @@ export function TimelineAssociationView({ settings: initialSettings, trackers, r
       void save(rule ? editor.rule ? settings.rules.map(item => item.id === rule.id ? rule : item) : [...settings.rules, rule] : settings.rules.filter(item => item.id !== editor.rule?.id));
     }} />}
   </SettingsDetail>;
+}
+
+const mealLabels: Record<NonNullable<CalendarRule["mealType"]>, [string, string]> = {
+  auto: ["自动匹配餐次", "Match automatically"], breakfast: ["早餐", "Breakfast"], lunch: ["午餐", "Lunch"],
+  dinner: ["晚餐", "Dinner"], snack: ["加餐", "Snack"], late_night: ["夜宵", "Late night"],
+};
+
+function MealAssociationSection({ request, onSaved }: { request: typeof fetch; onSaved?: () => void }) {
+  const { english } = useLocale();
+  const [settings, setSettings] = useState<CalendarInterpretation | null>(null);
+  const [editor, setEditor] = useState<{ rule?: CalendarRule } | null>(null);
+  const [error, setError] = useState(""), [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    request("/api/calendar-interpretation", { cache: "no-store" }).then(async response => {
+      if (!response.ok) throw new Error(await responseError(response, english ? "Could not load meal rules." : "无法读取餐次规则。"));
+      const { settings: value } = await response.json();
+      if (active) { setSettings(parseCalendarInterpretation(value)); setError(""); }
+    }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : String(reason)); });
+    return () => { active = false; };
+  }, [request, retry, english]);
+  const rules = settings?.rules.filter(rule => rule.mealType) ?? [];
+  return <section className="calendar-rule-directory">
+    <header><h2>{english ? "Meals ↔ Calendar" : "餐次 ↔ 日历"}</h2><button type="button" className="button secondary" disabled={!settings || Boolean(error)} onClick={() => setEditor({})}><Plus size={16} weight="Outline" aria-hidden="true" />{english ? "Add prefix" : "添加前缀"}</button></header>
+    {error ? <><ErrorNotice>{error}</ErrorNotice><button type="button" className="button secondary" onClick={() => { setError(""); setRetry(value => value + 1); }}>{english ? "Retry" : "重试"}</button></> : !settings ? <p role="status">{english ? "Loading meal rules…" : "正在读取餐次规则…"}</p> : <>
+      {rules.length > 0 ? <div className="calendar-rule-list">{rules.map(rule => <button type="button" className="calendar-rule-row" key={rule.id} aria-haspopup="dialog" onClick={() => setEditor({ rule })}><span><strong className="user-content">{rule.prefix}</strong><span>{mealLabels[rule.mealType!][english ? 1 : 0]}{!rule.enabled && (english ? " · Disabled" : " · 已停用")}</span></span><ArrowRight2 size={17} weight="Outline" aria-hidden="true" /></button>)}</div> : <p>{english ? "No custom meal prefixes yet." : "还没有自定义餐次前缀。"}</p>}
+      <p className="calendar-rule-hint">{english ? "Built-in meal names still work. Add a new prefix alongside your old one to keep matching earlier events." : "内置餐次名称仍可识别。换前缀时，可以另加一条，旧日历事项就还能匹配。"}</p>
+    </>}
+    {settings && editor && <CalendarRuleSheetContent settings={settings} rule={editor.rule} records={[]} request={request} mealOnly onClose={() => setEditor(null)} onSaved={next => {
+      setSettings(next); invalidateHomeCache(); invalidateClientData(["calendar-interpretation"]); onSaved?.();
+      showActionToast(english ? "Meal rule saved" : "餐次关联已保存");
+    }} />}
+  </section>;
 }
 
 function RuleEditor({ rule, trackers, busy, feedback, onClose, onSave }: { rule?: TimelineAssociationRule; trackers: Tracker[]; busy: boolean; feedback: React.ReactNode; onClose: () => void; onSave: (rule: TimelineAssociationRule | null) => void }) {

@@ -32,7 +32,7 @@
 .countdown { grid-column:2; grid-row:1 / -1; text-align:right; align-self:center; display:grid; gap:3px; }
 .card:has(.countdown) p { grid-column:1; }
 .countdown strong { font-family:var(--font-editorial); font-size:38px; font-weight:500; line-height:1; font-variant-numeric:tabular-nums; }
-.countdown span { color:var(--widget-muted); font-size:11px; }
+.countdown span:where(:not(:global(.days-number-text))) { color:var(--widget-muted); font-size:11px; }
 .tag { padding:2px 7px; border-radius:6px; background:rgb(var(--widget-tint) / .35); font-size:12px; }
 .pagination { position:absolute; z-index:3; right:0; top:42px; width:40px; display:grid; justify-items:center; gap:4px; }
 .rail { position:relative; width:26px; height:52px; }

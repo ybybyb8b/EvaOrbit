@@ -162,5 +162,6 @@
 :global(html[data-design-theme="spectrum"]) .gapNote {display:none;}
 :global(html[data-design-theme="spectrum"]) .chronologyRow:has(.listRecord[data-expanded]) .rowDot {margin:0;}
 
+:global(html[data-design-theme="spectrum"]) :global(.home-page) .rowRecords[data-calendar-surface="true"] .listRecord[data-expanded] {background:transparent;box-shadow:none;}
 :global(html[data-design-theme="spectrum"]) :global(.home-page) .rowRecords[data-calendar-surface="true"] {background:linear-gradient(110deg,color-mix(in srgb,var(--calendar-surface-color) 14%,var(--surface-card)),color-mix(in srgb,var(--calendar-surface-color) 4%,var(--surface-card)));}
 :global(html[data-design-theme="spectrum"][data-mode="dark"]) :global(.home-page) .rowRecords[data-calendar-surface="true"] {background:linear-gradient(90deg,color-mix(in srgb,var(--calendar-surface-color) 26%,var(--surface-card)) 0%,color-mix(in srgb,var(--calendar-surface-color) 12%,var(--surface-card)) 28%,var(--surface-card) 62%,var(--surface-card) 100%);}
