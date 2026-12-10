@@ -1,4 +1,5 @@
-import type { TrainingBodyPart, TrainingExercise, TrainingExercisePreset, TrainingExerciseLog, TrainingLog, TrainingSessionDetails, TrainingType } from "./types.ts";
+import type { TrainingBodyPart, TrainingExercise, TrainingExercisePreset, TrainingExerciseLog, TrainingLog, TrainingSessionDetails, TrainingType, TrainingVideoRef } from "./types.ts";
+import { trainingVideoInput } from "./training-video.ts";
 import { parseTrainingExercises, parseTrainingSessionDetails, parseTrainingLogPatch, ValidationError } from "./validation.ts";
 
 export type TrainingCourseTemplate = {
@@ -8,10 +9,12 @@ export type TrainingCourseTemplate = {
   teacher: string;
   notes: string;
   exercises: TrainingExercise[];
-  videos: { url: string; title?: string }[];
+  videos: TrainingVideoRef[];
+  videoEntry?: true;
+  regularTeacher?: boolean;
 };
 export type TrainingLibraryInput =
-  | { kind: "exercise"; name: string; exercise: Omit<TrainingExercisePreset, "name"> }
+  | { kind: "exercise"; name: string; exercise: Omit<TrainingExercisePreset, "name"> & { image?: string } }
   | { kind: "course"; name: string; course: TrainingCourseTemplate };
 export type TrainingLibraryItem = TrainingLibraryInput & { id: number };
 
@@ -27,8 +30,11 @@ export function parseTrainingLibraryItem(value: unknown): TrainingLibraryInput {
   if (typeof item.name !== "string" || !item.name.trim() || item.name.trim().length > 120) throw new ValidationError("名称须为 1–120 个字符");
   const name = item.name.trim();
   if (item.kind === "exercise") {
-    const {sets,target,phase} = parseTrainingExercises([{ ...object(item.exercise), id: "exercise", name }])[0];
-    return { kind: "exercise", name, exercise: { sets, target, phase } };
+    const exercise = object(item.exercise ?? {});
+    const {sets,target,phase} = parseTrainingExercises([{ ...exercise, id: "exercise", name }])[0];
+    const image=exercise.image;
+    if(image!==undefined && (typeof image!=="string" || image.length>120000 || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image))) throw new ValidationError("动作参考图格式不正确或过大");
+    return { kind: "exercise", name, exercise: { sets, target, phase, ...(image?{image}:{}) } };
   }
   if (item.kind !== "course") throw new ValidationError("请选择动作或课程");
   const course = object(item.course);
@@ -43,8 +49,9 @@ export function parseTrainingLibraryItem(value: unknown): TrainingLibraryInput {
   if ((fields.trainingContent?.length ?? 0) > 2500) throw new ValidationError("课程说明最多 2500 个字符");
   const details = parseTrainingSessionDetails({ plan: null, exercises: course.exercises ?? [], videos: course.videos ?? [] })!;
   const exercises = details.exercises.map(({id,name,sets,target,phase}) => ({id,name,sets,target,phase}));
-  const videos = [...new Map(details.videos.map(({url,title}) => [url,{url,...(title?{title}:{})}])).values()];
-  return { kind:"course", name, course: { trainingType: fields.trainingType ?? null, bodyParts: fields.bodyParts ?? [], durationMinutes: fields.durationMinutes ?? null, teacher: fields.teacher ?? "", notes: fields.trainingContent ?? "", exercises, videos } };
+  const videos = [...new Map(details.videos.map(({url,title,teacher}) => [url,{url,...(title?{title}:{}),...(teacher?{teacher}:{})}])).values()];
+  if (course.videoEntry === true && videos.length !== 1) throw new ValidationError("每条视频收藏须填一个有效视频链接");
+  return { kind:"course", name, course: { trainingType: fields.trainingType ?? null, bodyParts: fields.bodyParts ?? [], durationMinutes: fields.durationMinutes ?? null, teacher: fields.teacher ?? "", notes: fields.trainingContent ?? "", exercises, videos, ...(course.videoEntry===true ? { videoEntry:true,regularTeacher:course.regularTeacher===true && Boolean(fields.teacher) } : {}) } };
 }
 
 export function searchTrainingLibrary(items: TrainingLibraryItem[], kind: TrainingLibraryInput["kind"], query: string) {
@@ -58,8 +65,37 @@ export function trainingCourseFromLog(log: TrainingLog): TrainingLibraryInput {
     durationMinutes: log.durationMinutes === null ? null : Math.max(1, Math.round(log.durationMinutes)),
     bodyParts: [...log.bodyParts], notes: [log.trainingContent, log.notes].filter(Boolean).join("\n\n"),
     exercises: (log.sessionDetails?.exercises ?? []).map(({id,name,sets,target,phase})=>({id,name,sets,target,phase})),
-    videos: (log.sessionDetails?.videos ?? []).map(({url,title})=>({url,...(title ? {title} : {})})),
+    videos: (log.sessionDetails?.videos ?? []).map(({url,title,teacher})=>({url,...(title ? {title} : {}),...(teacher ? {teacher} : {})})),
   } };
+}
+
+export type LibraryVideo = TrainingVideoRef & { title: string; group: string; entryId?: number };
+export const libraryVideoKey = (url:string) => trainingVideoInput(url).url;
+export const trainingLibraryStorageKey=(item:TrainingLibraryInput)=>item.kind==="course"&&item.course.videoEntry ? `video:${libraryVideoKey(item.course.videos[0].url)}` : trainingLibraryNameKey(item.name);
+export function libraryVideos(items: TrainingLibraryItem[]): LibraryVideo[] {
+  const courses=items.filter((item):item is Extract<TrainingLibraryItem,{kind:"course"}>=>item.kind==="course");
+  const regular = new Set(courses.filter(({course})=>course.teacher&&course.videoEntry&&course.regularTeacher).map(({course})=>trainingLibraryNameKey(course.teacher)));
+  const byUrl = new Map<string,LibraryVideo>();
+  for(const item of [...courses.filter(item=>item.course.videoEntry),...courses.filter(item=>!item.course.videoEntry)]) {
+    item.course.videos.forEach((video,index)=>{
+      const url=libraryVideoKey(video.url);
+      if(byUrl.has(url))return;
+      const teacher=video.teacher||item.course.teacher;
+      byUrl.set(url,{url,title:video.title || (item.course.videos.length>1?`${item.name} · ${index+1}`:item.name),...(teacher?{teacher}:{}),group:regular.has(trainingLibraryNameKey(teacher))?trainingLibraryNameKey(teacher):"",...(item.course.videoEntry?{entryId:item.id}:{})});
+    });
+  }
+  return [...byUrl.values()];
+}
+
+export function appendTrainingVideos(existing: TrainingVideoRef[], addition: TrainingVideoRef[]) {
+  const seen=new Set(existing.map(video=>libraryVideoKey(video.url)));
+  const added:TrainingVideoRef[]=[];
+  for(const video of addition) {
+    const key=libraryVideoKey(video.url);
+    if(seen.has(key)||!key||existing.length+added.length>=8)continue;
+    seen.add(key);added.push({url:key,...(video.title?{title:video.title}:{}),...(video.teacher?{teacher:video.teacher}:{})});
+  }
+  return added;
 }
 
 // Copy records without importing IDs, completion state, or a link back to the template.

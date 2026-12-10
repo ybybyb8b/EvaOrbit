@@ -2085,6 +2085,12 @@ html[data-mode="dark"] .eo-disclosure { --disclosure-header:color-mix(in srgb,va
 .eo-disclosure-leading { flex-shrink:0;display:flex;align-items:center;padding-left:6px; }
 .eo-disclosure-trigger { flex:1;min-width:0;min-height:56px;display:flex;align-items:center;gap:12px;margin:0;padding:14px;border:0;border-radius:12px;background:transparent;color:var(--text-primary);font:inherit;text-align:left;cursor:pointer; }
 .eo-disclosure-leading + .eo-disclosure-trigger { padding-left:6px; }
+/* Expanded headers meet the content edge; the outside of the card stays rounded. */
+.eo-disclosure[data-expanded="true"] > .eo-disclosure-header,
+.eo-disclosure[data-expanded="true"] > .eo-disclosure-header > .eo-disclosure-trigger {
+  border-end-start-radius:0;
+  border-end-end-radius:0;
+}
 .eo-disclosure-copy { flex:1;min-width:0;display:grid;gap:5px; }
 .eo-disclosure-title { font-size:14px;font-weight:600;line-height:1.5;overflow-wrap:anywhere; }
 .eo-disclosure-description { color:color-mix(in srgb,var(--text-primary) 50%,var(--text-secondary));font-size:12px;line-height:1.5;overflow-wrap:anywhere; }
@@ -2137,7 +2143,7 @@ html[data-mode="dark"] .eo-disclosure { --disclosure-header:color-mix(in srgb,va
 }
 .training-plan-workout-picker { gap:20px; }
 .training-workout-options { display:grid;gap:8px; }
-.training-flat-picker > .eo-disclosure-content > .eo-disclosure-clip > .eo-disclosure-body { background:transparent;box-shadow:none;padding-top:8px; }
+.training-flat-picker > .eo-disclosure-content > .eo-disclosure-clip > .eo-disclosure-body { box-shadow:none;padding-top:8px; }
 .training-flat-picker .training-workout-options { gap:2px; }
 .training-picker-row { position:relative;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:44px;padding:6px 4px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--text-primary);text-align:start;font:inherit;cursor:pointer; }
 .training-picker-row > span { display:grid;flex:1;min-width:0;overflow-wrap:anywhere; }
@@ -2155,6 +2161,7 @@ html[data-mode="dark"] .eo-disclosure { --disclosure-header:color-mix(in srgb,va
 }
 .training-exercise-batch-footer { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary); }
 .training-exercise-batch-footer .button { min-height:44px;min-width:7em; }
+html[data-design-theme="spectrum"][data-mode] .form-sheet-panel .training-exercise-batch-footer > .button:enabled { background:color-mix(in srgb,var(--text-primary) 12%,var(--disclosure-body));box-shadow:none; }
 .training-workout-options .training-log-main { padding:16px;border-radius:12px;background:rgb(var(--surface-tint-rgb) / .42); }
 .training-workout-options .training-log-main strong { font-size:14px; }
 .training-workout-options .training-log-main small { font-size:12px; }

@@ -14,7 +14,7 @@ import { FormSheet, scrollFormSheetField } from "@/components/form-sheet";
 import { useLocale } from "@/components/locale-controller";
 import { compactDateTimePayload, compactDateTimeValue, currentLocalDate, DateTimeField } from "@/components/date-time-field";
 import { invalidateCachedJson } from "@/lib/client-json-cache";
-import { TRAINING_BODY_PARTS, type TrainingBodyPart, type TrainingInputSuggestions, type TrainingLog, type TrainingType, type TrainingExercisePreset } from "@/lib/types";
+import { TRAINING_BODY_PARTS, type TrainingBodyPart, type TrainingInputSuggestions, type TrainingLog, type TrainingType, type TrainingExercisePreset, type TrainingVideoRef } from "@/lib/types";
 import type { TrainingPlan, TrainingSessionDetails } from "@/lib/types";
 import { TrainingWorkoutSummary } from "./training-workout-summary";
 import { TrainingExercises } from "./training-exercises";
@@ -22,6 +22,7 @@ import { useTrainingSuggestions } from "./use-training-suggestions";
 import { trainingDayDraft } from "@/lib/training-plan";
 
 import { TrainingLibraryPicker } from "./training-library";
+import { TrainingVideoQuickAdd } from "./training-video-picker";
 import styles from "./training-log-editor.module.css";
 import { applyTrainingCourse, type AppliedCourse } from "@/lib/training-course-application";
 import { type TrainingLibraryItem } from "@/lib/training-library";
@@ -87,6 +88,9 @@ export function TrainingLogEditor({ compact = false, record, initialDate, initia
   const typeLabel = (type: TrainingType) => trainingTypeLabels[type][english ? "en" : "zh"];
   const bodyPartLabel = (part: TrainingBodyPart) => trainingBodyPartLabels[part][english ? "en" : "zh"];
   function toggleBodyPart(bodyPart: TrainingBodyPart) { setAreasInvalid(false); setDraft((current) => ({ ...current, bodyParts: current.bodyParts.includes(bodyPart) ? current.bodyParts.filter((item) => item !== bodyPart) : [...current.bodyParts, bodyPart] })); }
+  function addVideos(items:TrainingVideoRef[]) {
+    setDraft(current=>({...current,sessionDetails:{...current.sessionDetails,videos:[...current.sessionDetails.videos,...items.map(video=>({...video,completed:false}))]}}));
+  }
   function addLibraryExercises(items: TrainingExercisePreset[]) {
     setDraft(current=>({...current,sessionDetails:{...current.sessionDetails,exercises:reuseTrainingExercises(current.sessionDetails.exercises,items)}}));
   }
@@ -142,10 +146,10 @@ export function TrainingLogEditor({ compact = false, record, initialDate, initia
   const typeField = (<div className="field" ref={typeControl}><span>{english ? "Training type" : "训练类型"}</span><ChoiceSelect value={typeNeedsChoice?"":draft.trainingType} onChange={(event) => { if (!event.target.value) return; explicitType.current=true; setTypeNeedsChoice(false); setDraft({ ...draft, trainingType: event.target.value as TrainingType }); }}>{typeNeedsChoice&&<option value="">{t("Choose type","选择类型")}</option>}{Object.keys(trainingTypeLabels).map((value) => <option value={value} key={value}>{typeLabel(value as TrainingType)}</option>)}</ChoiceSelect></div>);
   const durationField = (<label className="field"><span>{english ? "Duration (min)" : "时长（分钟）"} <small>{english ? "Optional" : "可选"}</small></span><input type="number" min="1" max="1440" step="1" placeholder={compact ? t("e.g. 30", "\u5982 30") : undefined} value={draft.durationMinutes} onChange={(event) => setDraft({ ...draft, durationMinutes: event.target.value })} /></label>);
   const bodyFields = (<fieldset className="training-body-field" ref={areas} aria-invalid={areasInvalid || undefined} aria-describedby={areasInvalid ? datePanelId+"-area-error" : undefined}><legend>{english ? "Training areas" : "训练部位"}</legend><div className="training-body-parts">{TRAINING_BODY_PARTS.map((bodyPart) => <button type="button" key={bodyPart} className={draft.bodyParts.includes(bodyPart) ? "active" : ""} aria-pressed={draft.bodyParts.includes(bodyPart)} data-form-change onClick={() => toggleBodyPart(bodyPart)}>{bodyPartLabel(bodyPart)}</button>)}</div>{areasInvalid && <p id={datePanelId+"-area-error"} role="alert" className="training-area-error">{areaError}</p>}</fieldset>);
-  const templateFields = (<div className="form-grid training-form-grid"><div className="field"><span>{english ? "Teacher" : "老师"} <small>{english ? "Optional" : "可选"}</small></span><SuggestedInput suggestionLabel={english ? "Teacher" : "老师"} suggestions={suggestions.teachers} suggestionActions={candidates.actions("teacher")} maxLength={120} value={draft.teacher} onValueChange={nextValue => setDraft({ ...draft, teacher: nextValue })} /></div><div className="field"><span>{english ? "Course" : "课程"} <small>{english ? "Optional" : "可选"}</small></span><SuggestedInput suggestionLabel={english ? "Course" : "课程"} suggestions={suggestions.courses} suggestionActions={candidates.actions("course")} maxLength={160} value={draft.course} onValueChange={nextValue => setDraft({ ...draft, course: nextValue })} /></div></div>);
+  const templateFields = Boolean(initialDraft.teacher || initialDraft.course || draft.teacher || draft.course) && (<div className="form-grid training-form-grid"><div className="field"><span>{english ? "Teacher" : "老师"} <small>{english ? "Optional" : "可选"}</small></span><SuggestedInput suggestionLabel={english ? "Teacher" : "老师"} suggestions={suggestions.teachers} maxLength={120} value={draft.teacher} onValueChange={nextValue => setDraft({ ...draft, teacher: nextValue })} /></div><div className="field"><span>{english ? "Course" : "课程"} <small>{english ? "Optional" : "可选"}</small></span><SuggestedInput suggestionLabel={english ? "Course" : "课程"} suggestions={suggestions.courses} maxLength={160} value={draft.course} onValueChange={nextValue => setDraft({ ...draft, course: nextValue })} /></div></div>);
   const completion = <>{sessionItems.length > 0 && <div className="training-session-complete"><span>{english ? "Completed" : "已完成"} {completedItems} / {sessionItems.length}</span><button type="button" className="button secondary" data-form-change disabled={allCompleted} onClick={() => setDraft(current => ({ ...current, sessionDetails: { ...current.sessionDetails, exercises: current.sessionDetails.exercises.map(item => ({ ...item, completedSets: item.sets ?? 0, completed: true })), videos: current.sessionDetails.videos.map(item => ({ ...item, completed: true })) } }))}>{allCompleted ? english ? "All marked complete" : "已全部标记完成" : english ? "Complete all as planned" : "全部按计划完成"}</button></div>}</>;
   const exerciseFields = (<TrainingExercises title={english ? "Training content" : "训练内容"} items={draft.sessionDetails.exercises} recording flat={compact} suggestionActions={candidates.actions("exercise")} suggestions={suggestions.exercises ?? []} presets={suggestions.exercisePresets ?? []} previous={suggestions.previousExercises ?? []} onChange={exercises => setDraft(current => ({ ...current, sessionDetails: { ...current.sessionDetails, exercises } }))}>
-      {draft.sessionDetails.videos.length > 0 && <section className="training-session-videos"><div className="training-plan-links-heading"><span>{english ? "Video practice" : "视频跟练"}</span></div>{draft.sessionDetails.videos.map((video, index) => <div className="training-session-video" key={index}><label className="training-exercise-check"><input type="checkbox" checked={video.completed} onChange={event => setDraft(current => ({ ...current, sessionDetails: { ...current.sessionDetails, videos: current.sessionDetails.videos.map((item, i) => i === index ? { ...item, completed: event.target.checked } : item) } }))} />{video.title || `${english ? 'Video ' : '视频 '}${index + 1}`} </label><a href={video.url} target="_blank" rel="noopener noreferrer">{english ? 'Open video' : '打开视频'}</a></div>)}</section>}
+      {draft.sessionDetails.videos.length > 0 && <section className="training-session-videos"><div className="training-plan-links-heading"><span>{english ? "Video practice" : "视频跟练"}</span></div>{draft.sessionDetails.videos.map((video, index) => <div className="training-session-video" key={index}><label className="training-exercise-check"><input type="checkbox" checked={video.completed} onChange={event => setDraft(current => ({ ...current, sessionDetails: { ...current.sessionDetails, videos: current.sessionDetails.videos.map((item, i) => i === index ? { ...item, completed: event.target.checked } : item) } }))} />{video.title || `${english ? 'Video ' : '视频 '}${index + 1}`}{video.teacher&&<small>{video.teacher}</small>}</label><button type="button" className="text-button" data-form-change aria-label={t(`Remove video ${index+1}`,`删除视频 ${index+1}`)} onClick={()=>setDraft(current=>({...current,sessionDetails:{...current.sessionDetails,videos:current.sessionDetails.videos.filter((_,i)=>i!==index)}}))}>{t("Remove","移除")}</button><a href={video.url} target="_blank" rel="noopener noreferrer">{english ? 'Open video' : '打开视频'}</a></div>)}</section>}
       </TrainingExercises>);
   const descriptionField = (<label className="field wide"><span>{english ? "Training description" : "训练内容补充"}</span><textarea rows={2} maxLength={5000} placeholder={english ? "Only add anything the exercises above do not cover" : "上面的动作未涵盖的内容，再补充在这里"} value={draft.trainingContent} onChange={event => setDraft({ ...draft, trainingContent: event.target.value })} /></label>);
   const writtenField = <Disclosure className="training-content-description" defaultOpen={Boolean(record?.trainingContent)} title={t("Written description (optional)","文字补充（可选）")}>{descriptionField}</Disclosure>;
@@ -161,8 +165,8 @@ export function TrainingLogEditor({ compact = false, record, initialDate, initia
       {bodyFields}
       {workoutPicker}
       <div className={styles.exerciseGroup}>
-        <TrainingLibraryPicker onSelect={applyTemplate} exercises={draft.sessionDetails.exercises} onExercises={addLibraryExercises} />
-        {exerciseFields}{completion}
+        <TrainingLibraryPicker onSelect={applyTemplate} exercises={draft.sessionDetails.exercises} onExercises={addLibraryExercises} videos={draft.sessionDetails.videos} onVideos={addVideos} />
+        {exerciseFields}<TrainingVideoQuickAdd existing={draft.sessionDetails.videos} onAdd={addVideos}/>{completion}
       </div>
       {templateFields}
       {notesField}
@@ -186,8 +190,9 @@ export function TrainingLogEditor({ compact = false, record, initialDate, initia
       {templateFields}
       </div></Disclosure>
       {completion}
-      <TrainingLibraryPicker exercisesOnly={Boolean(record?.workout)} onSelect={applyTemplate} exercises={draft.sessionDetails.exercises} onExercises={addLibraryExercises} />
+      <TrainingLibraryPicker hideLegacy={Boolean(record?.workout)} onSelect={applyTemplate} exercises={draft.sessionDetails.exercises} onExercises={addLibraryExercises} videos={draft.sessionDetails.videos} onVideos={addVideos} />
       {exerciseFields}
+      <TrainingVideoQuickAdd existing={draft.sessionDetails.videos} onAdd={addVideos}/>
       {draft.sessionDetails.plan && <Disclosure className="training-session-reference" title={english ? "Plan reference" : "计划参考"} description={`Day ${draft.sessionDetails.plan.dayNumber}｜${draft.sessionDetails.plan.dayName}`}>{draft.sessionDetails.plan.content && <p>{draft.sessionDetails.plan.content}</p>}</Disclosure>}
       {writtenField}
 

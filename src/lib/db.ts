@@ -1,4 +1,4 @@
-import { trainingLibraryNameKey } from "./training-library.ts";
+import { trainingLibraryStorageKey } from "./training-library.ts";
 import { normalizeNavigationOrder } from "./navigation-order";
 import { ValidationError } from "./validation";
 import { isDeepStrictEqual } from "node:util";
@@ -2102,7 +2102,7 @@ export function listTrainingLibrary() {
   return database.prepare("SELECT id,payload FROM training_library ORDER BY kind,name_key,id").all().map(trainingLibraryRow);
 }
 export function saveTrainingLibraryItem(id: number | null, item: import("./training-library").TrainingLibraryInput) {
-  const params = [item.kind, trainingLibraryNameKey(item.name), JSON.stringify(item)];
+  const params = [item.kind, trainingLibraryStorageKey(item), JSON.stringify(item)];
   try {
     const row = id === null
       ? database.prepare("INSERT INTO training_library(kind,name_key,payload) VALUES(?,?,?) RETURNING id,payload").get(...params)

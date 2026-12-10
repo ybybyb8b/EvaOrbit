@@ -9,7 +9,7 @@ import { ChoiceSelect } from "@/components/choice-select";
 import { FormSheet } from "@/components/form-sheet";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
-import { TRAINING_BODY_PARTS, type TrainingInputSuggestions, type TrainingPlan, type TrainingPlanDay, type TrainingType, type TrainingExercisePreset } from "@/lib/types";
+import { TRAINING_BODY_PARTS, type TrainingInputSuggestions, type TrainingPlan, type TrainingPlanDay, type TrainingType, type TrainingExercisePreset, type TrainingVideoRef } from "@/lib/types";
 import { parseTrainingPlanWrite, retainedTrainingDay, trainingTemplate } from "@/lib/training-plan";
 import { trainingBodyPartLabels, trainingTypeLabels } from "./training-log-editor";
 import { TrainingExercises } from "./training-exercises";
@@ -45,8 +45,16 @@ export function TrainingPlanEditor({ plan, exerciseSuggestions = [], suggestions
   function addLibraryExercises(day:TrainingPlanDay,items:TrainingExercisePreset[]) {
     updateDay(day.id,{exercises:reuseTrainingExercises(dayExercises(day),items).map(({id,name,sets,target,phase})=>({id,name,sets,target,phase}))});
   }
+  function dayVideos(day:TrainingPlanDay) {
+    return day.videoUrls.filter(url=>url.trim()).map(url=>({url,...(day.videoTitles?.[url]?{title:day.videoTitles[url]}:{}),...(day.videoTeachers?.[url]?{teacher:day.videoTeachers[url]}:{})}));
+  }
+  function addVideos(day:TrainingPlanDay,items:TrainingVideoRef[]) {
+    updateDay(day.id,{videoUrls:[...day.videoUrls.filter(url=>url.trim()),...items.map(video=>video.url)],
+      videoTitles:{...day.videoTitles,...Object.fromEntries(items.flatMap(video=>video.title?[[video.url,video.title]]:[]))},
+      videoTeachers:{...day.videoTeachers,...Object.fromEntries(items.flatMap(video=>video.teacher?[[video.url,video.teacher]]:[]))}});
+  }
   function applyTemplate(day:TrainingPlanDay,item:Extract<TrainingLibraryItem,{kind:"course"}>) {
-    const videos = day.videoUrls.filter(url=>url.trim()).map(url=>({url,...(day.videoTitles?.[url]?{title:day.videoTitles[url]}:{}),completed:false}));
+    const videos = dayVideos(day).map(video=>({...video,completed:false}));
     const result = applyTrainingCourse({trainingType:day.trainingType,durationMinutes:day.durationMinutes,teacher:day.courseTeacher??"",notes:day.content,bodyParts:day.bodyParts,exercises:dayExercises(day),videos},item.course,appliedCourses.current.get(day.id),explicitTypes.current.has(day.id));
     if(!result) { setErrorDayId(day.id);setError(t("This course exceeds the exercise or video limit. Remove a few items and try again.","加入这门课会超过动作或视频上限，请先移除部分项目。"));return; }
     setError("");setErrorDayId(null);
@@ -54,9 +62,10 @@ export function TrainingPlanEditor({ plan, exerciseSuggestions = [], suggestions
     const {trainingType,durationMinutes,teacher,notes,bodyParts,exercises}=result.next;
     const videoUrls=result.next.videos.map(video=>video.url);
     const videoTitles=Object.fromEntries(result.next.videos.flatMap(video=>video.title?[[video.url,video.title]]:[]));
+    const videoTeachers=Object.fromEntries(result.next.videos.flatMap(video=>video.teacher?[[video.url,video.teacher]]:[]));
     const autoName=!day.name || day.name===autoDayNames.current.get(day.id);
     if (autoName) autoDayNames.current.set(day.id,item.name);
-    updateDay(day.id,{name:autoName?item.name:day.name,courseName:item.name,courseTeacher:teacher,trainingType,durationMinutes,bodyParts,content:notes,videoUrls,videoTitles,exercises:exercises.map(({id,name,sets,target,phase})=>({id,name,sets,target,phase}))});
+    updateDay(day.id,{name:autoName?item.name:day.name,courseName:item.name,courseTeacher:teacher,trainingType,durationMinutes,bodyParts,content:notes,videoUrls,videoTitles,videoTeachers,exercises:exercises.map(({id,name,sets,target,phase})=>({id,name,sets,target,phase}))});
   }
   function replaceDays(days: TrainingPlanDay[]) {
     setDraft(current => ({ ...current, days, currentDayId: retainedTrainingDay(current.days, days, current.currentDayId) }));
@@ -122,11 +131,11 @@ export function TrainingPlanEditor({ plan, exerciseSuggestions = [], suggestions
           <label className="field"><span>{t("Training type", "训练类型")}</span><ChoiceSelect value={day.trainingType} onChange={event => { explicitTypes.current.add(day.id); updateDay(day.id, { trainingType: event.target.value as TrainingType }); }}>{Object.entries(trainingTypeLabels).map(([value, labels]) => <option key={value} value={value}>{labels[english ? "en" : "zh"]}</option>)}</ChoiceSelect></label>
           <fieldset className="training-body-field"><legend>{t("Training areas", "训练部位")}</legend><div className="training-body-parts">{TRAINING_BODY_PARTS.map(part => <button type="button" key={part} className={day.bodyParts.includes(part) ? "active" : ""} aria-pressed={day.bodyParts.includes(part)} data-form-change onClick={() => updateDay(day.id, { bodyParts: day.bodyParts.includes(part) ? day.bodyParts.filter(item => item !== part) : [...day.bodyParts, part] })}>{trainingBodyPartLabels[part][english ? "en" : "zh"]}</button>)}</div></fieldset>
           <label className="field"><span>{t("Training content", "训练内容")}</span><textarea rows={3} maxLength={2500} value={day.content} onChange={event => updateDay(day.id, { content: event.target.value })} /></label>
-          <TrainingLibraryPicker onSelect={item=>applyTemplate(day,item)} exercises={dayExercises(day)} onExercises={items=>addLibraryExercises(day,items)} />
+          <TrainingLibraryPicker onSelect={item=>applyTemplate(day,item)} exercises={dayExercises(day)} onExercises={items=>addLibraryExercises(day,items)} videos={dayVideos(day)} onVideos={videos=>addVideos(day,videos)} />
           {day.courseName&&<div className="training-plan-links-heading"><span>{t("Course","课程")} · {day.courseName}</span><button type="button" className="text-button" data-form-change onClick={()=>updateDay(day.id,{courseName:"",courseTeacher:""})}>{t("Clear course label","清除课程名称")}</button></div>}
-          <TrainingExercises suggestionActions={candidates.actions("exercise")} items={(day.exercises ?? []).map(exercise => ({ ...exercise, completedSets: 0, completed: false }))} suggestions={[...new Set([...(candidates.data.exercises ?? []), ...draft.days.flatMap(item => (item.exercises ?? []).map(exercise => exercise.name)).filter(name => name.trim() && !candidates.excludedExercises.has(suggestionValue(name)))])]} onChange={items => updateDay(day.id, { exercises: items.map(({ id, name, sets, target, phase }) => ({ id, name, sets, target, ...(phase === undefined ? {} : { phase }) })) })} />
+          <TrainingExercises presets={candidates.data.exercisePresets ?? []} suggestionActions={candidates.actions("exercise")} items={(day.exercises ?? []).map(exercise => ({ ...exercise, completedSets: 0, completed: false }))} suggestions={[...new Set([...(candidates.data.exercises ?? []), ...draft.days.flatMap(item => (item.exercises ?? []).map(exercise => exercise.name)).filter(name => name.trim() && !candidates.excludedExercises.has(suggestionValue(name)))])]} onChange={items => updateDay(day.id, { exercises: items.map(({ id, name, sets, target, phase }) => ({ id, name, sets, target, ...(phase === undefined ? {} : { phase }) })) })} />
           <div className="field training-plan-links"><div className="training-plan-links-heading"><span>{t("Video links", "视频链接")} <small>{t("Optional", "可选")}</small></span>{day.videoUrls.length > 0 && <small>{day.videoUrls.length}/8</small>}</div>
-            {day.videoUrls.map((url, videoIndex) => <div className="training-plan-link-row" key={videoIndex}><TrainingVideoField url={url} title={day.videoTitles?.[url]} label={`${t("Video link", "视频链接")} ${videoIndex + 1}`} onChange={(value, title) => setDraft(current => ({ ...current, days: current.days.map(item => item.id === day.id ? { ...item, videoUrls: item.videoUrls.map((previous, i) => i === videoIndex ? value : previous), videoTitles: { ...item.videoTitles, [value]: title ?? "" } } : item) }))} onResolved={(source, title) => setDraft(current => ({ ...current, days: current.days.map(item => item.id === day.id && item.videoUrls.includes(source) ? { ...item, videoTitles: { ...item.videoTitles, [source]: title } } : item) }))} /><button type="button" className="icon-button subtle" aria-label={`${t("Remove video link", "删除视频链接")} ${videoIndex + 1}`} data-form-change onClick={() => updateDay(day.id, { videoUrls: day.videoUrls.filter((_, i) => i !== videoIndex) })}><Icon name="close" /></button></div>)}
+            {day.videoUrls.map((url, videoIndex) => <div className="training-plan-link-row" key={videoIndex}><div>{day.videoTeachers?.[url]&&<small>{day.videoTeachers[url]}</small>}<TrainingVideoField url={url} title={day.videoTitles?.[url]} label={`${t("Video link", "视频链接")} ${videoIndex + 1}`} onChange={(value, title) => setDraft(current => ({ ...current, days: current.days.map(item => item.id === day.id ? { ...item, videoUrls: item.videoUrls.map((previous, i) => i === videoIndex ? value : previous), videoTitles: { ...item.videoTitles, [value]: title ?? "" } } : item) }))} onResolved={(source, title) => setDraft(current => ({ ...current, days: current.days.map(item => item.id === day.id && item.videoUrls.includes(source) ? { ...item, videoTitles: { ...item.videoTitles, [source]: title } } : item) }))} /></div><button type="button" className="icon-button subtle" aria-label={`${t("Remove video link", "删除视频链接")} ${videoIndex + 1}`} data-form-change onClick={() => updateDay(day.id, { videoUrls: day.videoUrls.filter((_, i) => i !== videoIndex) })}><Icon name="close" /></button></div>)}
             <button type="button" className="text-button training-plan-add-link" disabled={day.videoUrls.length >= 8} data-form-change onClick={() => updateDay(day.id, { videoUrls: [...day.videoUrls, ""] })}><Icon name="plus" />{t("Add video link", "添加视频链接")}</button>
           </div>
           <div className="training-plan-day-actions"><div>

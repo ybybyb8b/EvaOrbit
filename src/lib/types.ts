@@ -599,6 +599,7 @@ export interface TrainingPlanDay {
   content: string;
   videoUrls: string[];
   videoTitles?: Record<string, string>;
+  videoTeachers?: Record<string, string>;
   exercises?: TrainingExercise[];
 }
 export interface TrainingExercise {
@@ -613,11 +614,12 @@ export interface TrainingExerciseLog extends TrainingExercise {
   completedSets: number;
   completed: boolean;
 }
+export type TrainingVideoRef = { url: string; title?: string; teacher?: string };
 export interface TrainingSessionDetails {
   plan: { name: string; dayName: string; dayNumber: number; content: string } | null;
   workoutLogIds?: number[];
   exercises: TrainingExerciseLog[];
-  videos: { url: string; title?: string; completed: boolean }[];
+  videos: (TrainingVideoRef & { completed: boolean })[];
 }
 export interface TrainingPlan {
   name: string;

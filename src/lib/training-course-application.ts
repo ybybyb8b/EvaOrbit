@@ -34,7 +34,7 @@ export function applyTrainingCourse(current: Draft, course: TrainingCourseTempla
   apply("bodyParts", course.bodyParts, !current.bodyParts.length, []);
 
   const keptExercises = current.exercises.filter(row => !previous?.exercises.some(old => old.id === row.id && old.name === row.name && old.sets === row.sets && old.target === row.target && (old.phase ?? "training") === (row.phase ?? "training") && old.completed === row.completed && old.completedSets === row.completedSets));
-  const keptVideos = current.videos.filter(row => !previous?.videos.some(old => old.url === row.url && old.title === row.title && old.completed === row.completed));
+  const keptVideos = current.videos.filter(row => !previous?.videos.some(old => old.url === row.url && old.title === row.title && old.teacher === row.teacher && old.completed === row.completed));
   const pendingExercises = new Set(course.exercises.map(trainingExerciseKey));
   for (const row of keptExercises) pendingExercises.delete(trainingExerciseKey(row));
   const pendingVideos = course.videos.filter(row => !keptVideos.some(old => old.url === row.url));

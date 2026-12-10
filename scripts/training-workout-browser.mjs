@@ -206,8 +206,8 @@ try {
   await page.locator('.training-workout-summary').waitFor();
   assert.equal(await dialog.getByRole('textbox',{name:/Notes/}).inputValue(),sources[0].notes);
   assert.equal(await dialog.getByLabel('Duration (min)').count(),0);
-  await dialog.getByRole('button',{name:'Pick from exercise library',exact:true}).click();
-  assert.equal(await dialog.getByRole('button',{name:'Courses',exact:true}).count(),0);
+  await dialog.getByRole('button',{name:'Pick from training library',exact:true}).click();
+  assert.equal(await dialog.getByRole('button',{name:'Legacy courses',exact:true}).count(),0);
   await dialog.getByRole('checkbox',{name:/Fixture plank/}).click();
   await dialog.getByRole('checkbox',{name:/Fixture row/}).click();
   await dialog.getByRole('button',{name:'Add selected (2)',exact:true}).click();

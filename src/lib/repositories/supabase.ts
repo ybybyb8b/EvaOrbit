@@ -1,4 +1,4 @@
-import { trainingLibraryNameKey, type TrainingLibraryItem } from "../training-library";
+import { trainingLibraryStorageKey, type TrainingLibraryItem } from "../training-library";
 import { normalizeNavigationOrder } from "../navigation-order";
 import "server-only";
 import { colorCalendarRecords, type CalendarColorBinding } from "../calendar-colors";
@@ -380,7 +380,7 @@ function buildSupabaseRepository(client: SupabaseClient, userId: string, agent?:
       }
     },
     async saveTrainingLibraryItem(id,item) {
-      const row = { kind:item.kind, name_key:trainingLibraryNameKey(item.name), payload:item };
+      const row = { kind:item.kind, name_key:trainingLibraryStorageKey(item), payload:item };
       const target = client.from("training_library");
       const {data,error} = await (id===null ? target.insert({...row,user_id:userId}) : target.update(row).eq("user_id",userId).eq("id",id)).select("id,payload").maybeSingle();
       if(error?.code==="23505")throw new ConflictError("训练库中已有同名条目");

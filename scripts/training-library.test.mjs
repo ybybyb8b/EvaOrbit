@@ -10,7 +10,7 @@ process.env.EVAORBIT_DATA_BACKEND="sqlite";
 process.env.EVAORBIT_SQLITE_PATH=path.join(directory,"library.db");
 process.env.VERCEL="";
 register("./typescript-test-loader.mjs",import.meta.url);
-const { parseTrainingLibraryItem,copyTrainingLibraryCourse,searchTrainingLibrary } = await import("../src/lib/training-library.ts");
+const { parseTrainingLibraryItem,copyTrainingLibraryCourse,searchTrainingLibrary,libraryVideos,appendTrainingVideos } = await import("../src/lib/training-library.ts");
 const {applyTrainingCourse}=await import("../src/lib/training-course-application.ts");
 const { getRepository } = await import("../src/lib/repositories/index.ts");
 const { parseTrainingPlanWrite,trainingDayDraft,trainingTemplate }=await import("../src/lib/training-plan.ts");
@@ -48,6 +48,29 @@ test("replacing a course removes its untouched values and preserves explicit edi
   assert.equal(optional.course.trainingType,null);
   assert.equal(applyTrainingCourse(changed.next,optional.course,changed.applied).next.teacher,"");
   assert.equal(applyTrainingCourse({...base,exercises:Array.from({length:30},(_,i)=>({id:String(i),name:"Manual "+i,sets:null,target:"",completed:false,completedSets:0}))},next.course),null);
+});
+
+test("independent videos keep one teacher, group explicitly and preserve snapshots",async()=>{
+  const repository=await getRepository();
+  const entry=(url,teacher,regularTeacher,caption="Same display title")=>parseTrainingLibraryItem({kind:"course",name:caption,course:{videoEntry:true,teacher,regularTeacher,videos:[{url}]}});
+  const first=entry("https://www.bilibili.com/video/BV1xx411c7mD?spm=1","Coach A",true);
+  const second=entry("https://example.test/discovery","Guest",false);
+  const a=await repository.saveTrainingLibraryItem(null,first);
+  const b=await repository.saveTrainingLibraryItem(null,second);
+  await assert.rejects(repository.saveTrainingLibraryItem(null,entry("https://www.bilibili.com/video/BV1xx411c7mD","Other",true,"Different title")));
+  const grouped=libraryVideos(await repository.listTrainingLibrary());
+  assert.equal(grouped.find(row=>row.entryId===a.id).group,"coach a");
+  assert.equal(grouped.find(row=>row.entryId===b.id).group,"");
+  const additions=appendTrainingVideos([{url:"https://www.bilibili.com/video/BV1xx411c7mD"}],grouped);
+  assert.deepEqual(additions,[{url:"https://example.test/discovery",title:"Same display title",teacher:"Guest"}]);
+  const plan=trainingTemplate();
+  plan.days[0]={...plan.days[0],videoUrls:["https://example.test/discovery"],videoTeachers:{"https://example.test/discovery":"Guest"}};
+  const parsed=parseTrainingPlanWrite({...plan,expectedVersion:0});
+  assert.equal(trainingDayDraft(parsed).sessionDetails.videos[0].teacher,"Guest");
+  const log=parseNewTrainingLog({occurredAt:"2026-12-09T06:00:00Z",bodyParts:["核心"],sessionDetails:{plan:null,exercises:[],videos:additions}});
+  assert.equal(log.sessionDetails.videos[0].teacher,"Guest");
+  await repository.deleteTrainingLibraryItem(a.id);await repository.deleteTrainingLibraryItem(b.id);
+  assert.throws(()=>parseTrainingLibraryItem({kind:"exercise",name:"Bad photo",exercise:{image:"data:image/svg+xml;base64,AAAA"}}));
 });
 
 test("SQLite create, search, edit and delete leave copied sessions and plans intact",async()=>{
