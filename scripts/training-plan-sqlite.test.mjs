@@ -89,6 +89,23 @@ test("SQLite training completion is atomic, idempotent, version-safe and preserv
       assert.throws(() => db.prepare("UPDATE training_plans SET current_day_id='missing'").run());
       assert.throws(() => db.prepare("UPDATE training_plans SET days=?,current_day_id='missing'").run(JSON.stringify(initial.days)));
       plan = await r.saveTrainingPlan({ ...initial, expectedVersion: plan.version });
+      const sourceIds = [];
+      for (const notes of ['Watch A', 'Watch B']) {
+        const source = await r.createTrainingLog({ ...log, notes });
+        db.prepare('UPDATE training_logs SET workout=? WHERE id=?').run(JSON.stringify({sampleId:randomUUID()}),source.id);
+        sourceIds.push(source.id);
+      }
+      const sourceRows = await Promise.all(sourceIds.map(id => r.getTrainingLog(id)));
+      const linkedLog = parseNewTrainingLog({ ...log, sessionDetails: { ...log.sessionDetails, plan:null, workoutLogIds:sourceIds } });
+      const linkedTemporary = await createTrainingLog(linkedLog);
+      assert.deepEqual(await r.getTrainingPlan(),plan,'a temporary group does not advance the plan');
+      const linkedRequest = {expectedVersion:plan.version,dayId:plan.currentDayId,requestKey:randomUUID(),log:linkedLog};
+      const linkedCompletion = await r.completeTrainingPlan(linkedRequest);
+      plan = linkedCompletion.plan;
+      assert.deepEqual(await Promise.all(sourceIds.map(id => r.getTrainingLog(id))),sourceRows);
+      assert.deepEqual(linkedCompletion.log.sessionDetails.workoutLogIds,sourceIds);
+      assert.equal((await r.completeTrainingPlan(linkedRequest)).log.id,linkedCompletion.log.id);
+      await assert.rejects(r.completeTrainingPlan({...linkedRequest,expectedVersion:plan.version,dayId:plan.currentDayId,requestKey:randomUUID()}),/已用于/);
       const resources = emptyBackupResources();
       for (const table of BACKUP_TABLES) resources[table] = db.prepare('SELECT * FROM "' + table + '"').all().map(row => sanitizeExportRow(table,row));
       const backupPath = process.env.EVAORBIT_SQLITE_PATH + '.backup.json';
@@ -97,6 +114,8 @@ test("SQLite training completion is atomic, idempotent, version-safe and preserv
       assert.equal(restored.status,0,restored.stderr || restored.stdout);
       assert.deepEqual(await r.getTrainingPlan(),plan,'backup restore preserves the current plan, cursor and version');
       assert.deepEqual((await r.getTrainingLog(ordinary.id)).sessionDetails,log.sessionDetails,'backup restore preserves actual sets and video completion');
+      assert.deepEqual((await r.getTrainingLog(linkedTemporary.id)).sessionDetails.workoutLogIds,sourceIds,'backup restore preserves linked source identities');
+      assert.deepEqual(await Promise.all(sourceIds.map(id => r.getTrainingLog(id))),sourceRows);
       assert.deepEqual(await r.listTrainingSuggestionExclusions(), [{ kind: "exercise", value: "划船" }]);
       await r.setTrainingSuggestionExcluded({ kind: "exercise", value: "划船" }, false);
       assert.deepEqual(await r.listTrainingSuggestionExclusions(), []);

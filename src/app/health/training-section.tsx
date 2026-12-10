@@ -1,27 +1,40 @@
 "use client";
 import { Disclosure } from "@/components/disclosure";
 import {useFormPreview} from "@/components/form-preview";
-import {useHealthData} from "@/components/health-data-context";
+import {HealthLink, useHealthData} from "@/components/health-data-context";
 import { ErrorNotice } from "@/components/error-notice";
 import { useServerDataState, useDataRefresh } from "@/components/use-data-refresh";
 import { PageLogAction } from "@/components/bottom-log-core";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
 import { compactDateTimeValue } from "@/components/date-time-field";
 import { type TrainingBodyPart, type TrainingInputSuggestions, type TrainingLog, type TrainingType } from "@/lib/types";
 import { dateInEvaOrbit, shiftDate } from "@/lib/time";
-import { TrainingLogEditor, trainingBodyPartLabels, trainingTypeLabels, type TrainingLogDraft } from "./training-log-editor";
+import { TrainingLogEditor, trainingBodyPartLabels, trainingTypeLabels } from "./training-log-editor";
 import type { TrainingPlan } from "@/lib/types";
 import { workoutActivityLabel, workoutStatus } from "@/lib/training-workout";
 import { trainingSessionTitle } from "@/lib/training-session";
 import { TrainingPlanEditor } from "./training-plan-editor";
-import { FormSheet } from "@/components/form-sheet";
+import styles from "./training-section.module.css";
 
 function trainingMeta(log: TrainingLog, english: boolean) { return [log.occurredHasExplicitTime ? compactDateTimeValue(log.occurredAt, true).slice(11) : "", log.course || trainingSessionTitle(log.sessionDetails) || log.trainingContent, log.teacher, log.durationMinutes ? english ? `${log.durationMinutes} min` : `${log.durationMinutes} 分钟` : ""].filter(Boolean).join(" · "); }
 
-import { TrainingLibraryManager } from "./training-library";
+
+
+const planOpenPreference = "evaorbit.trainingPlanOpen";
+function readPlanOpen() {
+  try { return window.localStorage.getItem(planOpenPreference) !== "false"; }
+  catch { return true; }
+}
+function subscribePlanOpen(onChange: () => void) {
+  function storageChanged(event: StorageEvent) {
+    if (event.key === planOpenPreference || event.key === null) onChange();
+  }
+  window.addEventListener("storage", storageChanged);
+  return () => window.removeEventListener("storage", storageChanged);
+}
 
 export function TrainingSection({ initial, initialRecent, initialSuggestions, initialFocused, initialPlan, today }: { initial: TrainingLog[]; initialRecent: TrainingLog[]; initialSuggestions: TrainingInputSuggestions; initialFocused?: TrainingLog; initialPlan: TrainingPlan | null; today: string }) {
   const preview=useFormPreview();
@@ -35,16 +48,13 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
   const [suggestions, setSuggestions] = useServerDataState(initialSuggestions);
   const [editing, setEditing] = useState<TrainingLog | undefined>(initialFocused);
   const [open, setOpen] = useState(Boolean(initialFocused));
-  const [libraryOpen, setLibraryOpen] = useState(false);
+
   const [plan, setPlan] = useServerDataState(initialPlan);
+  const savedPlanOpen = useSyncExternalStore(subscribePlanOpen, readPlanOpen, () => true);
+  const [planOpenFallback, setPlanOpenFallback] = useState<boolean>();
+  const planOpen = planOpenFallback ?? savedPlanOpen;
   const [planEditing, setPlanEditing] = useState(false);
   const [planCompletion, setPlanCompletion] = useState<{ plan: TrainingPlan; requestKey: string }>();
-  const [workoutChoices, setWorkoutChoices] = useState<TrainingLog[] | null>(null);
-  const [workoutDate, setWorkoutDate] = useState(today);
-  const [workoutLoading, setWorkoutLoading] = useState(false);
-  const [sessionDraft, setSessionDraft] = useState<TrainingLogDraft>();
-  const [sessionDirty, setSessionDirty] = useState(false);
-  const workoutRequest = useRef(0);
   const [planError, setPlanError] = useState("");
   const [switching, setSwitching] = useState(false);
   const switchLock = useRef(false);
@@ -52,6 +62,14 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
   const currentDay = plan?.days.find(day => day.id === plan.currentDayId);
   const displayedDay = plan?.days.find(day => day.id === previewDayId) ?? currentDay;
   const previewing = Boolean(displayedDay && displayedDay.id !== plan?.currentDayId);
+  const upNext = plan && currentDay ? `${english ? "Up next" : "待练"} · Day ${plan.days.indexOf(currentDay) + 1} · ${currentDay.name}` : english ? "No upcoming day" : "暂无待练";
+  function changePlanOpen(next: boolean) {
+    try {
+      window.localStorage.setItem(planOpenPreference, String(next));
+      window.dispatchEvent(new StorageEvent("storage", { key: planOpenPreference }));
+      setPlanOpenFallback(undefined);
+    } catch { setPlanOpenFallback(next); }
+  }
   function acceptPlan(next: TrainingPlan) { setPlan(current => !current || next.version >= current.version ? next : current); setPreviewDayId(null); }
   useEffect(() => {
     let active = true;
@@ -85,42 +103,17 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
   const typeLabel = (type: TrainingType) => trainingTypeLabels[type][english ? "en" : "zh"];
   const bodyPartLabel = (part: TrainingBodyPart) => trainingBodyPartLabels[part][english ? "en" : "zh"];
 
-  function openCreate() { setSessionDraft(undefined); setSessionDirty(false); setPlanCompletion(undefined); setWorkoutChoices(null); setEditing(undefined); setOpen(true); }
-  function openEdit(log: TrainingLog) { setPlanCompletion(undefined); setWorkoutChoices(null); setEditing(log); setOpen(true); }
+  function openCreate() { setPlanCompletion(undefined); setEditing(undefined); setOpen(true); }
+  function openEdit(log: TrainingLog) { setPlanCompletion(undefined); setEditing(log); setOpen(true); }
   function completeAndLog() {
     if (!plan) return;
-    setSessionDraft(undefined); setSessionDirty(false);
-    const workouts = logs.filter(log => log.workout && !log.workoutDeleted && !log.planCompleted && dateInEvaOrbit(new Date(log.occurredAt)) === today);
-    workoutRequest.current++; setWorkoutDate(today); setWorkoutLoading(false); setPlanError("");
+    setPlanError("");
     setPlanCompletion({ plan, requestKey: crypto.randomUUID() });
-    setEditing(workouts.length === 1 ? workouts[0] : undefined);
-    setWorkoutChoices(workouts.length > 1 ? workouts : null);
+    setEditing(undefined);
     setOpen(true);
   }
-  async function chooseWorkoutDate(date: string) {
-    const request = ++workoutRequest.current;
-    setWorkoutDate(date); setWorkoutChoices([]); setPlanError(""); setWorkoutLoading(Boolean(date));
-    if (!date) return;
-    try {
-      const response = await read(`/api/health/training?date=${encodeURIComponent(date)}`);
-      if (!response.ok) throw new Error();
-      const rows: TrainingLog[] = await response.json();
-      if (request === workoutRequest.current) setWorkoutChoices(rows.filter(log => log.workout && !log.workoutDeleted && !log.planCompleted));
-    } catch { if (request === workoutRequest.current) setPlanError(english ? "Could not load workouts. Choose the date to retry." : "未能加载训练，请重新选择日期重试。"); }
-    finally { if (request === workoutRequest.current) setWorkoutLoading(false); }
-  }
-  function chooseOtherWorkout(draft?: TrainingLogDraft, dirty = false) {
-    setSessionDirty(dirty);
-    if (draft) setSessionDraft(draft);
-    workoutRequest.current++; setWorkoutDate(today); setWorkoutLoading(false); setPlanError("");
-    setWorkoutChoices(logs.filter(log => log.workout && !log.workoutDeleted && !log.planCompleted));
-    if (draft && draft.occurredAt.slice(0, 10) !== today) void chooseWorkoutDate(draft.occurredAt.slice(0, 10));
-  }
-  function selectWorkout(log?: TrainingLog) { workoutRequest.current++; setWorkoutLoading(false); setEditing(log); setWorkoutChoices(null); }
   function close() {
-    workoutRequest.current++;
-    setSessionDraft(undefined); setSessionDirty(false);
-    setOpen(false); setEditing(undefined); setPlanCompletion(undefined); setWorkoutChoices(null);
+    setOpen(false); setEditing(undefined); setPlanCompletion(undefined);
     const url = new URL(window.location.href);
     if (url.searchParams.has("training")) {
       url.searchParams.delete("training");
@@ -140,22 +133,13 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
   }
 
   return <section className="health-section training-section">
-    {libraryOpen && <TrainingLibraryManager suggestions={suggestions} onClose={()=>setLibraryOpen(false)} />}
-    {open && (workoutChoices ? <FormSheet title={english ? "Link a workout" : "关联运动"} onClose={() => selectWorkout(editing)}>
-      <div className="training-workout-picker training-plan-workout-picker">
-      <p className="training-plan-hint">{english ? "Choose an Apple Health workout to complete this training day. Earlier dates are available." : "选择用于完成当前训练日的 Apple Health 记录，也可选择之前的日期。"}</p>
-      <label className="field"><span>{english ? "Workout date" : "训练日期"}</span><input type="date" value={workoutDate} onChange={event => void chooseWorkoutDate(event.target.value)} /></label>
-      {workoutLoading && <p role="status">{english ? "Loading workouts…" : "正在加载训练…"}</p>}
-      {planError && <ErrorNotice inline>{planError}</ErrorNotice>}
-      {!workoutLoading && !planError && !workoutChoices.length && <p className="training-plan-hint">{english ? "No available Apple Health workouts on this date." : "该日期暂无可关联的 Apple Health 训练。"}</p>}
-      {!workoutLoading && workoutChoices.length > 0 && <div className="training-workout-options">{workoutChoices.map(log => <button type="button" className="training-log-main" key={log.id} onClick={() => selectWorkout(log)}><span><strong>{workoutActivityLabel(log, english)}</strong><small>{workoutDate} · {trainingMeta(log, english)}</small></span><Icon name={editing?.id === log.id ? "check" : "arrow"} /></button>)}</div>}
-      <button type="button" className="text-button" onClick={() => selectWorkout()}>{english ? "Log a separate session" : "手动记录独立训练"}</button>
-      </div>
-    </FormSheet> : <TrainingLogEditor compact={!editing && !planCompletion} record={editing} resumeDraft={sessionDraft} resumeDirty={sessionDirty} initialDate={planCompletion ? workoutDate || today : today} planCompletion={planCompletion} suggestions={suggestions} onSuggestionsChanged={setSuggestions} onChooseWorkout={chooseOtherWorkout} onClose={close} onSaved={reload} onDeleted={reload} />)}
+    {open && <TrainingLogEditor compact={!editing && !planCompletion} record={editing} initialDate={today} initialWorkouts={[...logs, ...pastLogs]} planCompletion={planCompletion} suggestions={suggestions} onSuggestionsChanged={setSuggestions} onClose={close} onSaved={reload} onDeleted={reload} />}
     {planEditing && <TrainingPlanEditor plan={plan} exerciseSuggestions={suggestions.exercises ?? []} suggestions={suggestions} onSuggestionsChanged={setSuggestions} onSaved={acceptPlan} onClose={() => setPlanEditing(false)} />}
     <article className="training-plan-card" aria-label={english ? "Current training plan" : "当前训练计划"}>
-      <div className="training-plan-heading"><h2>{plan?.name ?? (english ? "Current training plan" : "当前训练计划")}</h2><button type="button" className="text-button" disabled={switching} onClick={() => setPlanEditing(true)}>{plan ? english ? "Edit plan" : "编辑计划" : english ? "Set up plan" : "创建计划"}</button></div>
-      {plan && plan.days.length > 0 && <div className="training-plan-progress" aria-label={english ? "Preview training days" : "预览训练日"}>{plan.days.map((day, index) => <button type="button" key={day.id} aria-pressed={day.id === displayedDay?.id} aria-current={day.id === plan.currentDayId ? "step" : undefined} disabled={switching} title={day.name} onClick={() => { setPreviewDayId(day.id); setPlanError(""); }}>Day {index + 1}</button>)}</div>}
+      {plan ? <Disclosure className={styles.planDisclosure} title={plan.name} description={planOpen ? undefined : upNext} open={planOpen} onOpenChange={changePlanOpen} action={<button type="button" className={styles.planEdit} aria-label={english ? "Edit plan" : "编辑计划"} title={english ? "Edit plan" : "编辑计划"} disabled={switching} onClick={() => setPlanEditing(true)}><Icon name="edit" /></button>}>
+      <div className={styles.planControls}>
+        {plan.days.length > 0 && <div className="training-plan-progress" aria-label={english ? "Preview training days" : "预览训练日"}>{plan.days.map((day, index) => <button type="button" key={day.id} aria-pressed={day.id === displayedDay?.id} aria-current={day.id === plan.currentDayId ? "step" : undefined} disabled={switching} title={day.name} onClick={() => { setPreviewDayId(day.id); setPlanError(""); }}>Day {index + 1}</button>)}</div>}
+      </div>
       {displayedDay ? <>
         <div className="training-plan-overview">
           <h3><span className="training-plan-day-kicker">Day {plan!.days.indexOf(displayedDay) + 1}</span><span>{displayedDay.name}</span></h3>
@@ -168,10 +152,15 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
           {(["warmup", "training"] as const).map(phase => <Fragment key={phase}>{phase === "training" && (displayedDay.videoUrls.length > 0 && <section className="training-plan-content-group" aria-label={english ? "Video practice" : "视频跟练"}><h4>{english ? "Video practice" : "视频跟练"}</h4><ul className="training-plan-videos">{displayedDay.videoUrls.map((url, index) => <li key={`${index}:${url}`}><a href={url} target="_blank" rel="noopener noreferrer">{displayedDay.videoTitles?.[url] || (english ? `Video ${index + 1}` : `视频 ${index + 1}`)}</a></li>)}</ul></section>)}{(displayedDay.exercises ?? []).some(exercise => (exercise.phase ?? "training") === phase) && <section className="training-plan-content-group" aria-label={phase === "warmup" ? english ? "Warm-up" : "热身" : english ? "Main training" : "正式训练"}><h4>{phase === "warmup" ? english ? "Warm-up" : "热身" : english ? "Main training" : "正式训练"}</h4><ul className="training-plan-exercise-summary">{displayedDay.exercises!.filter(exercise => (exercise.phase ?? "training") === phase).map(exercise => <li key={exercise.id}><strong>{exercise.name}</strong><span>{[exercise.sets ? `${exercise.sets} ${english ? "sets" : "组"}` : "", exercise.target].filter(Boolean).join(" × ")}</span></li>)}</ul></section>}</Fragment>)}
         </div>
         <div className="training-plan-footer"><p>{previewing ? english ? `Preview · Up next: Day ${plan!.days.indexOf(currentDay!) + 1}` : `预览中 · 待练仍为 Day ${plan!.days.indexOf(currentDay!) + 1}` : english ? "Up next · Rest days keep your place" : "Up next · 休息日不影响进度"}</p>{previewing ? <button type="button" className="button secondary" disabled={switching||preview} onClick={() => void switchDay(displayedDay.id)}>{english ? "Set as up next" : "设为待练"}</button> : <button type="button" className="button primary" disabled={switching} onClick={completeAndLog}>{displayedDay.exercises?.length ? english ? "Train & log" : "训练并记录" : english ? "Complete & log" : "完成并记录"}</button>}</div>
-      </> : <p className="training-plan-hint">{plan ? english ? "No training days. Edit your plan to add one." : "暂无训练日，编辑计划即可添加。" : english ? "Start with the four-day template and make it yours." : "从四日模板开始，可自由修改训练日和顺序。"}</p>}
+      </> : <p className="training-plan-hint">{english ? "No training days. Edit your plan to add one." : "暂无训练日，编辑计划即可添加。"}</p>}
       {planError && <ErrorNotice role="alert">{planError}</ErrorNotice>}
+      </Disclosure> : <>
+        <div className="training-plan-heading"><h2>{english ? "Current training plan" : "当前训练计划"}</h2><button type="button" className="text-button" onClick={() => setPlanEditing(true)}>{english ? "Set up plan" : "创建计划"}</button></div>
+        <p className="training-plan-hint">{english ? "Start with the four-day template and make it yours." : "从四日模板开始，可自由修改训练日和顺序。"}</p>
+        {planError && <ErrorNotice role="alert">{planError}</ErrorNotice>}
+      </>}
     </article>
-    <div className="section-heading"><div><h2>{english ? "Today's training" : "今日训练"}</h2></div><div className="training-heading-actions"><button type="button" className="text-button" onClick={()=>setLibraryOpen(true)}>{english ? "Training library" : "训练库"}</button><PageLogAction label={english ? "Log training" : "记录训练"} className="text-button training-add" onClick={openCreate}><Icon name="plus" />{english ? "Log training" : "记录训练"}</PageLogAction></div></div>
+    <div className="section-heading"><div><h2>{english ? "Today's training" : "今日训练"}</h2></div><div className="training-heading-actions"><HealthLink className={`text-button ${styles.libraryLink}`} href="/health?view=training-library">{english ? "Training library" : "训练库"}</HealthLink><PageLogAction label={english ? "Log training" : "记录训练"} className="text-button training-add" onClick={openCreate}><Icon name="plus" />{english ? "Log training" : "记录训练"}</PageLogAction></div></div>
     {logs.length ? <div className="training-log-list">{logs.map((log) => <article className="training-log-row" key={log.id}><button className="training-log-main" onClick={() => openEdit(log)}><span><strong>{workoutActivityLabel(log, english) || typeLabel(log.trainingType)}</strong><small>{[log.bodyParts.map(bodyPartLabel).join(" · "),workoutStatus(log, english)].filter(Boolean).join(" · ")}</small></span><span className="training-log-meta">{trainingMeta(log, english)}</span></button><button className="icon-button subtle" aria-label={`${english ? "Edit" : "编辑"} ${typeLabel(log.trainingType)}`} onClick={() => openEdit(log)}><Icon name="edit" /></button></article>)}</div> : <p className="health-inline-empty">{english ? "No training logged today." : "今日还没有训练记录。"}</p>}
     <Disclosure className="training-history" title={english ? "Training history" : "训练记录"} description={english ? "Last 7 days" : "最近 7 天"} trailing={pastLogs.length}>
       {pastLogs.length ? <div className="training-log-list training-recent-list">{pastLogs.map((log) => <article className="training-log-row" key={log.id}><button className="training-log-main" onClick={() => openEdit(log)}><span><strong>{workoutActivityLabel(log, english) || typeLabel(log.trainingType)}</strong><small>{new Intl.DateTimeFormat(english ? "en" : "zh-CN", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${dateInEvaOrbit(new Date(log.occurredAt))}T12:00:00Z`))} · {[log.bodyParts.map(bodyPartLabel).join(" · "),workoutStatus(log, english)].filter(Boolean).join(" · ")}</small></span><span className="training-log-meta">{trainingMeta(log, english)}</span></button><button className="icon-button subtle" aria-label={`${english ? "Edit" : "编辑"} ${typeLabel(log.trainingType)}`} onClick={() => openEdit(log)}><Icon name="edit" /></button></article>)}</div> : <p className="health-inline-empty">{english ? "No earlier training in the last 7 days." : "最近 7 天没有更早的训练记录。"}</p>}

@@ -11,12 +11,13 @@ process.env.EVAORBIT_SQLITE_PATH=path.join(directory,"library.db");
 process.env.VERCEL="";
 register("./typescript-test-loader.mjs",import.meta.url);
 const { parseTrainingLibraryItem,copyTrainingLibraryCourse,searchTrainingLibrary } = await import("../src/lib/training-library.ts");
+const {applyTrainingCourse}=await import("../src/lib/training-course-application.ts");
 const { getRepository } = await import("../src/lib/repositories/index.ts");
 const { parseTrainingPlanWrite,trainingDayDraft,trainingTemplate }=await import("../src/lib/training-plan.ts");
 const { parseNewTrainingLog }=await import("../src/lib/validation.ts");
 const { normalizeBackupRowForSqlite,sanitizeExportRow,toSqliteValue }=await import("../src/lib/data-backup.ts");
 const exercise=parseTrainingLibraryItem({kind:"exercise",name:" Plank ",exercise:{sets:3,target:"30s"}});
-const course=parseTrainingLibraryItem({kind:"course",name:"Core flow",course:{teacher:"Anna",durationMinutes:12,bodyParts:["核心"],exercises:[{id:"first",name:"Plank",sets:3,target:"30s"}],videos:[{url:"https://example.test/video",title:"Follow along"}]}});
+const course=parseTrainingLibraryItem({kind:"course",name:"Core flow",course:{trainingType:"strength",teacher:"Anna",durationMinutes:12,bodyParts:["核心"],exercises:[{id:"first",name:"Plank",sets:3,target:"30s"}],videos:[{url:"https://example.test/video",title:"Follow along"}]}});
 test("validates video-only courses, exercise limits and safe links",()=>{
   const videoOnly=parseTrainingLibraryItem({kind:"course",name:"Stretch",course:{videos:[{url:"https://example.test/stretch"}]}});
   assert.deepEqual(videoOnly.course.bodyParts,[]);
@@ -24,6 +25,29 @@ test("validates video-only courses, exercise limits and safe links",()=>{
   assert.throws(()=>parseTrainingLibraryItem({kind:"course",name:"Unsafe",course:{videos:[{url:"javascript:alert(1)"}]}}));
   assert.throws(()=>parseTrainingLibraryItem({kind:"exercise",name:"Plank",exercise:{sets:51}}));
   assert.throws(()=>parseTrainingLibraryItem({kind:"course",name:"Bad minutes",course:{durationMinutes:1.5}}));
+});
+
+test("replacing a course removes its untouched values and preserves explicit edits, progress and Watch values",()=>{
+  const base={trainingType:"mixed",teacher:"",durationMinutes:null,notes:"",bodyParts:[],exercises:[],videos:[]};
+  const a=applyTrainingCourse(base,course.course);
+  const next=parseTrainingLibraryItem({kind:"course",name:"Second",course:{trainingType:"cardio",teacher:"Bea",durationMinutes:24,bodyParts:["腿"],exercises:[{id:"second",name:"Step",sets:2,target:"30s"}],videos:[{url:"https://example.test/step"}]}});
+  const changed=applyTrainingCourse(a.next,next.course,a.applied);
+  assert.equal(changed.next.teacher,"Bea");
+  assert.equal(changed.next.durationMinutes,24);
+  assert.deepEqual(changed.next.bodyParts,["腿"]);
+  assert.deepEqual(changed.next.exercises.map(row=>row.name),["Step"]);
+  assert.equal(changed.next.videos[0].url,"https://example.test/step");
+  const edited={...a.next,teacher:"My coach",durationMinutes:17,exercises:[{...a.next.exercises[0],completedSets:1}],videos:[{...a.next.videos[0],completed:true}]};
+  const kept=applyTrainingCourse(edited,next.course,a.applied,true,true);
+  assert.equal(kept.next.teacher,"My coach");
+  assert.equal(kept.next.durationMinutes,17);
+  assert.equal(kept.next.trainingType,edited.trainingType);
+  assert.equal(kept.next.exercises[0].completedSets,1);
+  assert.equal(kept.next.videos[0].completed,true);
+  const optional=parseTrainingLibraryItem({kind:"course",name:"Optional",course:{trainingType:null}});
+  assert.equal(optional.course.trainingType,null);
+  assert.equal(applyTrainingCourse(changed.next,optional.course,changed.applied).next.teacher,"");
+  assert.equal(applyTrainingCourse({...base,exercises:Array.from({length:30},(_,i)=>({id:String(i),name:"Manual "+i,sets:null,target:"",completed:false,completedSets:0}))},next.course),null);
 });
 
 test("SQLite create, search, edit and delete leave copied sessions and plans intact",async()=>{

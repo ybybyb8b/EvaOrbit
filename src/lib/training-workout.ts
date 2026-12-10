@@ -15,7 +15,36 @@ export function workoutActivityLabel(log: TrainingLog, english = false) {
 }
 
 export function workoutStatus(log: TrainingLog, english = false) {
+  const count = log.sessionDetails?.workoutLogIds?.length;
+  if (count) return english ? `${count} linked Apple Watch workouts` : `已关联 ${count} 项 Apple Watch 运动`;
   if (!log.workout) return english ? "Manual" : "手动记录";
   if (log.workoutDeleted) return english ? "Deleted in Apple Health" : "已在 Apple Health 删除";
   return log.detailsCompletedAt ? "Apple Health" : english ? "Apple Health · Add details" : "Apple Health · 待补充";
+}
+
+export function linkedTrainingWorkoutFacts(workouts: TrainingLog[]) {
+  if (!workouts.length) return null;
+  const first = workouts.reduce((earliest, workout) => Date.parse(workout.occurredAt) < Date.parse(earliest.occurredAt) ? workout : earliest);
+  const seconds = workouts.reduce((sum, workout) => sum + (workout.workout?.workout?.durationSeconds ?? (workout.durationMinutes ?? 0) * 60), 0);
+  return {
+    occurredAt: first.occurredAt,
+    occurredHasExplicitTime: first.occurredHasExplicitTime,
+    trainingType: workouts.every(workout => workout.trainingType === first.trainingType) ? first.trainingType : "mixed" as const,
+    durationMinutes: seconds > 0 ? Math.max(1, Math.round(seconds / 60)) : null,
+  };
+}
+
+/** Prefer a saved session in summaries; its original Workout rows remain editable in Health. */
+export function trainingSessionsForSummary(logs: TrainingLog[]) {
+  const linkedIds = new Set(logs.flatMap(log => log.sessionDetails?.workoutLogIds ?? []));
+  const groups = new Map<string, TrainingLog>();
+  for (const log of logs) {
+    const ids = log.sessionDetails?.workoutLogIds;
+    if (!ids?.length) continue;
+    const key = [...ids].sort((a, b) => a - b).join(",");
+    const saved = groups.get(key);
+    if (!saved || (!saved.planCompleted && log.planCompleted) || (Boolean(saved.planCompleted) === Boolean(log.planCompleted) && log.id > saved.id)) groups.set(key, log);
+  }
+  const summaryIds = new Set([...groups.values()].map(log => log.id));
+  return logs.filter(log => log.sessionDetails?.workoutLogIds?.length ? summaryIds.has(log.id) : !linkedIds.has(log.id));
 }

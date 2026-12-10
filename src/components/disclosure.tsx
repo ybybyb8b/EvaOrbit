@@ -4,11 +4,12 @@ import { useId, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
 
 /** Keep title/description/trailing non-interactive; leading is a separate control. */
-export function Disclosure({ title, description, leading, trailing, children, className = "", defaultOpen = false, open, onOpenChange, id: providedId }: {
+export function Disclosure({ title, description, leading, trailing, action, children, className = "", defaultOpen = false, open, onOpenChange, id: providedId }: {
   title: ReactNode;
   description?: ReactNode;
   leading?: ReactNode;
   trailing?: ReactNode;
+  action?: ReactNode;
   children: ReactNode;
   className?: string;
   defaultOpen?: boolean;
@@ -41,6 +42,7 @@ export function Disclosure({ title, description, leading, trailing, children, cl
         {trailing !== undefined && trailing !== null && <span className="eo-disclosure-trailing">{trailing}</span>}
         <Icon name="chevronDown" />
       </button>
+      {action}
     </div>
     <div id={`${id}-content`} className="eo-disclosure-content" aria-labelledby={`${id}-trigger`} aria-hidden={!expanded} inert={!expanded}>
       <div className="eo-disclosure-clip"><div className="eo-disclosure-body">{children}</div></div>

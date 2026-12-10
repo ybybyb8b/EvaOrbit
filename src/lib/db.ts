@@ -2176,10 +2176,13 @@ export function completeTrainingPlan(input: TrainingPlanCompletion): { plan: Tra
     if (input.workoutLogId !== undefined) {
       const workout = getTrainingLog(input.workoutLogId);
       if (!workout?.workout || workout.workoutDeleted) throw new ConflictError("Workout 已删除或不可用，请刷新后重试。");
-      if (workout.planCompleted) throw new ConflictError("这条 Workout 已用于完成训练计划，请刷新后选择另一条。");
+      assertTrainingWorkoutLinks([workout.id], true);
       const { bodyParts, teacher, course, notes, trainingContent } = input.log;
       log = updateTrainingLog(workout.id, { bodyParts, teacher, course, notes, trainingContent, sessionDetails })!;
-    } else log = createTrainingLog({ ...input.log, sessionDetails });
+    } else {
+      assertTrainingWorkoutLinks(input.log.sessionDetails?.workoutLogIds ?? [], true);
+      log = insertTrainingLog({ ...input.log, sessionDetails });
+    }
     database.prepare("UPDATE training_logs SET plan_completion_key=? WHERE id=?").run(input.requestKey,log.id);
     const index = plan.days.findIndex(day => day.id === plan.currentDayId);
     database.prepare("UPDATE training_plans SET current_day_id=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE user_id='local'").run(plan.days[(index+1)%plan.days.length].id);
@@ -2707,7 +2710,30 @@ export function deleteHealthRecord(id:number){return database.prepare("DELETE FR
 function trainingLogFromRow(row:Record<string,unknown>):TrainingLog{let bodyParts:unknown=[];try{bodyParts=JSON.parse(String(row.body_parts??"[]"));}catch{}return{id:Number(row.id),occurredAt:String(row.occurred_at),occurredHasExplicitTime:Boolean(row.occurred_has_explicit_time),trainingType:row.training_type as TrainingLog["trainingType"],bodyParts:Array.isArray(bodyParts)?bodyParts.map(String) as TrainingLog["bodyParts"]:[],teacher:String(row.teacher??""),course:String(row.course??""),durationMinutes:row.duration_minutes===null?null:Number(row.duration_minutes),notes:String(row.notes??""),planCompleted:Boolean(row.plan_completion_key),...(row.session_details?{sessionDetails:JSON.parse(String(row.session_details))}:{}),trainingContent:String(row.training_content??""),workout:row.workout?JSON.parse(String(row.workout)):null,workoutDeleted:Boolean(row.workout_deleted),detailsCompletedAt:row.details_completed_at?String(row.details_completed_at):null,createdAt:String(row.created_at),updatedAt:String(row.updated_at)};}
 export function listTrainingLogs(input:TrainingLogListInput={}){const conditions:string[]=["user_id='local'","workout_deleted=0"],values:Array<string|number>=[];if(input.pendingDetails)conditions.push("workout IS NOT NULL AND details_completed_at IS NULL");if(input.from){conditions.push("occurred_at>=?");values.push(input.from);}if(input.to){conditions.push("occurred_at<?");values.push(input.to);}const limit=Math.min(Math.max(input.limit??100,1),100);return(database.prepare(`SELECT * FROM training_logs WHERE ${conditions.join(" AND ")} ORDER BY occurred_at DESC,id DESC LIMIT ?`).all(...values,limit) as Record<string,unknown>[]).map(trainingLogFromRow);}
 export function getTrainingLog(id:number){const row=database.prepare("SELECT * FROM training_logs WHERE id=? AND user_id='local'").get(id) as Record<string,unknown>|undefined;return row?trainingLogFromRow(row):null;}
-export function createTrainingLog(input:NewTrainingLog){const result=database.prepare("INSERT INTO training_logs(user_id,occurred_at,occurred_has_explicit_time,training_type,body_parts,teacher,course,duration_minutes,notes,session_details,training_content) VALUES('local',?,?,?,?,?,?,?,?,?,?)").run(input.occurredAt,Number(input.occurredHasExplicitTime),input.trainingType,JSON.stringify(input.bodyParts),input.teacher,input.course,input.durationMinutes,input.notes,input.sessionDetails?JSON.stringify(input.sessionDetails):null,input.trainingContent??"");return getTrainingLog(Number(result.lastInsertRowid))!;}
+function insertTrainingLog(input:NewTrainingLog){const result=database.prepare("INSERT INTO training_logs(user_id,occurred_at,occurred_has_explicit_time,training_type,body_parts,teacher,course,duration_minutes,notes,session_details,training_content) VALUES('local',?,?,?,?,?,?,?,?,?,?)").run(input.occurredAt,Number(input.occurredHasExplicitTime),input.trainingType,JSON.stringify(input.bodyParts),input.teacher,input.course,input.durationMinutes,input.notes,input.sessionDetails?JSON.stringify(input.sessionDetails):null,input.trainingContent??"");return getTrainingLog(Number(result.lastInsertRowid))!;}
+function assertTrainingWorkoutLinks(ids: number[], completingPlan: boolean) {
+  for (const id of ids) {
+    const source = getTrainingLog(id);
+    if (!source?.workout || source.workoutDeleted) throw new ConflictError("Workout 已删除或不可用，请刷新后重试。");
+    if (completingPlan && (source.planCompleted || database.prepare(`SELECT 1 FROM training_logs AS log, json_each(log.session_details,'$.workoutLogIds') AS link WHERE log.user_id='local' AND log.plan_completion_key IS NOT NULL AND link.value=? LIMIT 1`).get(id))) {
+      throw new ConflictError("所选运动已用于完成训练计划，请选择其他运动。");
+    }
+  }
+}
+export function createTrainingLog(input: NewTrainingLog) {
+  const ids = input.sessionDetails?.workoutLogIds;
+  if (!ids?.length) return insertTrainingLog(input);
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    assertTrainingWorkoutLinks(ids, false);
+    const log = insertTrainingLog(input);
+    database.exec("COMMIT");
+    return log;
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+}
 export function updateTrainingLog(id:number,input:TrainingLogPatch){const existing=getTrainingLog(id);if(existing?.workout){if(existing.workoutDeleted)throw new Error("Workout was deleted in Apple Health");if(["occurredAt","occurredHasExplicitTime","trainingType","durationMinutes"].some(key=>input[key as keyof TrainingLogPatch]!==undefined))throw new Error("Workout source is read only");}const map:Record<keyof NewTrainingLog,string>={occurredAt:"occurred_at",occurredHasExplicitTime:"occurred_has_explicit_time",trainingType:"training_type",bodyParts:"body_parts",teacher:"teacher",course:"course",durationMinutes:"duration_minutes",notes:"notes",trainingContent:"training_content",sessionDetails:"session_details"};const entries=Object.entries(map).filter(([key])=>input[key as keyof TrainingLogPatch]!==undefined);if(!entries.length)return getTrainingLog(id);const value=(key:string):string|number|null=>key==="sessionDetails"?(input.sessionDetails?JSON.stringify(input.sessionDetails):null):key==="bodyParts"?JSON.stringify(input.bodyParts):key==="occurredHasExplicitTime"?Number(input.occurredHasExplicitTime):input[key as keyof TrainingLogPatch] as string|number|null;const result=database.prepare(`UPDATE training_logs SET ${entries.map(([,column])=>`${column}=?`).join(",")},details_completed_at=CASE WHEN workout IS NOT NULL THEN CURRENT_TIMESTAMP ELSE details_completed_at END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id='local'`).run(...entries.map(([key])=>value(key)),id);return result.changes?getTrainingLog(id):null;}
 export function deleteTrainingLog(id:number){if(getTrainingLog(id)?.workout)throw new Error("Delete this workout in Apple Health");return database.prepare("DELETE FROM training_logs WHERE id=? AND user_id='local'").run(id).changes>0;}
 function weightRecordFromRow(row:Record<string,unknown>):WeightRecord{return{id:Number(row.id),occurredAt:String(row.occurred_at),occurredHasExplicitTime:Boolean(row.occurred_has_explicit_time),weightKg:Number(row.weight_kg),source:row.source as WeightRecord["source"],healthKitSampleId:row.healthkit_sample_id?String(row.healthkit_sample_id):null,healthKitSourceBundle:row.healthkit_source_bundle?String(row.healthkit_source_bundle):null,healthKitSourceName:row.healthkit_source_name?String(row.healthkit_source_name):null,healthKitSyncIdentifier:row.healthkit_sync_identifier?String(row.healthkit_sync_identifier):null,healthKitSyncVersion:Number(row.healthkit_sync_version??1),createdAt:String(row.created_at),updatedAt:String(row.updated_at)};}

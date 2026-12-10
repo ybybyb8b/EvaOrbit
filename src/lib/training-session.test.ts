@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { linkedTrainingWorkoutFacts, trainingSessionsForSummary } from "./training-workout.ts";
 import test from "node:test";
 import { parseNewTrainingLog, parseTrainingExercises, parseTrainingLogPatch, parseTrainingSessionDetails } from "./validation.ts";
 import { adjustTrainingExercise, trainingSessionTitle, exerciseTarget, exerciseTargetParts, trainingExerciseSuggestions, reuseTrainingExercises } from "./training-session.ts";
@@ -8,6 +9,20 @@ import type { TrainingLog } from "./types.ts";
 import { createResourceRegistry, type ResourceRegistryOperations } from "./mcp/resource-registry.ts";
 
 const movement = { id: "row", name: "划船", sets: 3, target: "12 次" };
+
+test("linked Watch segments keep exact start and count as one training session", () => {
+  const strength: TrainingLog = { id: 1, occurredAt: "2026-12-10T06:00:00.123Z", occurredHasExplicitTime: true, trainingType: "strength", durationMinutes: 20, bodyParts: ["背"], teacher: "", course: "", notes: "Original", createdAt: "", updatedAt: "" };
+  const cardio: TrainingLog = { ...strength, id: 2, occurredAt: "2026-12-10T06:20:00.456Z", trainingType: "cardio" };
+  const facts = linkedTrainingWorkoutFacts([cardio, strength]);
+  assert.deepEqual(facts, { occurredAt: strength.occurredAt, occurredHasExplicitTime: true, durationMinutes: 40, trainingType: "mixed" });
+  const sessionDetails = { plan: null, exercises: [], videos: [], workoutLogIds: [2, 1] };
+  assert.deepEqual(parseTrainingSessionDetails(sessionDetails), sessionDetails);
+  for (const invalid of [[1, 1], [0], ["1"], [1.5]]) assert.throws(() => parseTrainingSessionDetails({ ...sessionDetails, workoutLogIds: invalid }));
+  const temporary = { ...strength, ...facts!, id: 3, sessionDetails };
+  const planned = { ...temporary, id: 4, planCompleted: true, sessionDetails: { ...sessionDetails, workoutLogIds: [1, 2] } };
+  assert.deepEqual(trainingSessionsForSummary([strength, cardio, temporary]), [temporary]);
+  assert.deepEqual(trainingSessionsForSummary([strength, cardio, temporary, planned]), [planned]);
+});
 
 test("warm-up groups survive plans, logs and history; renaming preserves parameters and progress", () => {
   const warmup = { ...movement, id: "warmup", phase: "warmup" as const, completedSets: 2, completed: false };

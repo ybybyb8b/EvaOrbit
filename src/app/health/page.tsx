@@ -30,10 +30,11 @@ export default async function HealthPage({ searchParams }: { searchParams: Promi
   const requestedWeight = Number(params.weight);
   const weightId = Number.isSafeInteger(requestedWeight) && requestedWeight > 0 ? requestedWeight : null;
   if (!weightId && !trainingId && params.view === "records") redirect("/health/records");
-  const views: HealthViewName[] = ["overview", "sleep", "weight", "training", "energy", "cycle"];
+  const views: HealthViewName[] = ["overview", "sleep", "weight", "training", "training-library", "energy", "cycle"];
   // Preserve direct Timeline editor links.
   const view: HealthViewName = weightId ? "weight" : trainingId ? "training" : views.includes(params.view as HealthViewName) ? params.view as HealthViewName : "overview";
   const overview = view === "overview";
+  const libraryHistory = view === "training-library" ? listTrainingLogs({ limit:100 }) : undefined;
   const cycleFrom = view === "cycle" ? healthPeriodHistoryFrom(today) : undefined;
   const cycleFromInstant = cycleFrom ? dateRange(cycleFrom).from : undefined;
   // Unused props retain empty values; quick editors load their own inputs when opened.
@@ -43,8 +44,8 @@ export default async function HealthPage({ searchParams }: { searchParams: Promi
     overview || view === "energy" ? getDailyNutritionSummary(today) : calculateDailyNutrition(today, [], [], { restingEnergyKcal: null, activeEnergyKcal: null, notes: "" }),
     view === "energy" ? listDailyNutritionHistory(7) : [],
     overview || view === "training" ? listTrainingLogs({ date: today, limit: 100 }) : [],
-    view === "training" ? listTrainingLogs({ from: dateRange(shiftDate(today, -6)).from, to: dateRange(shiftDate(today, 1)).from, limit: 100 }) : [],
-    view === "training" ? getTrainingInputSuggestions() : { teachers: [], courses: [], presets: [] },
+    view === "training" ? listTrainingLogs({ from: dateRange(shiftDate(today, -6)).from, to: dateRange(shiftDate(today, 1)).from, limit: 100 }) : libraryHistory ?? [],
+    (view === "training" || view === "training-library") ? getTrainingInputSuggestions(libraryHistory) : { teachers: [], courses: [], presets: [] },
     view === "training" && trainingId ? getTrainingLog(trainingId) : null,
     overview || view === "weight" ? listWeightRecords({ limit: overview ? 7 : 1000 }) : [],
     view === "weight" ? getWeightSettings() : { targetWeightKg: null, reminderEnabled: false, reminderTime: "08:00", updatedAt: "" },

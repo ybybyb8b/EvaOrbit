@@ -9,7 +9,7 @@ import { ChoiceSelect } from "@/components/choice-select";
 import { FormSheet } from "@/components/form-sheet";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
-import { TRAINING_BODY_PARTS, type TrainingInputSuggestions, type TrainingPlan, type TrainingPlanDay, type TrainingType } from "@/lib/types";
+import { TRAINING_BODY_PARTS, type TrainingInputSuggestions, type TrainingPlan, type TrainingPlanDay, type TrainingType, type TrainingExercisePreset } from "@/lib/types";
 import { parseTrainingPlanWrite, retainedTrainingDay, trainingTemplate } from "@/lib/training-plan";
 import { trainingBodyPartLabels, trainingTypeLabels } from "./training-log-editor";
 import { TrainingExercises } from "./training-exercises";
@@ -18,7 +18,8 @@ import { useTrainingSuggestions } from "./use-training-suggestions";
 import { suggestionValue } from "@/lib/training-suggestions";
 
 import { TrainingLibraryPicker } from "./training-library";
-import { copyTrainingLibraryCourse, type TrainingLibraryItem } from "@/lib/training-library";
+import { applyTrainingCourse, type AppliedCourse } from "@/lib/training-course-application";
+import { type TrainingLibraryItem } from "@/lib/training-library";
 import { reuseTrainingExercises } from "@/lib/training-session";
 
 export function TrainingPlanEditor({ plan, exerciseSuggestions = [], suggestions, onSuggestionsChanged, onSaved, onClose }: { plan: TrainingPlan | null; exerciseSuggestions?: string[]; suggestions?: TrainingInputSuggestions; onSuggestionsChanged?: (data: TrainingInputSuggestions) => void; onSaved: (plan: TrainingPlan) => void; onClose: () => void }) {
@@ -33,19 +34,29 @@ export function TrainingPlanEditor({ plan, exerciseSuggestions = [], suggestions
   const candidates = useTrainingSuggestions(suggestions ?? fallbackSuggestions, onSuggestionsChanged);
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
+  const appliedCourses = useRef(new Map<string, AppliedCourse>());
+  const explicitTypes = useRef(new Set<string>());
+  const autoDayNames = useRef(new Map<string,string>());
   const [error, setError] = useState("");
   const [expandedDayId, setExpandedDayId] = useState<string | null>(() => plan?.currentDayId ?? plan?.days[0]?.id ?? (plan ? null : "day-1"));
   const [errorDayId, setErrorDayId] = useState<string | null>(null);
   function updateDay(id: string, patch: Partial<TrainingPlanDay>) { setDraft(current => ({ ...current, days: current.days.map(day => day.id === id ? { ...day, ...patch } : day) })); }
-  function applyTemplate(day:TrainingPlanDay,item:TrainingLibraryItem) {
-    const exercises=(day.exercises??[]).map(exercise=>({...exercise,completedSets:0,completed:false}));
-    const add=(presets: Parameters<typeof reuseTrainingExercises>[1])=>reuseTrainingExercises(exercises,presets).map(({id,name,sets,target,phase})=>({id,name,sets,target,phase}));
-    if(item.kind==="exercise") { updateDay(day.id,{exercises:add([{name:item.name,...item.exercise}])}); return; }
-    const course=copyTrainingLibraryCourse(item.course);
-    const videoUrls=[...new Set([...day.videoUrls,...course.videos.map(video=>video.url)])].slice(0,8);
-    updateDay(day.id,{name:day.name||item.name,courseName:item.name,courseTeacher:course.teacher,trainingType:course.trainingType,bodyParts:[...new Set([...day.bodyParts,...course.bodyParts])],
-      durationMinutes:day.durationMinutes??course.durationMinutes,content:day.content||course.notes,
-      videoUrls,videoTitles:{...Object.fromEntries(course.videos.flatMap(video=>video.title?[[video.url,video.title]]:[])),...day.videoTitles},exercises:add(course.exercises)});
+  function dayExercises(day:TrainingPlanDay) { return (day.exercises??[]).map(exercise=>({...exercise,completedSets:0,completed:false})); }
+  function addLibraryExercises(day:TrainingPlanDay,items:TrainingExercisePreset[]) {
+    updateDay(day.id,{exercises:reuseTrainingExercises(dayExercises(day),items).map(({id,name,sets,target,phase})=>({id,name,sets,target,phase}))});
+  }
+  function applyTemplate(day:TrainingPlanDay,item:Extract<TrainingLibraryItem,{kind:"course"}>) {
+    const videos = day.videoUrls.filter(url=>url.trim()).map(url=>({url,...(day.videoTitles?.[url]?{title:day.videoTitles[url]}:{}),completed:false}));
+    const result = applyTrainingCourse({trainingType:day.trainingType,durationMinutes:day.durationMinutes,teacher:day.courseTeacher??"",notes:day.content,bodyParts:day.bodyParts,exercises:dayExercises(day),videos},item.course,appliedCourses.current.get(day.id),explicitTypes.current.has(day.id));
+    if(!result) { setErrorDayId(day.id);setError(t("This course exceeds the exercise or video limit. Remove a few items and try again.","加入这门课会超过动作或视频上限，请先移除部分项目。"));return; }
+    setError("");setErrorDayId(null);
+    appliedCourses.current.set(day.id,result.applied);
+    const {trainingType,durationMinutes,teacher,notes,bodyParts,exercises}=result.next;
+    const videoUrls=result.next.videos.map(video=>video.url);
+    const videoTitles=Object.fromEntries(result.next.videos.flatMap(video=>video.title?[[video.url,video.title]]:[]));
+    const autoName=!day.name || day.name===autoDayNames.current.get(day.id);
+    if (autoName) autoDayNames.current.set(day.id,item.name);
+    updateDay(day.id,{name:autoName?item.name:day.name,courseName:item.name,courseTeacher:teacher,trainingType,durationMinutes,bodyParts,content:notes,videoUrls,videoTitles,exercises:exercises.map(({id,name,sets,target,phase})=>({id,name,sets,target,phase}))});
   }
   function replaceDays(days: TrainingPlanDay[]) {
     setDraft(current => ({ ...current, days, currentDayId: retainedTrainingDay(current.days, days, current.currentDayId) }));
@@ -108,10 +119,10 @@ export function TrainingPlanEditor({ plan, exerciseSuggestions = [], suggestions
             <label className="field"><span>{t("Day name", "训练日名称")}</span><input id={`training-day-${day.id}-name`} required maxLength={120} value={day.name} onChange={event => updateDay(day.id, { name: event.target.value })} /></label>
             <label className="field"><span>{t("Minutes", "预计分钟")} <small>{t("Optional", "可选")}</small></span><input type="number" inputMode="numeric" min={1} max={1440} step={1} placeholder="—" value={day.durationMinutes ?? ""} onChange={event => updateDay(day.id, { durationMinutes: event.target.value ? Number(event.target.value) : null })} /></label>
           </div>
-          <label className="field"><span>{t("Training type", "训练类型")}</span><ChoiceSelect value={day.trainingType} onChange={event => updateDay(day.id, { trainingType: event.target.value as TrainingType })}>{Object.entries(trainingTypeLabels).map(([value, labels]) => <option key={value} value={value}>{labels[english ? "en" : "zh"]}</option>)}</ChoiceSelect></label>
+          <label className="field"><span>{t("Training type", "训练类型")}</span><ChoiceSelect value={day.trainingType} onChange={event => { explicitTypes.current.add(day.id); updateDay(day.id, { trainingType: event.target.value as TrainingType }); }}>{Object.entries(trainingTypeLabels).map(([value, labels]) => <option key={value} value={value}>{labels[english ? "en" : "zh"]}</option>)}</ChoiceSelect></label>
           <fieldset className="training-body-field"><legend>{t("Training areas", "训练部位")}</legend><div className="training-body-parts">{TRAINING_BODY_PARTS.map(part => <button type="button" key={part} className={day.bodyParts.includes(part) ? "active" : ""} aria-pressed={day.bodyParts.includes(part)} data-form-change onClick={() => updateDay(day.id, { bodyParts: day.bodyParts.includes(part) ? day.bodyParts.filter(item => item !== part) : [...day.bodyParts, part] })}>{trainingBodyPartLabels[part][english ? "en" : "zh"]}</button>)}</div></fieldset>
           <label className="field"><span>{t("Training content", "训练内容")}</span><textarea rows={3} maxLength={2500} value={day.content} onChange={event => updateDay(day.id, { content: event.target.value })} /></label>
-          <TrainingLibraryPicker onSelect={item=>applyTemplate(day,item)} />
+          <TrainingLibraryPicker onSelect={item=>applyTemplate(day,item)} exercises={dayExercises(day)} onExercises={items=>addLibraryExercises(day,items)} />
           {day.courseName&&<div className="training-plan-links-heading"><span>{t("Course","课程")} · {day.courseName}</span><button type="button" className="text-button" data-form-change onClick={()=>updateDay(day.id,{courseName:"",courseTeacher:""})}>{t("Clear course label","清除课程名称")}</button></div>}
           <TrainingExercises suggestionActions={candidates.actions("exercise")} items={(day.exercises ?? []).map(exercise => ({ ...exercise, completedSets: 0, completed: false }))} suggestions={[...new Set([...(candidates.data.exercises ?? []), ...draft.days.flatMap(item => (item.exercises ?? []).map(exercise => exercise.name)).filter(name => name.trim() && !candidates.excludedExercises.has(suggestionValue(name)))])]} onChange={items => updateDay(day.id, { exercises: items.map(({ id, name, sets, target, phase }) => ({ id, name, sets, target, ...(phase === undefined ? {} : { phase }) })) })} />
           <div className="field training-plan-links"><div className="training-plan-links-heading"><span>{t("Video links", "视频链接")} <small>{t("Optional", "可选")}</small></span>{day.videoUrls.length > 0 && <small>{day.videoUrls.length}/8</small>}</div>

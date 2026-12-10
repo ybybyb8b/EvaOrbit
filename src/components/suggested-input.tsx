@@ -36,7 +36,7 @@ export function SuggestedInput({ value, onValueChange, suggestions, suggestionLa
   const [undo, setUndo] = useState<string | null>(null);
   const composing = useRef(false);
   const skipFocusOpen = useRef(false);
-  const optionPress = useRef<{ pointerId: number; blurred: boolean } | null>(null);
+  const optionPress = useRef<{ pointerId: number; x: number; y: number; button: Element; blurred: boolean; recover?: () => void } | null>(null);
   const selected = tags ? parseInputTags(value) : [];
   // The partial tag is already in the parent value, so submitting without Enter loses nothing.
   const committed = tags && query ? parseInputTags(value.slice(0, -query.length).replace(/,\s*$/, "")) : selected;
@@ -74,7 +74,10 @@ export function SuggestedInput({ value, onValueChange, suggestions, suggestionLa
       window.clearTimeout(releaseTimer);
       // Keep the clicked option mounted until the synthesized click arrives.
       releaseTimer = window.setTimeout(() => {
-        if (optionPress.current === press) finishPress(event.pointerId);
+        if (optionPress.current !== press) return;
+        // WebKit may deliver a full tap without emitting click after a focus or viewport change.
+        if (press.recover) { optionPress.current = null; press.recover(); }
+        else finishPress(event.pointerId);
       }, 350);
     }
     function cancel(event: PointerEvent) { finishPress(event.pointerId); }
@@ -105,6 +108,16 @@ export function SuggestedInput({ value, onValueChange, suggestions, suggestionLa
     input.current?.focus({ preventScroll: true });
     setExpanded(false);
   }
+  function rememberTouchChoice(event: React.PointerEvent<HTMLButtonElement>, option: string) {
+    const press = optionPress.current;
+    if (!press || press.button !== event.currentTarget || press.pointerId !== event.pointerId || event.pointerType !== "touch") return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) return;
+    const button = event.currentTarget;
+    const rect = button.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
+    press.recover = () => { if (button.isConnected) pick(option); else finishBlur(); };
+  }
+
   const quick = <div className="input-recommendations" role="group" aria-label={suggestionLabel}>
     <span className="input-recommendations-label">{suggestionLabel}</span>
     <div className="input-recommendations-track">
@@ -115,8 +128,9 @@ export function SuggestedInput({ value, onValueChange, suggestions, suggestionLa
   </div>;
   return <span className="suggested-input" data-recommendation-style={effectiveStyle} data-searchable={searchable} ref={container}
     onPointerDownCapture={event => {
-      if (event.isPrimary && event.button === 0 && event.target instanceof Element && event.target.closest(".eo-select-dropdown button")) {
-        optionPress.current = { pointerId: event.pointerId, blurred: false };
+      const button = event.target instanceof Element ? event.target.closest(".eo-select-dropdown button") : null;
+      if (event.isPrimary && event.button === 0 && button) {
+        optionPress.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, button, blurred: false };
       }
     }}
     onClickCapture={event => {
@@ -124,7 +138,8 @@ export function SuggestedInput({ value, onValueChange, suggestions, suggestionLa
     }}
     onBlur={event => {
       if (container.current?.contains(event.relatedTarget as Node) || (!searchOnly && target?.contains(event.relatedTarget as Node))) return;
-      if (!event.relatedTarget && optionPress.current) { optionPress.current.blurred = true; return; }
+      // A mobile tap can move focus to another control before its click is dispatched.
+      if (optionPress.current) { optionPress.current.blurred = true; return; }
       finishBlur();
     }}>
     {tags && committed.length > 0 && <span className="input-selected-tags">{committed.map(tag => <button key={tag} type="button" data-form-change className="user-content" aria-label={`${english ? "Remove" : "移除"} ${tag}`} disabled={props.disabled} onClick={() => { onValueChange([...committed.filter(value => value !== tag), ...(query ? [query] : [])].join(", ")); }}>{tag}<span aria-hidden="true"> ×</span></button>)}</span>}
@@ -153,7 +168,7 @@ export function SuggestedInput({ value, onValueChange, suggestions, suggestionLa
     </span>
     {popupOpen && <SelectDropdown anchor={field} keepClearOfAnchor className={suggestionActions ? "input-managed-options" : ""} onClose={() => { if (container.current?.querySelector('.eo-select-dropdown')?.contains(document.activeElement)) skipFocusOpen.current = true; setExpanded(false); }} id={id} label={suggestionLabel}>
       <div className="eo-select-results" role="listbox" aria-label={suggestionLabel}>
-        {matches.map(option => { const choice = <button type="button" data-form-change className="eo-select-option user-content" role="option" aria-selected={tags ? selected.includes(option) : value === option} key={option} onPointerDown={event => event.preventDefault()} onClick={() => pick(option)}><span>{option}</span><span className="eo-select-check" aria-hidden="true">{value === option ? "✓" : ""}</span></button>; return suggestionActions ? <div className="input-option-row" role="presentation" key={option}>{choice}<button type="button" className="input-option-remove icon-button subtle" disabled={suggestionActions.busy} aria-label={english ? `Remove option “${option}”` : `删除选项「${option}」`} onPointerDown={event => event.preventDefault()} onClick={() => { keepInputFocus(); suggestionActions.remove(option); }}><Icon name="trash" /></button></div> : choice; })}
+        {matches.map(option => { const choice = <button type="button" data-form-change className="eo-select-option user-content" role="option" aria-selected={tags ? selected.includes(option) : value === option} key={option} onPointerDown={event => event.preventDefault()} onPointerUp={event => rememberTouchChoice(event, option)} onClick={() => pick(option)}><span>{option}</span><span className="eo-select-check" aria-hidden="true">{value === option ? "✓" : ""}</span></button>; return suggestionActions ? <div className="input-option-row" role="presentation" key={option}>{choice}<button type="button" className="input-option-remove icon-button subtle" disabled={suggestionActions.busy} aria-label={english ? `Remove option “${option}”` : `删除选项「${option}」`} onPointerDown={event => event.preventDefault()} onClick={() => { keepInputFocus(); suggestionActions.remove(option); }}><Icon name="trash" /></button></div> : choice; })}
         {canCreate && <button type="button" data-form-change className="eo-select-option eo-select-create user-content" role="option" aria-selected={false} onPointerDown={event => event.preventDefault()} onClick={() => create(newValue)}><span>{english ? `Create “${newValue}”` : `创建「${newValue}」`}</span><span aria-hidden="true">＋</span></button>}
         {!matches.length && !canCreate && <small className="eo-select-empty">{english ? "Type to search or create a value" : "输入以搜索或创建新值"}</small>}
       </div>

@@ -2,6 +2,7 @@ import "server-only";
 
 import { buildHistorySuggestions } from "../history-suggestions";
 import { getRepository } from "../repositories";
+import type { TrainingLog } from "../types";
 import type { NewTrainingLog, TrainingLogListInput, TrainingLogPatch } from "../repositories/types";
 import { HttpError } from "../errors";
 import { dateRange } from "../time";
@@ -32,6 +33,12 @@ export async function updateTrainingLog(id: number, input: TrainingLogPatch) {
   const repository = await getRepository();
   const existing = await repository.getTrainingLog(id);
   if (!existing) return null;
+  if (input.sessionDetails !== undefined) {
+    const linked = existing.sessionDetails?.workoutLogIds;
+    const nextLinks = input.sessionDetails?.workoutLogIds;
+    if (nextLinks?.length && JSON.stringify(nextLinks) !== JSON.stringify(linked)) throw new HttpError("请在新建训练时选择关联运动", 400);
+    if (linked?.length) input = { ...input, sessionDetails: { ...(input.sessionDetails ?? { plan: existing.sessionDetails?.plan ?? null, exercises: [], videos: [] }), workoutLogIds: linked } };
+  }
   if (existing.workout) {
     if (existing.workoutDeleted) throw new HttpError("Workout was deleted in Apple Health", 409);
     if (["occurredAt", "occurredHasExplicitTime", "trainingType", "durationMinutes"].some(key => input[key as keyof TrainingLogPatch] !== undefined)) throw new HttpError("Workout source is read only", 400);
@@ -44,9 +51,9 @@ export async function deleteTrainingLog(id: number) {
   return repository.deleteTrainingLog(id);
 }
 
-export async function getTrainingInputSuggestions() {
+export async function getTrainingInputSuggestions(preloadedLogs?: Promise<TrainingLog[]>) {
   const repository = await getRepository();
-  const [logs, exclusions] = await Promise.all([repository.listTrainingLogs({ limit: 100 }), repository.listTrainingSuggestionExclusions()]);
+  const [logs, exclusions] = await Promise.all([preloadedLogs ?? repository.listTrainingLogs({ limit: 100 }), repository.listTrainingSuggestionExclusions()]);
   return filterTrainingSuggestions({
     teachers: buildHistorySuggestions(logs, (log) => log.teacher, (log) => log.occurredAt),
     courses: buildHistorySuggestions(logs, (log) => log.course, (log) => log.occurredAt),

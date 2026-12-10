@@ -1,129 +1,230 @@
-// Isolated SQLite + synthetic workout. No production or Apple Health access.
+// Synthetic workouts and a separate SQLite database. No production or HealthKit access.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {spawn} from 'node:child_process';
-import {trainingTemplate} from '../src/lib/training-plan.ts';
-import {freeLocalPort} from './local-navigation-browser.mjs';
-const {chromium}=await import(process.env.EVAORBIT_PLAYWRIGHT_MODULE||'playwright');
-const directory=await fs.mkdtemp(path.resolve('tmp/workout-browser-')),databasePath=path.join(directory,'qa.db');
-const port=await freeLocalPort(),base=`http://127.0.0.1:${port}`;
-const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port',String(port)],{env:{...process.env,EVAORBIT_NEXT_DIST_DIR:process.env.EVAORBIT_NEXT_DIST_DIR||'.next-verify/workout',NODE_ENV:'production',EVAORBIT_DATA_BACKEND:'sqlite',EVAORBIT_SQLITE_PATH:databasePath,VERCEL:''},stdio:['ignore','pipe','pipe']});
-let output='',browser;server.stdout.on('data',v=>output+=v);server.stderr.on('data',v=>output+=v);
-const api=async(url,method='GET',body)=>{const response=await fetch(base+url,{method,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});assert(response.ok,`${method} ${url}: ${await response.clone().text()}`);return response.json();};
-try{
-  for(let i=0;i<120;i++){try{if((await fetch(base+'/api/health/training')).ok)break;}catch{}if(i===119)throw Error(output);await new Promise(resolve=>setTimeout(resolve,250));}
-  await api('/api/preferences/appearance','PATCH',{...await api('/api/preferences/appearance'),uiLanguage:'en'});
-  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const log=await api('/api/health/training','POST',{occurredAt:day+'T06:00:00.123Z',occurredHasExplicitTime:true,trainingType:'strength',bodyParts:['背'],teacher:'',course:'',durationMinutes:59,notes:''});
-  const workout={metric:'workout',operation:'upsert',sampleId:'946e6cf1-96f2-4e47-9d45-b0fab32db24d',streamId:'946e6cf1-96f2-4e47-9d45-b0fab32db24e',revision:1,startAt:log.occurredAt,endAt:day+'T07:00:00.456Z',timeZone:'Asia/Shanghai',timeZoneSource:'metadata',sourceName:'Synthetic Apple Watch',sourceBundle:'test.workout',workout:{activityType:50,activityName:'traditionalStrengthTraining',durationSeconds:3540.333,activeEnergyKcal:234.567,distance:120.456,distanceUnit:'m',deviceModel:'Test Watch'}};
-  const db=new DatabaseSync(databasePath);db.prepare('update training_logs set workout=?,body_parts=? where id=?').run(JSON.stringify(workout),'[]',log.id);db.close();
+import {createServer} from 'node:http';
+import {createRequire,register} from 'node:module';
+import {trainingTemplate,parseTrainingPlanWrite,parseTrainingPlanCompletion} from '../src/lib/training-plan.ts';
+import {dateInEvaOrbit,dateRange} from '../src/lib/time.ts';
+import {parseNewTrainingLog,parseTrainingLogPatch} from '../src/lib/validation.ts';
+
+const {chromium}=await import(process.env.EVAORBIT_PLAYWRIGHT_MODULE || 'playwright');
+await fs.mkdir('tmp',{recursive:true});
+const directory=await fs.mkdtemp(path.resolve('tmp/workout-browser-'));
+const databasePath=path.join(directory,'qa.db');
+process.env.EVAORBIT_DATA_BACKEND='sqlite';
+process.env.EVAORBIT_SQLITE_PATH=databasePath;
+process.env.VERCEL='';
+register('./typescript-test-loader.mjs',import.meta.url);
+const repository=await import('../src/lib/db.ts');
+const require=createRequire(import.meta.url);
+const {build}=createRequire(require.resolve('vite/package.json'))('esbuild');
+const day=dateInEvaOrbit();
+const suggestions={teachers:[],courses:[],presets:[]};
+const route='/api/health/training';
+await fs.writeFile(path.join(directory,'fixture.tsx'),`
+  import React from 'react';
+  import {createRoot} from 'react-dom/client';
+  import '../../src/app/globals.css';
+  import '../../src/app/vintage-theme.css';
+  import '../../src/app/spectrum-theme.css';
+  import {TrainingSection} from '../../src/app/health/training-section';
+  import {HealthDataProvider} from '../../src/components/health-data-context';
+  import {LocaleController} from '../../src/components/locale-controller';
+  fetch('/fixture-data'+location.search).then(response=>response.json()).then(data=>{
+    createRoot(document.getElementById('root')!).render(<LocaleController localOnly><HealthDataProvider read={fetch} Link={props=><a {...props}/>}>{/* Same providers and styles as the local Health workspace. */}<main className="page"><TrainingSection {...data}/></main></HealthDataProvider></LocaleController>);
+  });
+`);
+await build({entryPoints:[path.join(directory,'fixture.tsx')],outfile:path.join(directory,'app.js'),bundle:true,format:'iife',platform:'browser',jsx:'automatic',alias:{'@':path.resolve('src')},define:{'process.env.NODE_ENV':'"production"','process.env.EVAORBIT_TIME_ZONE':'"Asia/Shanghai"'},banner:{js:'var process={env:{},nextTick:queueMicrotask};'},external:['/fonts/*','/icons/*','/images/*','/textures/*','/ui/*','/eva-home-cat.png'],logLevel:'warning'});
+
+const server=createServer(async (request,response)=>{
+  const url=new URL(request.url,'http://localhost');
+  const json=(body,status=200)=>{response.writeHead(status,{'Content-Type':'application/json'});response.end(JSON.stringify(body));};
+  try {
+    if (url.pathname==='/health') {
+      response.writeHead(200,{'Content-Type':'text/html'});
+      response.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><div id="root"></div><script defer src="/app.js"></script>');
+    } else if (url.pathname==='/app.js'||url.pathname==='/app.css') {
+      response.writeHead(200,{'Content-Type':url.pathname.endsWith('css')?'text/css':'text/javascript'});
+      response.end(await fs.readFile(path.join(directory,url.pathname.slice(1))));
+    } else if (url.pathname==='/fixture-data') {
+      json({initial:repository.listTrainingLogs(dateRange(day)),initialRecent:[],initialSuggestions:suggestions,initialFocused:repository.getTrainingLog(Number(url.searchParams.get('training'))),initialPlan:repository.getTrainingPlan(),today:day});
+    } else if (url.pathname===route+'/suggestions') json(suggestions);
+    else if (request.method==='GET' && url.pathname===route+'/library') json(repository.listTrainingLibrary());
+    else if (request.method==='GET' && url.pathname===route+'/plan') json(repository.getTrainingPlan());
+    else if (request.method==='GET' && url.pathname===route) json(repository.listTrainingLogs(url.searchParams.has('date')?dateRange(url.searchParams.get('date')):{}));
+    else if (request.method==='GET' && url.pathname.startsWith(route+'/')) json(repository.getTrainingLog(Number(url.pathname.split('/').at(-1))));
+    else if (url.pathname.startsWith(route)) {
+      const body=JSON.parse(Buffer.concat(await Array.fromAsync(request)).toString());
+      if (url.pathname===route+'/plan') json(repository.saveTrainingPlan(parseTrainingPlanWrite(body)));
+      else if (url.pathname===route+'/plan/complete') json(repository.completeTrainingPlan(parseTrainingPlanCompletion(body)));
+      else if (url.pathname===route) json(repository.createTrainingLog(parseNewTrainingLog(body)),201);
+      else json(repository.updateTrainingLog(Number(url.pathname.split('/').at(-1)),parseTrainingLogPatch(body)));
+    } else json({},404);
+  } catch(error) {json({error:String(error)},400);}
+});
+await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+const {port}=server.address();
+const base=`http://127.0.0.1:${port}`;
+console.log(JSON.stringify({serverPid:process.pid,port,directory}));
+let browser;
+async function api(url,method='GET',body) {
+  const response=await fetch(base+url,{method,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
+  assert(response.ok,`${method} ${url}: ${await response.clone().text()}`);
+  return response.json();
+}
+
+try {
+  const plan=await api(route+'/plan','PUT',{...trainingTemplate(),expectedVersion:0});
+  const database=new DatabaseSync(databasePath);
+  const sources=[];
+  try {
+    for(const [index,type,activityType,activityName] of [[0,'strength',50,'traditionalStrengthTraining'],[1,'cardio',37,'running']]) {
+      const startAt=day+`T0${6+index}:00:00.123Z`;
+      const endAt=day+`T0${6+index}:20:00.123Z`;
+      const log=await api(route,'POST',{occurredAt:startAt,occurredHasExplicitTime:true,trainingType:type,bodyParts:['背'],teacher:'',course:'',durationMinutes:20,notes:`Source notes ${index+1}`});
+      const workout={metric:'workout',operation:'upsert',sampleId:crypto.randomUUID(),streamId:crypto.randomUUID(),revision:1,startAt,endAt,timeZone:'Asia/Shanghai',timeZoneSource:'metadata',sourceName:'Synthetic Apple Watch',sourceBundle:'test.workout',workout:{activityType,activityName,durationSeconds:1200}};
+      database.prepare('update training_logs set workout=? where id=?').run(JSON.stringify(workout),log.id);
+      sources.push(await api(route+'/'+log.id));
+    }
+  } finally {database.close();}
+
   browser=await chromium.launch({channel:'chrome',headless:true});
   const context=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true});
   await context.addInitScript(()=>localStorage.setItem('evaorbit.uiLanguage','en'));
-  const page=await context.newPage();page.setDefaultTimeout(15000);const errors=[];page.on('pageerror',error=>errors.push(String(error)));
-  await page.goto(base+'/');
-  await page.getByRole('button',{name:/Quick Log|快速记录|Universal Log/,exact:true}).click();
-  await page.locator('.home-quick-log-grid').getByRole('button',{name:'Training',exact:true}).click();
-  await page.locator('.training-workout-picker').waitFor();
-  await page.locator('.training-workout-picker .training-log-main').click();
-  await page.locator('#training-log-form').waitFor();
-  await page.locator('.training-workout-summary').scrollIntoViewIfNeeded();
-  await page.screenshot({path:path.join(directory,'mobile-workout.png'),fullPage:true});
-  assert.equal(await page.getByLabel('Duration (min)').count(),0,'workout facts are read-only');
-  assert.equal(await page.locator('.training-delete').count(),0);
-  await page.getByRole('button',{name:'Back',exact:true}).click();
-  await page.getByRole('button',{name:'Core',exact:true}).click();
-  assert.equal(await page.getByLabel('Training description',{exact:true}).isVisible(),false,'written description is optional and collapsed');
-  await page.getByRole('button',{name:'Add exercise',exact:true}).click();
-  await page.getByLabel('Exercise 1',{exact:true}).fill('Dumbbell row');
-  await page.getByLabel('Sets',{exact:true}).fill('3');
-  await page.getByLabel('Reps / duration',{exact:true}).fill('12');
-  await page.getByRole('button',{name:'Single',exact:true}).click();
-  assert.equal(await page.getByLabel('Reps / time per side',{exact:true}).inputValue(),'12');
-  assert.equal(await page.locator('.training-exercise-progress').isVisible(),false,'progress is optional');
-  await page.locator('.training-content-description summary').click();
-  await page.getByLabel('Training description',{exact:true}).fill('Focus on controlled tempo');
-  await page.getByLabel('Teacher',{exact:false}).fill('Eva');
-  await page.getByLabel('Course',{exact:false}).fill('Pull day');
-  await page.getByLabel('Notes',{exact:false}).fill('Good session');
-  await page.locator('.training-exercise').scrollIntoViewIfNeeded();
-  await page.screenshot({path:path.join(directory,'mobile-details.png'),fullPage:true});
-  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile overflow');
-  await page.locator('button[form="training-log-form"]').click();
-  await page.locator('#training-log-form').waitFor({state:'detached'});
-  const saved=await api('/api/health/training/'+log.id);
-  assert.equal(saved.trainingContent,'Focus on controlled tempo');assert.equal(saved.teacher,'Eva');assert.equal(saved.course,'Pull day');assert.equal(saved.notes,'Good session');assert.deepEqual(saved.bodyParts,['背','核心']);assert.deepEqual(saved.workout,workout);assert(saved.detailsCompletedAt);
-  assert.equal(saved.sessionDetails.exercises[0].sets,3);assert.equal(saved.sessionDetails.exercises[0].target,'单侧 · 12');
-  assert.equal((await api('/api/health/training')).length,1);
-  assert.equal((await api('/api/health/training?pendingDetails=true')).length,0);
-  await page.goto(base+'/health?training='+log.id);await page.locator('#training-log-form').waitFor();
-  await page.screenshot({path:path.join(directory,'reopened-details.png'),fullPage:true});
-  assert.equal(await page.getByLabel('Training description',{exact:false}).inputValue(),'Focus on controlled tempo');
-  assert.equal(await page.getByLabel('Reps / time per side',{exact:true}).inputValue(),'12');
-  await page.getByLabel('Sets',{exact:true}).fill('4');
-  await page.locator('button[form="training-log-form"]').click();await page.locator('#training-log-form').waitFor({state:'detached'});
-  assert.equal((await api('/api/health/training/'+log.id)).sessionDetails.exercises[0].sets,4);
-  await page.setViewportSize({width:1440,height:1000});await page.goto(base+'/health?view=training');
-  await page.locator('.training-log-list').first().waitFor();await page.screenshot({path:path.join(directory,'desktop-history.png'),fullPage:true});
-  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop overflow');
-  await page.goto(base+'/');await page.getByRole('button',{name:/Quick Log|快速记录|Universal Log/,exact:true}).click();await page.locator('.home-quick-log-grid').getByRole('button',{name:'Training',exact:true}).click();await page.getByRole('button',{name:'Log new training',exact:true}).click();
-  await page.locator('#training-log-form').waitFor();await page.getByRole('button',{name:'Back',exact:true}).click();
-  await page.locator('.training-exercises').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(directory,'desktop-history-actions.png'),fullPage:true});
-  await page.getByRole('button',{name:/Reuse last exercises/}).click();
-  assert.equal(await page.getByLabel('Exercise 1',{exact:true}).inputValue(),'Dumbbell row');
-  assert.equal(await page.getByLabel('Sets',{exact:true}).inputValue(),'4');
-  assert.equal(await page.getByLabel('Reps / time per side',{exact:true}).inputValue(),'12');
-  assert.equal(await page.locator('.training-exercise').count(),1);
-  await page.locator('.training-exercises').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(directory,'desktop-reuse.png'),fullPage:true});
-  await page.locator('button[form="training-log-form"]').click();await page.locator('#training-log-form').waitFor({state:'detached'});
-  assert.equal((await api('/api/health/training')).length,2);
-  const manual=(await api('/api/health/training')).find(item=>!item.workout);
-  assert.equal(manual.sessionDetails.exercises[0].sets,4);assert.equal(manual.sessionDetails.exercises[0].target,'单侧 · 12');
-  assert.equal(manual.sessionDetails.exercises[0].completedSets,0,'reuse must not invent completed sets');
-  assert.notEqual(manual.sessionDetails.exercises[0].id,saved.sessionDetails.exercises[0].id);
-  await api('/api/preferences/appearance','PATCH',{...await api('/api/preferences/appearance'),uiLanguage:'zh-CN',appearanceMode:'dark'});
-  await context.addInitScript(()=>{localStorage.setItem('evaorbit.uiLanguage','zh-CN');localStorage.setItem('evaorbit.appearanceMode','dark');});
-  await page.setViewportSize({width:402,height:874});await page.goto(base+'/health?training='+manual.id);await page.locator('#training-log-form').waitFor();
-  await page.getByRole('button',{name:'单侧',exact:true}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'单侧',exact:true}).getAttribute('aria-pressed'),'true');
-  await page.locator('.training-exercises').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(directory,'mobile-dark-exercises.png'),fullPage:true});
-  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Chinese dark mobile overflow');
-  assert.equal(await api('/api/health/training/plan'),null);
-  await api('/api/health/training/plan','PUT',{...trainingTemplate(),expectedVersion:0});
-  await page.goto(base+'/health?view=training');
-  await page.getByRole('button',{name:'完成并记录',exact:true}).click();
-  await page.locator('#training-log-form').waitFor();
-  assert.equal(await page.locator('.training-workout-summary').count(),1,'Complete & Log reuses the sole eligible Apple Workout');
-  assert.equal(await page.locator('.training-exercise input[aria-label="动作 1"]').inputValue(),'Dumbbell row','previously supplemented exercise is preserved');
-  let completion;
-  page.on('request',request=>{if(request.url().endsWith('/api/health/training/plan/complete')&&request.method()==='POST')completion=JSON.parse(request.postData());});
-  await page.locator('button[form="training-log-form"]').click();
-  await page.locator('#training-log-form').waitFor({state:'detached'});
-  await page.locator('.training-plan-progress button[aria-current="step"]').filter({hasText:'Day 2'}).waitFor();
-  let advanced=await api('/api/health/training/plan');assert.equal(advanced.currentDayId,'day-2');assert.equal(advanced.version,2);
-  assert.equal((await api('/api/health/training')).length,2,'completion never duplicates the imported Workout');
-  const linked=await api('/api/health/training/'+log.id);assert.equal(linked.planCompleted,true);assert.deepEqual(linked.workout,workout);assert.equal(linked.sessionDetails.plan.dayNumber,1);assert.equal(linked.teacher,'Eva');
-  assert.equal(completion.workoutLogId,log.id);assert.equal(completion.log.occurredAt,undefined,'source timestamps are never reconstructed');
-  await api('/api/health/training/plan/complete','POST',completion);assert.equal((await api('/api/health/training/plan')).version,2,'response-loss retry advances exactly once');
-  await page.screenshot({path:path.join(directory,'mobile-plan-advanced.png'),fullPage:true});
-  await page.getByRole('button',{name:'完成并记录',exact:true}).click();await page.locator('#training-log-form').waitFor();
-  assert.equal(await page.locator('.training-workout-summary').count(),0,'a completed Workout cannot fulfill another plan day');
-  await page.getByRole('button',{name:'取消',exact:true}).click();await page.locator('#training-log-form').waitFor({state:'detached'});
-  for(let i=0;i<2;i++){
-    const extra=await api('/api/health/training','POST',{occurredAt:day+'T08:00:00.123Z',occurredHasExplicitTime:true,trainingType:'strength',bodyParts:['背'],teacher:'',course:'',durationMinutes:30,notes:''});
-    const fixture={...workout,sampleId:crypto.randomUUID(),startAt:extra.occurredAt};const seed=new DatabaseSync(databasePath);seed.prepare('update training_logs set workout=? where id=?').run(JSON.stringify(fixture),extra.id);seed.close();
+  const page=await context.newPage();
+  page.setDefaultTimeout(12000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(String(error)));
+  const dialog=page.getByRole('dialog');
+  const save=page.locator('button[form="training-log-form"]');
+  const group=dialog.getByRole('group',{name:'Apple Watch workouts',exact:true});
+  const choices=group.getByRole('checkbox');
+  const showPicker=()=>dialog.getByRole('button',{name:/^Link Apple Watch workouts/}).click();
+  async function selectBoth() {
+    await showPicker();
+    await choices.first().waitFor();
+    assert.equal(await choices.count(),2);
+    await choices.nth(0).check();
+    await choices.nth(1).check();
+    await group.scrollIntoViewIfNeeded();
+    await dialog.getByRole('status').filter({hasText:'2 selected · 40 min total'}).waitFor();
   }
-  await page.goto(base+'/health?view=training');await page.getByRole('button',{name:'完成并记录',exact:true}).click();
-  const picker=page.getByRole('dialog',{name:'选择本次训练记录',exact:true});await picker.waitFor();assert.equal(await picker.locator('.training-log-main').count(),2);
-  await picker.locator('.training-log-main').first().click();await page.locator('#training-log-form').waitFor();assert.equal(await page.locator('.training-workout-summary').count(),1);
-  await page.getByRole('button',{name:'取消',exact:true}).click();assert.equal((await api('/api/health/training/plan')).version,2,'opening and cancelling never advances the plan');
+  async function checkTheme(theme,mode,width) {
+    await page.setViewportSize({width,height:874});
+    await page.evaluate(([theme,mode])=>{document.documentElement.dataset.designTheme=theme;document.documentElement.dataset.mode=mode;},[theme,mode]);
+    const option=group.locator('label').first();
+    const selected=await option.evaluate(row=>getComputedStyle(row).backgroundColor);
+    await choices.first().uncheck();
+    const unselected=await option.evaluate(row=>getComputedStyle(row).backgroundColor);
+    assert.notEqual(selected,unselected,`${theme} ${mode}: selection changes surface`);
+    await choices.first().check();
+    assert(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth+1),`${theme} ${mode}: dialog fits ${width}px`);
+    await option.scrollIntoViewIfNeeded();
+    await page.screenshot({path:path.join(directory,`${theme}-${mode}-${width}.png`),animations:'disabled'});
+  }
 
+  await page.goto(base+'/health?view=training');
+  const card=page.getByRole('article',{name:'Current training plan'});
+  const toggle=card.getByRole('button',{name:/^四日循环训练/});
+  const dayTab=n=>card.getByRole('button',{name:`Day ${n}`,exact:true});
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  await dayTab(3).click();
+  await toggle.focus();
+  await toggle.press('Enter');
+  await card.getByText('Up next · Day 1 · 上肢 + 核心',{exact:true}).waitFor();
+  assert.equal(await toggle.evaluate(node=>getComputedStyle(node).outlineColor),'rgba(0, 0, 0, 0)');
+  assert.equal(await toggle.locator('.eo-disclosure-title').evaluate(node=>getComputedStyle(node).textDecorationLine),'underline');
+  assert.equal(await dayTab(3).count(),0,'collapsed day controls are inert');
+  for(const [theme,mode,width] of [['vintage','light',320],['vintage','dark',402],['spectrum','light',320],['spectrum','dark',402],['vintage','light',1440],['spectrum','light',1440]]) {
+    await page.setViewportSize({width,height:874});
+    await page.evaluate(([theme,mode])=>{document.documentElement.dataset.designTheme=theme;document.documentElement.dataset.mode=mode;},[theme,mode]);
+    assert(await card.evaluate(node=>node.scrollWidth<=node.clientWidth+1),`${theme} ${mode}: collapsed card fits ${width}px`);
+    await card.screenshot({path:path.join(directory,`plan-collapsed-${theme}-${mode}-${width}.png`),animations:'disabled'});
+    await toggle.click();
+    await dayTab(3).waitFor();
+    assert(await card.evaluate(node=>node.scrollWidth<=node.clientWidth+1),`${theme} ${mode}: expanded card fits ${width}px`);
+    await card.screenshot({path:path.join(directory,`plan-expanded-${theme}-${mode}-${width}.png`),animations:'disabled'});
+    await toggle.click();
+  }
+  await page.reload();
+  await card.getByText('Up next · Day 1 · 上肢 + 核心',{exact:true}).waitFor();
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  await toggle.click();
+  await dayTab(1).waitFor();
+  await page.reload();
+  await dayTab(1).waitFor();
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  assert.deepEqual(await api(route+'/plan'),plan,'preview and disclosure controls leave the planned day unchanged');
+  await page.setViewportSize({width:402,height:874});
+  await page.getByRole('button',{name:'Log training',exact:true}).first().click();
+  await selectBoth();
+  await dialog.getByRole('button',{name:'Core',exact:true}).click();
+  await dialog.getByRole('textbox',{name:/Notes/}).fill('Shared temporary notes');
+  for(const theme of ['vintage','spectrum']) {
+    await checkTheme(theme,'light',320);
+    await checkTheme(theme,'dark',402);
+  }
+  await save.click();
+  await dialog.waitFor({state:'detached'});
+  assert.deepEqual(await api(route+'/plan'),plan);
+  const temporary=(await api(route)).find(item=>item.notes==='Shared temporary notes');
+  assert.deepEqual([...temporary.sessionDetails.workoutLogIds].sort(),sources.map(item=>item.id).sort());
+  assert.equal(temporary.durationMinutes,40);
+  assert.equal(temporary.trainingType,'mixed');
+  assert.deepEqual(await Promise.all(sources.map(item=>api(route+'/'+item.id))),sources);
+
+  let completion;
+  page.on('request',request=>{if(request.url().endsWith(route+'/plan/complete')&&request.method()==='POST')completion=request.postDataJSON();});
+  await page.getByRole('button',{name:'Complete & log',exact:true}).click();
+  await selectBoth();
+  await dialog.getByRole('textbox',{name:/Notes/}).fill('Shared plan notes');
+  await checkTheme('vintage','light',1440);
+  await checkTheme('spectrum','light',1440);
+  await save.click();
+  await dialog.waitFor({state:'detached'});
+  const advanced=await api(route+'/plan');
+  assert.equal(advanced.currentDayId,'day-2');
+  assert.equal(advanced.version,plan.version+1);
+  await toggle.click();
+  await card.getByText('Up next · Day 2 · 低冲击有氧',{exact:true}).waitFor();
+  await toggle.click();
+  const planned=(await api(route)).find(item=>item.notes==='Shared plan notes');
+  assert.deepEqual([...planned.sessionDetails.workoutLogIds].sort(),sources.map(item=>item.id).sort());
+  assert.equal(planned.sessionDetails.plan.dayNumber,1);
+  assert.deepEqual(await Promise.all(sources.map(item=>api(route+'/'+item.id))),sources);
+  assert.equal((await api(route+'/plan/complete','POST',completion)).log.id,planned.id);
+  assert.deepEqual(await api(route+'/plan'),advanced);
+  await page.getByRole('button',{name:'Complete & log',exact:true}).click();
+  await showPicker();
+  await dialog.getByText('No available Apple Watch workouts on this date.').waitFor();
+  assert.equal(await choices.count(),0);
+
+  for(const name of ['Fixture plank','Fixture row']) repository.saveTrainingLibraryItem(null,{kind:'exercise',name,exercise:{sets:2,target:'20 s',phase:'training'}});
+  await page.goto(base+'/health?training='+sources[0].id);
+  await page.locator('.training-workout-summary').waitFor();
+  assert.equal(await dialog.getByRole('textbox',{name:/Notes/}).inputValue(),sources[0].notes);
+  assert.equal(await dialog.getByLabel('Duration (min)').count(),0);
+  await dialog.getByRole('button',{name:'Pick from exercise library',exact:true}).click();
+  assert.equal(await dialog.getByRole('button',{name:'Courses',exact:true}).count(),0);
+  await dialog.getByRole('checkbox',{name:/Fixture plank/}).click();
+  await dialog.getByRole('checkbox',{name:/Fixture row/}).click();
+  await dialog.getByRole('button',{name:'Add selected (2)',exact:true}).click();
+  await dialog.getByRole('textbox',{name:/Notes/}).fill('Updated single detail');
+  await save.click();
+  await dialog.waitFor({state:'detached'});
+  const updatedSource=await api(route+'/'+sources[0].id);
+  assert.equal(updatedSource.notes,'Updated single detail');
+  assert.deepEqual(updatedSource.sessionDetails.exercises.slice(-2).map(row=>row.name),['Fixture plank','Fixture row']);
+  assert.deepEqual((await api(route+'/'+sources[0].id)).workout,sources[0].workout);
+  assert.equal((await api(route+'/'+temporary.id)).notes,'Shared temporary notes');
+  assert.deepEqual(await api(route+'/plan'),advanced);
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({result:'PASS picker, supplement, re-edit, immutable facts, no duplicates, manual log, desktop/mobile overflow, linked Workout plan advance/retry/selection',artifacts:directory,serverPid:server.pid,port}));
-}finally{
-  if(browser)await browser.close();
-  server.kill();await new Promise(resolve=>server.exitCode!==null?resolve():server.once('exit',resolve));
-  await assert.rejects(fetch(base+'/api/health/training'),'test listener must stop');
+  console.log('PASS temporary and planned multi-select, individual supplementation, source preservation, idempotency, and theme states');
+} finally {
+  await browser?.close();
+  server.closeAllConnections();
+  await new Promise(resolve=>server.close(resolve));
+  await assert.rejects(fetch(base+route),'test listener must stop');
 }

@@ -12,7 +12,7 @@ test('Workout plan completion is atomic, owner scoped, source preserving and exa
       create function auth.uid() returns uuid language sql as $$select current_setting('request.jwt.claim.sub',true)::uuid$$;
       grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;
       create function public.set_updated_at() returns trigger language plpgsql as $$begin new.updated_at=now();return new;end$$;`);
-    for(const migration of ['202608310002_training_logs','202609010001_healthkit_energy','202610050002_healthkit_sleep_read_samples','202610150001_training_plans','202610260003_training_session_details','202610270001_healthkit_workouts','202610300001_training_workout_completion'])await db.exec(readFileSync(`supabase/migrations/${migration}.sql`,'utf8'));
+    for(const migration of ['202608310002_training_logs','202609010001_healthkit_energy','202610050002_healthkit_sleep_read_samples','202610150001_training_plans','202610260003_training_session_details','202610270001_healthkit_workouts','202610300001_training_workout_completion','202612100001_training_workout_links'])await db.exec(readFileSync(`supabase/migrations/${migration}.sql`,'utf8'));
     await db.exec(readFileSync('supabase/migrations/202610300001_training_workout_completion.sql','utf8'));
     const owner=randomUUID(),other=randomUUID();await db.query('insert into auth.users values($1),($2)',[owner,other]);
     const workout={metric:'workout',operation:'upsert',sampleId:randomUUID(),streamId:randomUUID(),revision:1,startAt:'2026-10-30T06:00:00.123Z',endAt:'2026-10-30T07:00:00.456Z',timeZone:'Asia/Shanghai',timeZoneSource:'metadata',sourceName:'Synthetic Watch',sourceBundle:'test.workout',workout:{activityType:50,activityName:'traditionalStrengthTraining',durationSeconds:3540.333,activeEnergyKcal:234.567}};
@@ -61,6 +61,29 @@ test('Workout plan completion is atomic, owner scoped, source preserving and exa
     await ingest([{metric:'workout',operation:'delete',sampleId:third.sampleId,streamId:third.streamId,revision:2}]);await db.exec('set role authenticated');
     await assert.rejects(complete(4,'day-4',randomUUID(),deleted.id),/NOT_AVAILABLE/);assert.equal((await plan()).version,4);
     assert.equal((await db.query('select count(*)::int n from healthkit_daily_energy')).rows[0].n,0);
+    await db.exec('reset role');
+    const later = Array.from({length: 2}, () => ({...workout,sampleId:randomUUID(),streamId:randomUUID()}));
+    await ingest(later);
+    const linkedIds = (await db.query('select id from training_logs where workout_sample_id=any($1::uuid[]) order by id',[later.map(item => item.sampleId)])).rows.map(row=>row.id);
+    await db.exec('set role authenticated');
+    await db.query("update training_logs set notes='Original details' where id=$1", [linkedIds[0]]);
+    const sources = await Promise.all(linkedIds.map(row));
+    const linkedLog = {...manual,sessionDetails:{...manual.sessionDetails,workoutLogIds:linkedIds}};
+    const addTemporary = async ids => (await db.query(`insert into training_logs (user_id,occurred_at,training_type,body_parts,notes,session_details)
+      values(auth.uid(),$1,'mixed','["背"]','Shared notes',$2::jsonb) returning *`, [linkedLog.occurredAt,JSON.stringify({...linkedLog.sessionDetails,plan:null,workoutLogIds:ids})])).rows[0];
+    await assert.rejects(addTemporary([deleted.id]), /NOT_AVAILABLE/);
+    const temporary = await addTemporary(linkedIds);
+    assert.deepEqual(temporary.session_details.workoutLogIds,linkedIds);
+    assert.equal((await plan()).version,4,"temporary grouping never advances the plan");
+    const groupKey = randomUUID();
+    const group = await complete(4,'day-4',groupKey,null,linkedLog);
+    assert.equal(group.plan.version,5);
+    assert.deepEqual(group.log.session_details.workoutLogIds,linkedIds);
+    assert.equal((await complete(4,'day-4',groupKey,null,linkedLog)).log.id, group.log.id);
+    assert.deepEqual(await Promise.all(linkedIds.map(row)), sources, "both saves preserve each source and its existing details");
+    await assert.rejects(complete(5,'day-1',randomUUID(),linkedIds[0]),/ALREADY_COMPLETED/);
+    await assert.rejects(complete(5,'day-1',randomUUID(),null,linkedLog),/ALREADY_COMPLETED/);
+    assert.equal((await plan()).version,5);
   }finally{await db.close();}
 });
 

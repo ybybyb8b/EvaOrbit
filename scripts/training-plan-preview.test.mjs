@@ -20,10 +20,11 @@ test("Day capsules only preview; switching requires an explicit action and confi
     },
     useRef: initial => slots[cursor++] ??= { current: initial },
     useEffect: () => { cursor++; },
+    useSyncExternalStore: (_subscribe, _getSnapshot, getServerSnapshot) => getServerSnapshot(),
   };
   const code = ts.transpileModule(readFileSync("src/app/health/training-section.tsx", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const loaded = {};
-  const earlierWorkout = { id: 99, occurredAt: "2026-10-14T15:50:00Z", bodyParts: ["背"], teacher: "", course: "", durationMinutes: 25, workout: { workout: { activityType: 50, activityName: "traditionalStrengthTraining" } } };
+  const earlierWorkout = { id: 99, occurredAt: "2026-10-14T15:50:00Z", trainingType: "strength", bodyParts: ["背"], teacher: "", course: "", durationMinutes: 25, workout: { workout: { activityType: 50, activityName: "traditionalStrengthTraining" } } };
   const request=async(url, options)=>{requests.push({url,...options});if(!options?.method)return {ok:true,json:async()=>[earlierWorkout,{...earlierWorkout,id:100,planCompleted:true}]};const payload=JSON.parse(options.body);return {ok:true,json:async()=>({...plan,currentDayId:payload.currentDayId,version:2})};};
   new Function("require", "exports", "window", "fetch", code)(name => {
     if (name === "react") return react;
@@ -43,6 +44,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
     if (name.endsWith("training-plan-editor")) return { TrainingPlanEditor: "plan-editor" };
     if (name.endsWith("training-session")) return { trainingSessionTitle };
     if (name.endsWith("training-workout")) return { workoutActivityLabel, workoutStatus };
+    if (name.endsWith("training-section.module.css")) return { default: {} };
     if (name.endsWith("training-log-editor")) return {
       TrainingLogEditor: editor,
       trainingTypeLabels: Object.fromEntries(["strength", "cardio", "mixed"].map(type => [type, { en: type, zh: type }])),
@@ -56,7 +58,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
   });
   const text = node => node == null || typeof node === "boolean" ? "" : Array.isArray(node) ? node.map(text).join("") : typeof node === "object" ? text(node.props?.children) : String(node);
   const nodes = node => node == null || typeof node !== "object" ? [] : Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props?.children)];
-  const render = () => { cursor = 0; return nodes(loaded.TrainingSection({ initial: [], initialRecent: [], initialSuggestions: { teachers: [], courses: [], presets: [] }, initialPlan: plan, today: "2026-10-15" })); };
+  const render = () => { cursor = 0; return nodes(loaded.TrainingSection({ initial: [earlierWorkout], initialRecent: [], initialSuggestions: { teachers: [], courses: [], presets: [] }, initialPlan: plan, today: "2026-10-15" })); };
   const button = (tree, name) => tree.find(node => node.type === "button" && text(node) === name);
   let tree = render();
   button(tree, "Day 3").props.onClick(); tree = render();
@@ -80,23 +82,12 @@ test("Day capsules only preview; switching requires an explicit action and confi
   assert.equal(tree.find(node => node.type === editor).props.planCompletion.plan.currentDayId, "day-3");
   assert.equal(requests.length, 1, "opening the log editor also leaves progress unchanged");
   const originalEditor = tree.find(node => node.type === editor);
-  const sessionDraft = { occurredAt: "2026-10-15", notes: "Keep these notes", sessionDetails: { exercises: [{ id: "bridge", completedSets: 2 }], videos: [{ completed: true }] } };
-  originalEditor.props.onChooseWorkout(sessionDraft, true); tree = render();
-  await tree.find(node => node.type === "input" && node.props.type === "date").props.onChange({ target: { value: "2026-10-14" } });
-  await new Promise(resolve => setImmediate(resolve)); tree = render();
-  assert.equal(requests.at(-1).url, "/api/health/training?date=2026-10-14");
-  const choices = tree.filter(node => node.type === "button" && node.props.className === "training-log-main");
-  assert.equal(choices.length, 1); choices[0].props.onClick(); tree = render();
-  assert.equal(tree.find(node => node.type === editor).props.record.id, 99);
-  assert.equal(tree.find(node => node.type === editor).props.resumeDraft, sessionDraft, "changing Workout preserves the session draft");
-  assert.equal(tree.find(node => node.type === editor).props.resumeDirty, true, "closing after changing Workout still protects unsaved work");
-  assert.equal(tree.find(node => node.type === editor).props.planCompletion.requestKey, originalEditor.props.planCompletion.requestKey, "changing dates keeps the same completion request");
-  assert.equal(requests.filter(request => request.method === "PUT" || request.method === "POST").length, 1, "choosing a previous date only reads; progress waits for save");
+  assert.equal(originalEditor.props.record, undefined, "opening the plan form leaves the original Workout independent");
+  assert.deepEqual(originalEditor.props.initialWorkouts, [earlierWorkout]);
   tree.find(node => node.type === "log-action").props.onClick(); tree = render();
   const temporaryEditor = tree.find(node => node.type === editor);
   assert.equal(temporaryEditor.props.compact, true, "Log opens the compact standalone editor directly");
   assert.equal(temporaryEditor.props.planCompletion, undefined);
-  assert.equal(temporaryEditor.props.resumeDraft, undefined, "temporary training never inherits an unfinished plan draft");
   assert.equal(temporaryEditor.props.record, undefined);
   assert.equal(requests.filter(request => request.method === "PUT" || request.method === "POST").length, 1, "choosing temporary training leaves the plan unchanged");
 });

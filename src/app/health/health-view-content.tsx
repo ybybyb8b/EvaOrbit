@@ -15,6 +15,8 @@ import type { DailyNutritionSummary, HealthRecord, MedicationDoseEvent, Medicati
 import { DailyEnergyCard } from "./daily-energy-card";
 import { HealthRecordEditor } from "./health-record-editor";
 import { TrainingSection } from "./training-section";
+import { TrainingLibraryManager } from "./training-library";
+import { PageNavigationBackAction } from "@/components/page-navigation-heading";
 import { WeightSection } from "./weight-section";
 import { PeriodMedicationSection } from "./period-medication-section";
 import { SleepSection } from "./sleep-section";
@@ -28,7 +30,7 @@ import { translateUiCopy } from "@/lib/ui-copy";
 import styles from "./health-detail.module.css";
 
 type Dashboard = { current: HealthRecord[]; recent: HealthRecord[] };
-export type HealthViewName = "overview" | "sleep" | "weight" | "training" | "energy" | "cycle";
+export type HealthViewName = "overview" | "sleep" | "weight" | "training" | "training-library" | "energy" | "cycle";
 
 export function HealthViewContent({ navigation, view = "overview", initialSleepHistory, initialSleep, initial, initialEnergy, initialEnergyHistory, initialTraining, initialRecentTraining, initialTrainingSuggestions, initialFocusedTraining, initialTrainingPlan, initialWeights, initialWeightSettings, initialFocusedWeight, initialPeriods, initialMenstrualFlows, initialMedicationPresets, initialMedicationDoses, initialMedicationReminders, today }: { navigation:HealthNavigation; view?: HealthViewName; initialSleepHistory?:MeasuredSleepNight[]; initialSleep: DailySleepSummary; initial: Dashboard; initialEnergy: DailyNutritionSummary; initialEnergyHistory: DailyNutritionSummary[]; initialTraining: TrainingLog[]; initialRecentTraining: TrainingLog[]; initialTrainingSuggestions: TrainingInputSuggestions; initialFocusedTraining?: TrainingLog; initialTrainingPlan: TrainingPlan | null; initialWeights: WeightRecord[]; initialWeightSettings: WeightSettings; initialFocusedWeight?: WeightRecord; initialPeriods:MenstrualPeriod[]; initialMenstrualFlows:MenstrualFlowRecord[]; initialMedicationPresets:MedicationPreset[]; initialMedicationDoses:MedicationDoseEvent[]; initialMedicationReminders:ScheduledNotification[]; today: string }) {
   const preview=useFormPreview();
@@ -50,7 +52,7 @@ export function HealthViewContent({ navigation, view = "overview", initialSleepH
   function openEdit(record: HealthRecord) { setError(""); setMessage(""); setEditing(record); setEditorOpen(true); }
 
   const attention = dashboard.current.length > 0 ? <section className="health-section health-current-section"><div className="section-heading"><div><h2>{english ? "In view now" : "当前关注"}</h2></div><span>{dashboard.current.length}</span></div><div className="health-record-list">{dashboard.current.map((record) => <HealthRecordPreview key={record.id} record={record} onEdit={() => openEdit(record)} />)}</div></section> : null;
-  const titles = { overview: "Health", sleep: english ? "Sleep" : "睡眠", weight: english ? "Weight" : "体重", training: english ? "Training" : "训练", energy: english ? "Energy" : "能量", cycle: english ? "Period & medication" : "经期与用药" };
+  const titles = { "training-library": english ? "Training library" : "训练库", overview: "Health", sleep: english ? "Sleep" : "睡眠", weight: english ? "Weight" : "体重", training: english ? "Training" : "训练", energy: english ? "Energy" : "能量", cycle: english ? "Period & medication" : "经期与用药" };
   return <div className={`page health-page health-refined${view !== "overview" ? ` ${styles.detail}` : ""}`} data-view={view} data-has-current={dashboard.current.length > 0}>
     <PageHeader eyebrow="" title={titles[view]} action={view === "overview" ? <PageLogAction label="记录健康" className="button primary" onClick={() => setQuickPicker(true)}><Icon name="plus" />{english ? "Log" : "记录"}</PageLogAction> : undefined} />
     {quickPicker && <FormSheet title={english ? "Log health" : "记录健康"} onClose={() => setQuickPicker(false)}><div className="health-log-choices">{HEALTH_QUICK_LOGS.map(item => <button type="button" key={item.kind} onClick={() => { setQuickPicker(false); setQuickKind(item.kind); }}><item.icon /><span>{english ? item.en : item.zh}</span></button>)}</div></FormSheet>}
@@ -63,6 +65,10 @@ export function HealthViewContent({ navigation, view = "overview", initialSleepH
     {view === "weight" && <WeightSection initialRecords={initialWeights} initialSettings={initialWeightSettings} initialFocused={initialFocusedWeight} />}
     {view === "sleep" && <SleepSection initial={initialSleep} />}
     {view === "training" && <TrainingSection initialPlan={initialTrainingPlan} initial={initialTraining} initialRecent={initialRecentTraining} initialSuggestions={initialTrainingSuggestions} initialFocused={initialFocusedTraining} today={today} />}
+    {view === "training-library" && <>
+      <PageNavigationBackAction onBack={() => router.push("/health?view=training")} />
+      <TrainingLibraryManager suggestions={initialTrainingSuggestions} history={initialRecentTraining} />
+    </>}
     {view === "energy" && <DailyEnergyCard initial={initialEnergy} initialHistory={initialEnergyHistory} />}
   </div>;
 }

@@ -6,6 +6,7 @@ import { buildTrackerInsights } from "./tracker-insights.ts";
 import { calculateDailyNutrition } from "./nutrition.ts";
 import { checkInsightMeals, INSIGHT_FINGERPRINT_VERSION } from "./insight-review.ts";
 import type { EvaOrbitRepository } from "./repositories/types.ts";
+import { trainingSessionsForSummary } from "./training-workout.ts";
 
 export const insightReadMethods = ["listFoodLogs", "listDrinkLogs", "listTrainingLogs", "listHealthRecords", "listWeightRecords", "listMenstrualFlowRecords", "listTrackerEntries", "listTrackers", "listTrackerFields", "listTasks", "getNutritionSettings"] as const;
 export type InsightReader = Pick<EvaOrbitRepository, typeof insightReadMethods[number]>;
@@ -122,6 +123,8 @@ export async function buildInsightContext(reader: InsightReader, period: Insight
   const taskEvidence = [...new Map([...due, ...completed].map(task => [task.id, { source: "task", resource: "task", id: task.id, href: "/tasks", title: task.title, dueDate: task.dueDate, completed: task.completed, completedAt: task.completedAt }])).values()];
   const mean = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   const baselineReferences = baseline.flatMap(day => sources.flatMap(source => day.rows[source].map(row => ({ source, table: tables[source], resource: resources[source], resourceId: "trackerId" in row ? row.trackerId : resources[source] ? row.id : null, id: row.id, occurredAt: row.occurredAt }))));
+  const training = trainingSessionsForSummary(target.rows.training);
+  const trainingMinutes = training.reduce((sum, row) => sum + (row.durationMinutes ?? 0), 0);
   // Reports are outputs, never source data: another report must not invalidate this day's analysis.
   const input = { fingerprintVersion: INSIGHT_FINGERPRINT_VERSION, period, days, tasks, trackers, energy, fieldSnapshots };
   return {
@@ -129,15 +132,15 @@ export async function buildInsightContext(reader: InsightReader, period: Insight
     schemaVersion: 2, fingerprintVersion: INSIGHT_FINGERPRINT_VERSION, period, capturedAt, relatedReports, recording,
     overview: { foodCount: target.rows.food.length, drinkCount: target.rows.drink.length,
       recordedIntakeKcal: target.rows.food.length + target.rows.drink.length > unknownCalories ? nutrition.estimatedIntakeKcal : null, unknownCalories,
-      trainingCount: target.rows.training.length, trainingMinutes: target.rows.training.reduce((sum, row) => sum + (row.durationMinutes ?? 0), 0),
+      trainingCount: training.length, trainingMinutes,
       trackerCount: target.rows.tracker.length, completedTasks: completed.length,
-      events: [...target.rows.food.map(row => ({ label: row.title, kind: row.mealType })), ...target.rows.drink.map(row => ({ label: row.name, kind: "drink" })), ...target.rows.training.map(row => ({ label: row.trainingType, kind: "training" }))].slice(0, 20) },
+      events: [...target.rows.food.map(row => ({ label: row.title, kind: row.mealType })), ...target.rows.drink.map(row => ({ label: row.name, kind: "drink" })), ...training.map(row => ({ label: row.trainingType, kind: "training" }))].slice(0, 20) },
     snapshotFingerprint: createHash("sha256").update(canonical(input)).digest("hex"),
     consistency: "Independent read queries; concurrent edits may require recapture. Fingerprint excludes capture time and report references; covers loaded source inputs, not omitted or capped data.",
     coverage, metrics, trackerStatistics,
     metadataCoverage: { tasksPossiblyTruncated: tasks.length >= 1000, trackersPossiblyTruncated: trackers.length >= 1000, trackerFieldsPossiblyTruncated: fieldSnapshots.filter(item => item.fields.length >= 1000).map(item => item.id) },
     domainMetrics: {
-      training: { recordedMinutes: target.rows.training.reduce((sum, row) => sum + (row.durationMinutes ?? 0), 0), missingDurationCount: target.rows.training.filter(row => row.durationMinutes === null).length },
+      training: { recordedMinutes: trainingMinutes, missingDurationCount: training.filter(row => row.durationMinutes === null).length },
       weight: { dailyMeanKg: mean(target.rows.weight.map(row => row.weightKg)), baseline7MeanKg: mean(baseline.slice(-7).flatMap(day => day.rows.weight.map(row => row.weightKg))), semantics: "Observation means; manual/Apple Health records may overlap. Not a deduplicated daily body-weight trend." },
       health: Object.fromEntries([...new Set(target.rows.health.map(row => row.type))].sort().map(type => [type, target.rows.health.filter(row => row.type === type).length])),
     },

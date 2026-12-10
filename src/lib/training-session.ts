@@ -2,7 +2,7 @@ import type { TrainingExerciseLog, TrainingExercisePreset, TrainingLog, Training
 
 export type ExerciseSide = "unspecified" | "single" | "both";
 export function trainingExerciseKey(item: TrainingExercisePreset): string {
-  return `${item.phase ?? "training"}:${item.name.trim().toLocaleLowerCase()}`;
+  return `${item.phase ?? "training"}:${item.name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase()}`;
 }
 // Keep side and reps in the existing target text so older clients and saved plans remain compatible.
 export function exerciseTargetParts(target: string): { side: ExerciseSide; reps: string } {

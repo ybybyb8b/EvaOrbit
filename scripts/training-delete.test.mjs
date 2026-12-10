@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import {linkedTrainingWorkoutFacts} from "../src/lib/training-workout.ts";
 
 const code=ts.transpileModule(readFileSync("src/app/health/training-log-editor.tsx","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 function fixture({accepted=false,ok=true,preview=false,workout=false}={}){
@@ -18,6 +19,7 @@ function fixture({accepted=false,ok=true,preview=false,workout=false}={}){
   if(name.endsWith("date-time-field"))return{currentLocalDate:()=>"2026-10-27",compactDateTimeValue:()=>"2026-10-27T14:00",DateTimeField:"date"};
   if(name.endsWith("client-json-cache"))return{invalidateCachedJson:path=>events.push(["invalidate",path])};
   if(name.endsWith("action-toast"))return{showActionToast:()=>events.push("toast")};
+  if(name.endsWith("training-workout"))return{linkedTrainingWorkoutFacts};
   if(name.endsWith("/types"))return{TRAINING_BODY_PARTS:[]};
   return new Proxy({},{get:(_,key)=>String(key)});
  },api,()=>{events.push("confirm");return accepted;});

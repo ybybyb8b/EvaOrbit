@@ -38,13 +38,14 @@ try{
     await page.goto(base,{waitUntil:'domcontentloaded',timeout:30000});await page.waitForSelector('.form-sheet-layer[data-state="open"]');
     const input=page.getByRole('combobox',{name:'老师',exact:true});
     const choose=async option=>mobile?option.tap():option.click();
+    const waitValue=async(locator,value)=>page.waitForFunction(([field,expected])=>field.value===expected,[await locator.elementHandle(),value]);
     const bounds=async()=>{
       await page.waitForTimeout(150);
       const b=await page.locator('.eo-select-dropdown').evaluate(el=>{const r=el.getBoundingClientRect(),v=window.visualViewport,s=document.querySelector('.form-sheet-body').getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,visible:getComputedStyle(el).visibility,fieldTop:el.parentElement.querySelector('.suggested-input-row').getBoundingClientRect().top,fieldBottom:el.parentElement.querySelector('.suggested-input-row').getBoundingClientRect().bottom,top:Math.max(v.offsetTop,s.top),end:Math.min(v.offsetTop+v.height,s.bottom),left:v.offsetLeft,width:v.width};});
       assert.equal(b.visible,'visible');assert(b.x>=b.left&&b.right<=b.left+b.width+1,JSON.stringify(b));assert(b.y>=b.top&&b.bottom<=b.end+1,JSON.stringify(b));assert(b.bottom<=b.fieldTop||b.y>=b.fieldBottom,JSON.stringify(b));
     };
-    await input.fill('王');await bounds();await choose(page.getByRole('option',{name:'王老师',exact:true}));assert.equal(await input.inputValue(),'王老师');assert.equal(await page.locator('.eo-select-dropdown').count(),0);
-    await input.fill('王');await input.dispatchEvent('compositionstart');await choose(page.getByRole('option',{name:'王老师',exact:true}));assert.equal(await input.inputValue(),'王老师');
+    await input.fill('王');await bounds();await choose(page.getByRole('option',{name:'王老师',exact:true}));await waitValue(input,'王老师');assert.equal(await input.inputValue(),'王老师');assert.equal(await page.locator('.eo-select-dropdown').count(),0);
+    await input.fill('王');await input.dispatchEvent('compositionstart');await choose(page.getByRole('option',{name:'王老师',exact:true}));await waitValue(input,'王老师');assert.equal(await input.inputValue(),'王老师');
     if(mobile){
       await input.fill('王');
       // Keep the real event target so the existing keyboard listeners receive this resize.
@@ -52,14 +53,14 @@ try{
       await bounds();
       // A partially clipped field still offers visible choices inside the sheet.
       await page.locator('.form-sheet-body').evaluate(el=>{const row=el.querySelector('.suggested-input-row').getBoundingClientRect(),bottom=el.getBoundingClientRect().bottom;el.scrollTop-=bottom-row.bottom+12;});
-      await bounds();await choose(page.getByRole('option',{name:'王老师',exact:true}));assert.equal(await input.inputValue(),'王老师');
+      await bounds();await choose(page.getByRole('option',{name:'王老师',exact:true}));await waitValue(input,'王老师');assert.equal(await input.inputValue(),'王老师');
     }
     await input.fill('');await bounds();const before=await page.locator('.form-sheet-body').evaluate(el=>el.scrollTop);
     await input.press('ArrowUp');await bounds();assert.equal(await page.locator('.form-sheet-body').evaluate(el=>el.scrollTop),before,'list navigation must not scroll the form');
     await page.screenshot({path:path.join(directory,mobile?'mobile-keyboard.png':'desktop.png')});
     await page.keyboard.press('Enter');assert.notEqual(await input.inputValue(),'');
     // Reuse the real exercise name component, not a teacher-only test control.
-    const exercise=page.getByRole('combobox',{name:'动作 1',exact:true});await exercise.fill('哑');await bounds();await choose(page.getByRole('option',{name:'哑铃划船',exact:true}));assert.equal(await exercise.inputValue(),'哑铃划船');
+    const exercise=page.getByRole('combobox',{name:'动作 1',exact:true});await exercise.fill('哑');await bounds();await choose(page.getByRole('option',{name:'哑铃划船',exact:true}));await waitValue(exercise,'哑铃划船');assert.equal(await exercise.inputValue(),'哑铃划船');
     await page.evaluate(()=>{const v=window.visualViewport;for(const key of ['width','height','offsetTop','offsetLeft'])delete v[key];});
     let releaseHistory;
     const historyGate=new Promise(resolve=>{releaseHistory=resolve;});
@@ -97,6 +98,7 @@ try{
       await option.evaluate(el=>el.addEventListener('pointerdown',()=>queueMicrotask(()=>document.activeElement.blur()),{once:true}));
     }
     await choose(option);
+    await waitValue(merchantField,'天猫超市');
     assert.equal(await merchantField.inputValue(),'天猫超市');
     await page.getByRole('spinbutton',{name:/单包规格/}).fill('400');
     await page.getByRole('spinbutton',{name:/实付总额/}).fill('29.9');

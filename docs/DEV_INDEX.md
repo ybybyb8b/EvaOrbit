@@ -117,7 +117,7 @@
 
 - **职责与入口**：[training-section.tsx](../src/app/health/training-section.tsx)、[计划编辑器](../src/app/health/training-plan-editor.tsx)、[training 服务](../src/lib/services/training.ts)、[training-plan.ts](../src/lib/training-plan.ts)。页面属于 Health，没有独立 `/training` 路由。
 - **数据与接口**：`training_logs`、`training_plans`；`/api/health/training`、`/api/health/training/plan`、`/api/health/training/plan/complete`；MCP `training_log` 只对应记录。
-- **依赖与决定**：每账户一份循环计划，按训练日顺序推进，不按日历自动跳日；完成操作原子保存记录并推进，带版本冲突检查和请求幂等键。普通记录 CRUD 不承担计划推进；Complete & Log 可复用当天尚未用于完成计划的 Apple Workout，以同一事务补充原记录并推进，单条自动带入、多条显式选择。训练记录进入 Health 与 Timeline。
+- **依赖与决定**：每账户一份循环计划，按训练日顺序推进，不按日历自动跳日。临时训练与计划完成共用 Apple Watch 运动多选，每次保存一条训练详情，`session_details.workoutLogIds` 引用所选原始运动，单条补充仍编辑原记录。计划完成原子保存并推进，带版本冲突检查和请求幂等键，同一原始运动只能用于一次计划完成；普通记录不推进计划。旧版单条完成 API 继续兼容。训练记录进入 Health 与 Timeline。
 - **填写与自主训练**：日志按老师、课程、动作名称分别提供历史候选，不再应用整组 Recent & Common 预设。训练日 JSON 可带轻量动作清单（名称、可选目标组数、次数/时长文本）；日志的可选 `session_details` 保存当次计划参考、动作组数进度与视频完成状态的独立快照。课程与备注记录实际情况；无动作库、逐组重量或热量推算。Web 与本地 Health 共用表单与在线业务请求，MCP `training_log` 保持原字段兼容并可选读写 `session_details`。
 - **视频标题**：[training-video.ts](../src/lib/training-video.ts) 提取 B 站分享文本标题，纯链接经 `/api/health/training/video` 查询视频信息；短链逐跳校验站点，保留分 P。标题可选、可修改，保存在训练日 JSON 的 `videoTitles` 与日志视频快照的 `title`，旧 URL 数组兼容，不新增课程表；失败可重试或手填，不阻断保存。
 - **热身与正式训练**：现有动作 JSON 可选 `phase: warmup|training`，未标记的旧动作按正式训练展示；计划、日志与历史沿用保留分组，页面按热身、视频、正式训练排列。动作名称直接编辑，只修改名称，不隐式覆盖组次或完成进度；已有动作可移至另一分组。

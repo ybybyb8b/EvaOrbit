@@ -1,6 +1,7 @@
 import type { CatsDashboard } from "./cats-readonly";
 import type { TrainingLog } from "./types";
 import { dateInEvaOrbit, shiftDate } from "./time.ts";
+import { trainingSessionsForSummary } from "./training-workout.ts";
 
 export function catWidgetCare(dashboard: CatsDashboard, petId: number, includeHousehold: boolean) {
   const matches = (id: number | null) => id === petId || includeHousehold && id === null;
@@ -22,7 +23,7 @@ export function trainingWidgetRange(period: "week" | "month", today = dateInEvaO
 }
 export function trainingWidgetSummary(logs: TrainingLog[], period: "week" | "month", today = dateInEvaOrbit()) {
   const range = trainingWidgetRange(period, today);
-  const existing = logs.filter(log => !log.workoutDeleted).sort((a,b) => b.occurredAt.localeCompare(a.occurredAt));
+  const existing = trainingSessionsForSummary(logs.filter(log => !log.workoutDeleted)).sort((a,b) => b.occurredAt.localeCompare(a.occurredAt));
   const records = existing.filter(log => { const date = dateInEvaOrbit(new Date(log.occurredAt)); return date >= range.from && date < range.to; });
   return { count: records.length, minutes: records.reduce((total, log) => total + (log.durationMinutes ?? 0), 0), latest: existing[0] ?? null };
 }

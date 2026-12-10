@@ -8,3 +8,76 @@
 .compact :global(.training-log-compact-fields) { display:grid;gap:12px; }
 .compact :global(.training-log-compact-time) { justify-self:start; }
 .compact :global(.training-area-error) { margin:6px 0 0;color:var(--state-danger);font-size:13px; }
+
+.workoutFields { display:grid; gap:12px; }
+.workoutFields p { margin:0; color:var(--text-secondary); font-size:13px; }
+.workoutSelection { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; column-gap:12px; min-height:44px; color:var(--text-secondary); font-size:13px; }
+.workoutSelection button { min-height:44px; }
+.workoutOptions { display:grid; gap:6px; }
+.workoutOption { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; min-height:52px; padding:10px 12px; border-radius:12px; background:var(--surface-soft); cursor:pointer; }
+.workoutOption:has(:checked) { background:color-mix(in oklab,var(--surface-soft) 84%,var(--accent-primary)); }
+.workoutOption:has(:focus-visible) { outline:2px solid var(--focus-ring); outline-offset:2px; }
+.workoutOption:has(:disabled) { cursor:default; opacity:.65; }
+.workoutOption input { width:18px; height:18px; margin:0; accent-color:var(--accent-primary); }
+.workoutOption span { display:grid; gap:3px; overflow-wrap:anywhere; }
+.workoutOption strong { color:var(--text-primary); font-size:14px; }
+.workoutOption small { color:var(--text-secondary); font-size:12px; }
+.workoutOption > small { font-variant-numeric:tabular-nums; }
+.linkedWorkouts { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
+.linkedWorkouts li { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; }
+.linkedWorkouts small { color:var(--text-secondary); }
+@media (hover:hover) and (pointer:fine) {
+  .workoutOption:hover:not(:has(:checked,:disabled)) { background:var(--surface-tint); }
+}
+
+/* Temporary log only: one visible form, with a lightweight Watch chooser. */
+.basicFields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;}
+.basicFields :global(.date-time-field) {column-gap:10px;}
+.basicFields > :global(.field) > :is(:global(.choice-select),input) {min-height:48px;}
+.basicFields :global(.choice-select .choice-capsules) {min-height:48px;align-items:stretch;}
+.basicFields :global(.choice-select .choice-capsules) > button {flex:1 1 0;min-width:0;padding-inline:3px;}
+:global(html[data-design-theme="vintage"]) .basicFields :global(.choice-select .choice-capsules) {padding:0;overflow:visible;}
+:global(html[data-design-theme="vintage"]) .temporarySheet :global(.choice-capsules) > button:not(:focus-visible),
+:global(html[data-design-theme="vintage"]) .temporarySheet :global(.training-body-parts) > button[aria-pressed="true"]:not(:focus-visible) {
+  box-shadow:var(--quick-log-button-shadow);
+}
+:global(html[data-design-theme="vintage"][data-mode="light"]) .temporarySheet :is(
+  :global(.field) > :is(input:is([type="date"],[type="number"]),textarea),
+  :global(.suggested-input-row)
+):not(:focus-within) {
+  background-color:rgb(var(--surface-raised-rgb) / .78);
+  box-shadow:var(--sheet-control-depth);
+}
+.basicFields > :global(.date-time-field),.workoutFacts {grid-column:1/-1;}
+.basicFields > :global(.field) {min-width:0;}
+.workoutFacts {display:flex;gap:4px 12px;flex-wrap:wrap;align-items:baseline;color:var(--text-secondary);font-size:13px;}
+.workoutFacts strong {color:var(--text-primary);font-weight:600;}
+.exerciseGroup {display:grid;gap:8px;min-width:0;}
+.compact :global(.training-exercise-flat) {min-width:0;padding:8px 0;background:transparent;}
+.compact :global(.training-exercise-flat-row) {display:grid;grid-template-columns:28px minmax(0,1fr);gap:6px;align-items:start;}
+.compact :global(.training-exercise-flat-row > .training-record-toggle) {margin-top:21px;}
+.quickWorkoutPicker {min-width:0;display:grid;gap:5px;}
+.workoutEntry {display:grid;grid-template-columns:16px minmax(0,1fr) auto 12px;align-items:center;gap:7px;min-height:40px;width:100%;padding:5px 9px;border:0;border-radius:10px;background:var(--surface-soft);color:var(--text-primary);font:inherit;font-size:13px;text-align:start;cursor:pointer;}
+.workoutEntry > :global(.icon) {width:14px;height:14px;}
+.workoutEntry > :global(.icon:last-child) {width:12px;height:12px;}
+.workoutEntry[aria-expanded="true"] > :global(.icon:last-child) {transform:rotate(180deg);}
+.workoutEntry small,.quickWorkoutSummary small {color:var(--text-secondary);font-size:11px;}
+.workoutEntry small {max-width:9ch;text-align:end;}
+.workoutEntry:focus-visible {outline:2px solid var(--focus-ring);outline-offset:2px;}
+.quickWorkoutSummary {display:grid;gap:3px;list-style:none;margin:0;padding:3px 9px;font-size:12px;}
+.quickWorkoutSummary li {display:flex;gap:3px 8px;justify-content:space-between;flex-wrap:wrap;}
+:global(html[data-design-theme="vintage"]) .temporarySheet > :global(.form-sheet-panel) {
+  background:linear-gradient(155deg,color-mix(in srgb,var(--surface-card) 83%,var(--surface-tint)),var(--surface-card) 55%);
+  border:0;box-shadow:inset 0 1px var(--vintage-glass-edge),0 18px 44px rgb(var(--shadow-rgb) / .16);
+}
+:global(html[data-design-theme="vintage"]) .temporarySheet :global(.form-sheet-header),
+:global(html[data-design-theme="vintage"]) .temporarySheet :global(.form-sheet-footer) {background:transparent;border:0;}
+:global(html[data-design-theme="vintage"][data-mode="dark"]) .temporarySheet > :global(.form-sheet-panel) {
+  background:linear-gradient(160deg,var(--surface-card),color-mix(in srgb,var(--surface-canvas) 65%,var(--surface-card)));
+}
+:global(html[data-design-theme="vintage"]) .quickWorkoutPicker :is(.workoutEntry,.workoutOption) {background:color-mix(in srgb,var(--vintage-disc) 74%,transparent);}
+:global(html[data-design-theme="vintage"]) .quickWorkoutPicker .workoutOption:has(:checked) {background:var(--surface-accent-soft);box-shadow:inset 0 1px var(--vintage-glass-edge);}
+@media(max-width:360px) {
+  .basicFields {grid-template-columns:minmax(0,1fr);gap:8px;}
+  .workoutEntry {grid-template-columns:14px minmax(0,1fr) auto 12px;}
+}

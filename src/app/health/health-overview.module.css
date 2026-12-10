@@ -7,7 +7,7 @@
   --tile-muted:color-mix(in srgb,var(--text-primary) 75%,var(--tile-surface));
   display:flex;flex-direction:column;min-width:0;padding:var(--overview-padding);border-radius:22px;
   color:inherit;text-decoration:none;cursor:pointer;
-  background:linear-gradient(135deg,color-mix(in srgb,var(--tile-surface) 78%,var(--surface-raised)),var(--tile-surface) 56%,color-mix(in srgb,var(--tile-surface) 95%,rgb(var(--shadow-rgb))));
+  background:linear-gradient(135deg,color-mix(in srgb,var(--tile-surface) 78%,var(--tile-raised,var(--surface-raised))),var(--tile-surface) 56%,color-mix(in srgb,var(--tile-surface) 95%,rgb(var(--shadow-rgb))));
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .18),0 4px 14px rgb(var(--shadow-rgb) / .035);
   transition:transform 160ms var(--motion-ease),filter 160ms var(--motion-ease);
 }
@@ -38,8 +38,8 @@
 .records { flex-direction:row;align-items:center;gap:16px; }
 .records .tileCopy { margin-top:0; }
 :global(html[data-mode="dark"]) .tile {
-  --tile-surface:color-mix(in srgb,var(--tile-tone,var(--accent-primary)) var(--health-tile-accent-mix,18%),var(--surface-card));
-  background:linear-gradient(140deg,color-mix(in srgb,var(--tile-surface) 80%,var(--surface-raised)),var(--tile-surface) 60%,color-mix(in srgb,var(--tile-surface) 85%,var(--surface-canvas)));
+  --tile-surface:color-mix(in srgb,var(--tile-tone,var(--accent-primary)) var(--health-tile-accent-mix,18%),var(--tile-base,var(--surface-card)));
+  background:linear-gradient(140deg,color-mix(in srgb,var(--tile-surface) 80%,var(--tile-raised,var(--surface-raised))),var(--tile-surface) 60%,color-mix(in srgb,var(--tile-surface) 85%,var(--tile-canvas,var(--surface-canvas))));
   box-shadow:0 8px 20px rgb(var(--shadow-rgb) / .14);
 }
 :global(html[data-mode="dark"]) .sleep { --tile-tone:color-mix(in srgb,var(--accent-primary) 65%,var(--state-info)); }
@@ -47,6 +47,27 @@
 :global(html[data-mode="dark"]) .training { --tile-tone:color-mix(in srgb,var(--accent-primary) 60%,var(--state-success)); }
 :global(html[data-mode="dark"]) .cycle { --tile-tone:color-mix(in srgb,var(--accent-primary) 60%,var(--state-danger)); }
 :global(html[data-mode="dark"]) .records { --tile-tone:var(--text-secondary); }
+
+/* Restore the original Vintage surfaces on the four overview shortcuts. */
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) .primary > .tile {
+  --tile-raised:#fff;
+}
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) .sleep { --tile-surface:#e8e4ec; }
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) :is(.weight,.cycle) { --tile-surface:#e9e3e9; }
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) .training { --tile-surface:#e6e1e7; }
+
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="dark"]) .primary > .tile {
+  --health-tile-accent-mix:18%;
+  --tile-base:#2c2d32;
+  --tile-raised:#37383f;
+  --tile-canvas:#202124;
+  --tile-accent:#dcc3d5;
+}
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="dark"]) .sleep { --tile-tone:color-mix(in srgb,var(--tile-accent) 65%,#adc6d8); }
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="dark"]) .weight { --tile-tone:color-mix(in srgb,var(--tile-accent) 65%,#d7bc85); }
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="dark"]) .training { --tile-tone:color-mix(in srgb,var(--tile-accent) 60%,#a4c3b1); }
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="dark"]) .cycle { --tile-tone:color-mix(in srgb,var(--tile-accent) 60%,#e3a1ae); }
+
 @media(hover:hover) { .tile:hover { filter:brightness(1.025); } }
 @media(max-width:720px) {
   .overview { gap:12px;--overview-padding:16px; }
@@ -171,7 +192,8 @@
 :global(html[data-design-theme="spectrum"]) .primary:first-child,
 :global(html[data-design-theme="spectrum"]) .primary:nth-child(2) {grid-template-columns:repeat(2,minmax(0,1fr));}
 :global(html[data-design-theme="spectrum"]) .primary > .tile {
- min-height:244px;grid-template-rows:26px 54px auto auto minmax(0,1fr) 0 62px;row-gap:4px;
+ /* Time, optional naps and a wrapped chart caption each need their own natural height. */
+ min-height:244px;grid-template-rows:minmax(26px,auto) 54px auto auto auto minmax(min-content,1fr) auto;row-gap:4px;
 }
 :global(html[data-design-theme="spectrum"]) .primary .tileTop strong,
 :global(html[data-design-theme="spectrum"]) .primary .tileTop .sleepValue {

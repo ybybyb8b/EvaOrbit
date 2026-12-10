@@ -1,11 +1,40 @@
-.tabs:global(.training-body-parts) { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.tabs:global(.training-body-parts) button:global(.active)[aria-pressed="true"] {
-  background:color-mix(in srgb,var(--text-primary) 16%,var(--surface-card));
-  color:var(--text-primary);
-  box-shadow:none;
-}
+.picker { min-width:0; }
 .controls { display:flex; align-items:end; gap:8px; }
 .controls > label { flex:1; min-width:0; }
 .controls > button { min-height:44px; flex:none; white-space:nowrap; }
 .controls > label:global(.field) > input[type="search"] { background:var(--surface-soft); }
 .itemCopy { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+
+.management { display:grid; gap:16px; }
+.management :global(.training-workout-picker) { gap:14px; }
+.management :global(.training-workout-options) { gap:8px; }
+.management :global(.training-workout-options) > :global(.training-log-main) { padding:12px 14px; min-height:44px; }
+.management .controls > label:global(.field) > input[type="search"],
+.management .controls > button { height:44px; min-height:44px; box-sizing:border-box; }
+.categoryTabs > button { flex:1 1 0; min-height:44px; font-size:13px; }
+:global(.training-flat-picker) .picker .categoryTabs > button[aria-pressed="true"] { box-shadow:none; }
+
+:global(html[data-design-theme="vintage"]) .categoryTabs {
+  box-shadow:inset 0 2px 4px rgb(var(--shadow-rgb) / .12);
+}
+:global(html[data-design-theme="vintage"][data-mode="dark"]) .categoryTabs {
+  box-shadow:inset 0 3px 6px rgb(var(--shadow-rgb) / .46);
+}
+:global(html[data-design-theme="vintage"]) .categoryTabs > button[aria-pressed="true"] {
+  box-shadow:inset 0 1px 0 var(--vintage-glass-edge),0 2px 4px rgb(var(--shadow-rgb) / .15);
+}
+:global(html[data-design-theme="vintage"]) .picker .controls > :global(.field) > input[type="search"] {
+  background:rgb(var(--surface-raised-rgb) / .78);
+  box-shadow:var(--sheet-control-depth);
+}
+:global(html[data-design-theme="vintage"][data-mode="dark"]) .picker {
+  --sheet-control-surface:color-mix(in srgb,var(--surface-canvas) 88%,var(--surface-card));
+  --sheet-control-depth:inset 0 3px 6px rgb(0 0 0 / .46),inset 0 -1px 1px rgb(255 255 255 / .08),0 1px 0 rgb(255 255 255 / .04);
+}
+:global(html[data-design-theme="vintage"][data-mode="dark"]) .picker .controls > :global(.field) > input[type="search"] {
+  background:var(--sheet-control-surface);
+}
+:global(html[data-design-theme="vintage"]) .picker .controls > :global(.field) > input[type="search"]:focus-visible {
+  outline:2px solid var(--focus-ring);
+  outline-offset:2px;
+}

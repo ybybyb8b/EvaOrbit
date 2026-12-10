@@ -1,4 +1,4 @@
-import { workoutActivityLabel, workoutStatus } from "./training-workout.ts";
+import { trainingSessionsForSummary, workoutActivityLabel, workoutStatus } from "./training-workout.ts";
 import { trainingSessionTitle } from "./training-session.ts";
 import { drinkRecordName } from "./drink-display.ts";
 import type { DrinkLog, FoodLog, HealthRecord, MedicationDoseEvent, MenstrualFlowRecord, MenstrualPeriod, RelationEvent, RelationPerson, Subscription, SubscriptionPayment, TimelineDaySummary, TimelineEvent, TrainingLog, Tracker, TrackerEntry, WeightRecord } from "./types";
@@ -64,7 +64,7 @@ export function buildTimelineEvents(foods: FoodLog[], drinks: DrinkLog[], tracke
 }
 
 export function buildTrainingTimelineEvents(logs: TrainingLog[]): TimelineEvent[] {
-  const events: TimelineEvent[] = logs.filter(item => !item.workoutDeleted).map((item) => ({
+  const events: TimelineEvent[] = trainingSessionsForSummary(logs.filter(item => !item.workoutDeleted)).map((item) => ({
     id: `training:${item.id}`,
     eventType: "training.logged",
     sourceType: "training" as const,

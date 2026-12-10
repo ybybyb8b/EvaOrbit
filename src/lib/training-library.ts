@@ -1,8 +1,8 @@
-import type { TrainingBodyPart, TrainingExercise, TrainingExercisePreset, TrainingType } from "./types.ts";
+import type { TrainingBodyPart, TrainingExercise, TrainingExercisePreset, TrainingExerciseLog, TrainingLog, TrainingSessionDetails, TrainingType } from "./types.ts";
 import { parseTrainingExercises, parseTrainingSessionDetails, parseTrainingLogPatch, ValidationError } from "./validation.ts";
 
 export type TrainingCourseTemplate = {
-  trainingType: TrainingType;
+  trainingType: TrainingType | null;
   bodyParts: TrainingBodyPart[];
   durationMinutes: number | null;
   teacher: string;
@@ -33,7 +33,7 @@ export function parseTrainingLibraryItem(value: unknown): TrainingLibraryInput {
   if (item.kind !== "course") throw new ValidationError("请选择动作或课程");
   const course = object(item.course);
   const fields = parseTrainingLogPatch({
-    trainingType: course.trainingType ?? "mixed",
+    ...(course.trainingType == null ? {} : { trainingType: course.trainingType }),
     ...(Array.isArray(course.bodyParts) && !course.bodyParts.length ? {} : { bodyParts: course.bodyParts }),
     durationMinutes: course.durationMinutes ?? null,
     teacher: course.teacher ?? "",
@@ -44,12 +44,22 @@ export function parseTrainingLibraryItem(value: unknown): TrainingLibraryInput {
   const details = parseTrainingSessionDetails({ plan: null, exercises: course.exercises ?? [], videos: course.videos ?? [] })!;
   const exercises = details.exercises.map(({id,name,sets,target,phase}) => ({id,name,sets,target,phase}));
   const videos = [...new Map(details.videos.map(({url,title}) => [url,{url,...(title?{title}:{})}])).values()];
-  return { kind:"course", name, course: { trainingType: fields.trainingType ?? "mixed", bodyParts: fields.bodyParts ?? [], durationMinutes: fields.durationMinutes ?? null, teacher: fields.teacher ?? "", notes: fields.trainingContent ?? "", exercises, videos } };
+  return { kind:"course", name, course: { trainingType: fields.trainingType ?? null, bodyParts: fields.bodyParts ?? [], durationMinutes: fields.durationMinutes ?? null, teacher: fields.teacher ?? "", notes: fields.trainingContent ?? "", exercises, videos } };
 }
 
 export function searchTrainingLibrary(items: TrainingLibraryItem[], kind: TrainingLibraryInput["kind"], query: string) {
   const key = trainingLibraryNameKey(query);
   return items.filter(item=>item.kind===kind && (!key || trainingLibraryNameKey(item.kind==="course" ? [item.name,item.course.teacher,item.course.notes,...item.course.exercises.map(exercise=>exercise.name)].join(" ") : [item.name,item.exercise.target].join(" ")).includes(key)));
+}
+
+export function trainingCourseFromLog(log: TrainingLog): TrainingLibraryInput {
+  return { kind: "course", name: log.course, course: {
+    trainingType: log.trainingType, teacher: log.teacher,
+    durationMinutes: log.durationMinutes === null ? null : Math.max(1, Math.round(log.durationMinutes)),
+    bodyParts: [...log.bodyParts], notes: [log.trainingContent, log.notes].filter(Boolean).join("\n\n"),
+    exercises: (log.sessionDetails?.exercises ?? []).map(({id,name,sets,target,phase})=>({id,name,sets,target,phase})),
+    videos: (log.sessionDetails?.videos ?? []).map(({url,title})=>({url,...(title ? {title} : {})})),
+  } };
 }
 
 // Copy records without importing IDs, completion state, or a link back to the template.

@@ -45,10 +45,14 @@ function trainingPlanFromRow(row: Row): import("../types").TrainingPlan {
   return { name: String(row.name), days: row.days as import("../types").TrainingPlanDay[], currentDayId: row.current_day_id === null ? null : String(row.current_day_id), version: Number(row.version), updatedAt: String(row.updated_at) };
 }
 function failTrainingPlan(error: { message: string } | null) {
-  if (error?.message.includes("TRAINING_WORKOUT_ALREADY_COMPLETED")) throw new ConflictError("这条 Workout 已用于完成训练计划，请刷新后选择另一条。");
-  if (error?.message.includes("TRAINING_WORKOUT_NOT_AVAILABLE")) throw new ConflictError("Workout 已删除或不可用，请刷新后重试。");
+  failTrainingWorkoutLinks(error);
   if (error?.message.includes("TRAINING_PLAN_CONFLICT")) throw new ConflictError("训练计划或进度已更新，请刷新后重试；已填写的内容会保留。");
   fail(error, "保存训练计划");
+}
+
+function failTrainingWorkoutLinks(error: { message: string } | null) {
+  if (error?.message.includes("TRAINING_WORKOUT_ALREADY_COMPLETED")) throw new ConflictError("所选运动已用于完成训练计划，请选择其他运动。");
+  if (error?.message.includes("TRAINING_WORKOUT_NOT_AVAILABLE")) throw new ConflictError("所选运动已删除或不可用，请重新选择。");
 }
 
 function foodLibrarySearchValue(value: string) { return value.trim().replace(/[\\%_]/g, "\\$&").replace(/[(),]/g, " "); }
@@ -845,7 +849,7 @@ function buildSupabaseRepository(client: SupabaseClient, userId: string, agent?:
     async deleteHealthRecord(id){const{data,error}=await client.from("health_records").delete().eq("id",id).select("id").maybeSingle();fail(error,"删除健康记录");return Boolean(data);},
     async listTrainingLogs(input={}){let request=client.from("training_logs").select("*").eq("workout_deleted",false);if(input.pendingDetails)request=request.not("workout_sample_id","is",null).is("details_completed_at",null);if(input.from)request=request.gte("occurred_at",input.from);if(input.to)request=request.lt("occurred_at",input.to);const limit=Math.min(Math.max(input.limit??100,1),100);const{data,error}=await request.order("occurred_at",{ascending:false}).order("id",{ascending:false}).limit(limit);fail(error,"读取训练记录");return(data as Row[]).map(trainingLogFromRow);},
     async getTrainingLog(id){const{data,error}=await client.from("training_logs").select("*").eq("id",id).maybeSingle();fail(error,"读取训练记录");return data?trainingLogFromRow(data):null;},
-    async createTrainingLog(input){const{data,error}=await client.from("training_logs").insert({user_id:userId,occurred_at:input.occurredAt,occurred_has_explicit_time:input.occurredHasExplicitTime,training_type:input.trainingType,body_parts:input.bodyParts,teacher:input.teacher,course:input.course,duration_minutes:input.durationMinutes,notes:input.notes,training_content:input.trainingContent??"",session_details:input.sessionDetails??null}).select().single();fail(error,"创建训练记录");return trainingLogFromRow(data);},
+    async createTrainingLog(input){const{data,error}=await client.from("training_logs").insert({user_id:userId,occurred_at:input.occurredAt,occurred_has_explicit_time:input.occurredHasExplicitTime,training_type:input.trainingType,body_parts:input.bodyParts,teacher:input.teacher,course:input.course,duration_minutes:input.durationMinutes,notes:input.notes,training_content:input.trainingContent??"",session_details:input.sessionDetails??null}).select().single();failTrainingWorkoutLinks(error);fail(error,"创建训练记录");return trainingLogFromRow(data);},
     async updateTrainingLog(id,input){const patch=mappedPatch(input,{occurredAt:"occurred_at",occurredHasExplicitTime:"occurred_has_explicit_time",trainingType:"training_type",bodyParts:"body_parts",teacher:"teacher",course:"course",durationMinutes:"duration_minutes",notes:"notes",trainingContent:"training_content",sessionDetails:"session_details"});if(!Object.keys(patch).length)return repository.getTrainingLog(id);const{data,error}=await client.from("training_logs").update(patch).eq("id",id).select().maybeSingle();fail(error,"更新训练记录");return data?trainingLogFromRow(data):null;},
     async deleteTrainingLog(id){const{data,error}=await client.from("training_logs").delete().eq("id",id).select("id").maybeSingle();fail(error,"删除训练记录");return Boolean(data);},
     async listWeightRecords(input={}){let request=client.from("weight_records").select("*");if(input.from)request=request.gte("occurred_at",input.from);if(input.to)request=request.lt("occurred_at",input.to);const limit=Math.min(Math.max(input.limit??100,1),2000);const{data,error}=await request.order("occurred_at",{ascending:false}).order("id",{ascending:false}).limit(limit);fail(error,"读取体重记录");return(data as Row[]).map(weightRecordFromRow);},

@@ -2,7 +2,7 @@ import { DRINK_TYPES } from "./drink-types.ts";
 import { normalizeTrackerTimeRange } from "./tracker-time-range.ts";
 import type { ChronicleSource, HealthRecordDetailValue, HealthRecordDetails, HealthRecordStatus, HealthRecordType, MediaRating, MediaStatus, MediaType, MemoStatus, MemoType, ProjectItemStatus, ProjectItemType, ProjectStatus, SubscriptionIntervalUnit, TaskPriority, TrackerFieldType, TrackerGoalOperator, TrackerPeriodType, TrackerReminderMode, TrainingBodyPart, TrainingType } from "./types";
 import { addCalendarInterval, dateInEvaOrbit, zonedDateTimeToUtc } from "./time.ts";
-import { DRINK_KCAL_MODES, ONGOING_HEALTH_RECORD_TYPES, SUGAR_LEVELS, TRAINING_BODY_PARTS } from "./types.ts";
+import { DRINK_KCAL_MODES, MAX_TRAINING_WORKOUTS, ONGOING_HEALTH_RECORD_TYPES, SUGAR_LEVELS, TRAINING_BODY_PARTS } from "./types.ts";
 import { normalizeWeightKg } from "./weight.ts";
 import { journalEmotions } from "./journal-emotions.ts";
 import type { DailyJournalEmotion } from "./types";
@@ -968,7 +968,9 @@ export function parseTrainingSessionDetails(value: unknown): import("./types").T
   const source = session.plan === null ? null : objectValue(session.plan);
   const dayNumber = source?.dayNumber;
   if (source && (typeof dayNumber !== "number" || !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 30)) throw new ValidationError("计划训练日编号不正确");
-  return { exercises, videos, plan: source ? { name: text(source.name, "计划名称", 120)!, dayName: text(source.dayName, "训练日名称", 120)!, dayNumber: dayNumber as number, content: text(source.content ?? "", "计划说明", 2500, false) ?? "" } : null };
+  const workoutLogIds = session.workoutLogIds;
+  if (workoutLogIds !== undefined && (!Array.isArray(workoutLogIds) || workoutLogIds.length > MAX_TRAINING_WORKOUTS || workoutLogIds.some(id => !Number.isSafeInteger(id) || id < 1) || new Set(workoutLogIds).size !== workoutLogIds.length)) throw new ValidationError("关联运动记录不正确");
+  return { exercises, videos, ...(workoutLogIds?.length ? { workoutLogIds: workoutLogIds as number[] } : {}), plan: source ? { name: text(source.name, "计划名称", 120)!, dayName: text(source.dayName, "训练日名称", 120)!, dayNumber: dayNumber as number, content: text(source.content ?? "", "计划说明", 2500, false) ?? "" } : null };
 }
 
 export function parseNewTrainingLog(value: unknown) {

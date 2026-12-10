@@ -90,6 +90,7 @@ export function parseTrainingPlanCompletion(value: unknown): TrainingPlanComplet
     if (["occurredAt", "occurredHasExplicitTime", "trainingType", "durationMinutes"].some(key => key in body)) throw new ValidationError("Workout 原始运动数据不可修改");
     const log = parseTrainingLogPatch(body);
     if (!log.bodyParts?.length) throw new ValidationError("请至少选择一个训练部位");
+    if (log.sessionDetails?.workoutLogIds?.length) throw new ValidationError("请使用一种运动关联方式");
     return { ...completion, workoutLogId: input.workoutLogId, log: { bodyParts: log.bodyParts, teacher: log.teacher ?? "", course: log.course ?? "", notes: log.notes ?? "", trainingContent: log.trainingContent ?? "", sessionDetails: log.sessionDetails } };
   }
   const log = parseNewTrainingLog(input.log);

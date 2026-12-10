@@ -1,0 +1,18 @@
+.planDisclosure:global(.eo-disclosure) { border-radius:inherit; background:transparent; }
+.planDisclosure > :global(.eo-disclosure-header) { position:relative; }
+.planDisclosure > :global(.eo-disclosure-header > .eo-disclosure-trigger) { min-height:44px; padding:9px 14px 9px 0; align-items:flex-start; gap:56px; }
+.planDisclosure > :global(.eo-disclosure-header > .eo-disclosure-trigger > .icon) { margin-top:5px; }
+.planEdit { position:absolute; inset-block-start:0; inset-inline-end:30px; width:44px; height:44px; display:grid; place-items:center; padding:0; border:0; border-radius:10px; background:none; color:var(--text-secondary); cursor:pointer; }
+.planEdit :global(.icon) { width:17px; height:17px; }
+.planEdit:hover { color:var(--text-primary); }
+.planEdit:focus-visible { outline:2px solid var(--focus-ring); outline-offset:0; }
+.planEdit:disabled { opacity:.5; cursor:default; }
+.planDisclosure > :global(.eo-disclosure-header .eo-disclosure-title) { font-size:17px; }
+.planDisclosure > :global(.eo-disclosure-header > .eo-disclosure-trigger:focus-visible) { outline-color:transparent; }
+.planDisclosure > :global(.eo-disclosure-header > .eo-disclosure-trigger:focus-visible .eo-disclosure-title) { text-decoration:underline; text-underline-offset:.2em; }
+.planDisclosure > :global(.eo-disclosure-content > .eo-disclosure-clip > .eo-disclosure-body) { display:block; padding:0; background:transparent; }
+.planControls { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:4px 16px; margin:10px 0 20px; }
+.planControls :global(.training-plan-progress) { flex:1 1 200px; margin:0; }
+
+
+.libraryLink { display:inline-flex; align-items:center; white-space:nowrap; }
