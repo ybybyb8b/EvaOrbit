@@ -15,4 +15,26 @@
 .planControls :global(.training-plan-progress) { flex:1 1 200px; margin:0; }
 
 
+.planExerciseName { display:flex; align-items:center; gap:7px; }
+.planExerciseName img { width:28px; height:28px; flex:none; border-radius:6px; object-fit:cover; }
+
 .libraryLink { display:inline-flex; align-items:center; white-space:nowrap; }
+
+.logRow:global(.training-log-row) { grid-template-columns:minmax(0,1fr) 44px; }
+.detailedLog:global(.training-log-row) { align-items:start; column-gap:6px; }
+.detailedLog :global(.training-log-main) { display:grid; justify-content:stretch; gap:5px; padding:12px 5px 3px; }
+.detailedLog :global(.training-log-main strong) { font-size:17px; line-height:1.25; overflow-wrap:anywhere; }
+.detailedLog :global(.training-log-main small),.detailedLog :global(.training-log-meta) {
+  font:400 12px/1.4 var(--font-ui); color:var(--text-secondary); white-space:normal; overflow-wrap:anywhere;
+}
+.detailedLog :global(.icon-button) { align-self:start; }
+.logDetails { grid-column:1/-1; display:grid; gap:15px; min-width:0; padding:4px 5px 15px; font-family:var(--font-ui); }
+.logDetails section { min-width:0; }
+.logDetails h3 { margin:0 0 5px; font-size:11px; font-weight:650; line-height:1.4; color:var(--text-secondary); }
+.logDetails ul { display:grid; gap:5px; margin:0; padding:0; list-style:none; }
+.logDetails li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:10px; }
+.logDetails li strong { font-weight:600; overflow-wrap:anywhere; }
+.logDetails li span { max-width:12em; text-align:end; color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.logDetails li,.logDetails p { font-size:14px; line-height:1.45; }
+.logDetails p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.logDetails p + p { margin-top:4px; }

@@ -83,7 +83,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
   const [calendarDetail, setCalendarDetail] = useState<TimelineEvent | null>(null);
   const [mealDetail, setMealDetail] = useState<TimelineEvent | null>(null);
   const [associationDetail, setAssociationDetail] = useState<TimelineEvent["association"] | null>(null);
-  const [ruleEditor, setRuleEditor] = useState<{ rule?: CalendarRule } | null>(null);
+  const [ruleEditor, setRuleEditor] = useState<{ event: TimelineEvent; rule?: CalendarRule } | null>(null);
   const dayRequest = useRef<AbortController | null>(null), monthRequest = useRef<AbortController | null>(null), day = days[selected], events = day?.events ?? [];
   const backgroundMonthRequest = useRef<AbortController | null>(null), nativeRefreshRequest = useRef<AbortController | null>(null);
   const detailRule = calendarDetail && day ? matchingCalendarRule(calendarDetail.title, day.calendarInterpretation, true) : null;
@@ -236,21 +236,28 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     const tentative = calendar && item.metadata.status === "tentative";
     const mealLabel = foodMealLabel(item, english);
     const dishes = item.sourceType === "food" ? (item.eventType === "food.meal" ? item.detail.trim() || item.title.trim() : item.title.trim()) : "";
+    const summaryTitle = dishes || titleFor(item, english);
     return <span className={capsuleStyles.entryCopy}>
       <span className={capsuleStyles.listSource}>{english ? source.en : source.zh}{mealLabel && dishes && <> · {mealLabel}</>}{tentative ? english ? " · Tentative" : " · 待定" : ""}</span>
-      <strong className="user-content">{dishes || titleFor(item, english)}</strong>
-      {time && <small>{time}</small>}
+      <strong className="user-content">{summaryTitle}</strong>
+      {view !== "overlap" && time && <small>{time}</small>}
       {overlap}
     </span>;
   }
 
-  function renderTimelineDetails(item:TimelineEvent,showTitle:boolean) {
+  function renderTimelineDetails(item:TimelineEvent,showTitle:boolean,displayedRange?:{start:number;end:number}) {
     const calendar=item.sourceType==='calendar',meal=item.metadata.calendarMeal as FoodLog['calendarMeal'];
     const boundary=(value:string)=>{const date=dateInEvaOrbit(new Date(value));return date===selected?timeLabel(value):`${date} ${timeLabel(value)}`;};
     const range=(start:string,end:string|null,explicit=true)=>{
       if(!explicit)return english?'Date only':'仅日期';
       const duration=end&&Date.parse(end)>Date.parse(start)?homeDurationLabel(Math.round((Date.parse(end)-Date.parse(start))/60000),english):'';
       return [`${boundary(start)}${end?' → '+boundary(end):''}`,duration].filter(Boolean).join(' · ');
+    };
+    const detailRange=(start:string,end:string|null,explicit=true)=>{
+      if (displayedRange && Date.parse(start)===displayedRange.start && (end?Date.parse(end):Date.parse(start))===displayedRange.end) {
+        return displayedRange.end>displayedRange.start ? homeDurationLabel(Math.round((displayedRange.end-displayedRange.start)/60000),english) : "";
+      }
+      return range(start,end,explicit);
     };
     const association=item.association;
     if(association){const {calendar:linked,tracker,entry}=association;return <>
@@ -263,16 +270,23 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     </>;}
     const location=calendar?String(item.metadata.location??''):'';
     const detail=calendar?'':detailFor(item,english);
+    const shownTitle=item.sourceType==='food'?(item.eventType==='food.meal'?item.detail.trim()||item.title.trim():item.title.trim()):titleFor(item,english);
+    const repeatsSummary=(value:string)=>Boolean(displayedRange&&value.trim()===shownTitle);
+    const fullTime=calendar?calendarTimelineRangeLabel(item,english,selected,compactDuration):range(meal?.startAt??item.occurredAt,meal?.endAt??item.endAt,item.hasExplicitTime);
+    const time=displayedRange && (!calendar||(Date.parse(String(item.metadata.startAt))===Date.parse(item.occurredAt)&&Date.parse(String(item.metadata.endAt))===Date.parse(item.endAt??"")))
+      ? detailRange(meal?.startAt??item.occurredAt,meal?.endAt??item.endAt,item.hasExplicitTime)
+      : fullTime;
     const notes=String(item.metadata.notes??item.metadata.note??'');
     const rule=calendar&&day?matchingCalendarRule(item.title,day.calendarInterpretation,true):null;
     const category=day?.calendarInterpretation.categories.find(category=>category.id===rule?.categoryId);
     return <>
       {showTitle&&<h3 className="user-content">{titleFor(item,english)}</h3>}
-      {spectrum&&<p className={capsuleStyles.detailTime}>{calendar?calendarTimelineRangeLabel(item,english,selected,compactDuration):range(meal?.startAt??item.occurredAt,meal?.endAt??item.endAt,item.hasExplicitTime)}</p>}
+      {spectrum&&time&&<p className={capsuleStyles.detailTime}>{time}</p>}
       {meal&&<p className={capsuleStyles.detailSource}>{english?"Time from Calendar":"时间来自日历"}</p>}
-      {detail&&<p className="user-content">{detail}</p>}{notes&&notes!==detail&&notes!==location&&<p className="user-content">{notes}</p>}
+      {location&&!repeatsSummary(location)&&<p className={capsuleStyles.detailSource}>{location}</p>}
+      {detail&&!repeatsSummary(detail)&&<p className="user-content">{detail}</p>}{notes&&!repeatsSummary(notes)&&notes!==detail&&notes!==location&&<p className="user-content">{notes}</p>}
       {category&&<p>{english?'EO meaning':'EO 解读'} · {calendarCategoryLabel(category,english)}{rule&&!rule.enabled?(english?' · Disabled':' · 已停用'):''}</p>}
-      {calendar?<><button type="button" className="section-link" onClick={()=>setCalendarDetail(item)}>{english?'Interpretation':'解读规则'}</button></>:<Link className={capsuleStyles.detailAction} href={item.href}>{english?'Open record':'查看记录'}</Link>}
+      {calendar ? (!readOnly && RuleEditor && <button type="button" className={capsuleStyles.ruleAction} onClick={()=>setRuleEditor({event:item,rule:rule??undefined})}>{rule ? (english?"Edit interpretation rule":"编辑解读规则") : (english?"Define interpretation rule":"定义解读规则")}</button>) : <Link className={capsuleStyles.detailAction} href={item.href}>{english?'Open record':'查看记录'}</Link>}
       {meal&&<>{Boolean(item.metadata.calendarEvent)&&<button type="button" className="section-link" onClick={()=>setCalendarDetail(item.metadata.calendarEvent as TimelineEvent)}>{english?'View Calendar event':'查看日历事项'}</button>}</>}
     </>;
   }
@@ -306,10 +320,10 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
         {Boolean(calendarDetail.metadata.notes) && <p className="user-content home-calendar-detail-notes">{String(calendarDetail.metadata.notes)}</p>}
         <p className="home-calendar-detail-context">{english ? "Synced Calendar event. Its presence does not confirm that it happened or was completed." : "来自同步的 Calendar 事项；出现在这里，不代表已发生或已完成。"}</p>
         {detailCategory && <p>{english ? "EO meaning" : "EO 解读"} · {calendarCategoryLabel(detailCategory, english)}{!detailRule?.enabled && (english ? " · Disabled" : " · 已停用")}</p>}
-        <button className="button secondary" type="button" disabled={readOnly} onClick={() => setRuleEditor({ rule: detailRule ?? undefined })}>{detailRule ? english ? "Edit interpretation rule" : "编辑解读规则" : english ? "Define interpretation" : "定义解读方式"}</button>
+        <button className="button secondary" type="button" disabled={readOnly || !RuleEditor} onClick={() => setRuleEditor({ event: calendarDetail, rule: detailRule ?? undefined })}>{detailRule ? english ? "Edit interpretation rule" : "编辑解读规则" : english ? "Define interpretation" : "定义解读方式"}</button>
         <Link href="/settings/calendar-interpretation" className="section-link">{english ? "Manage all interpretation rules" : "管理全部解读规则"}</Link>
       </div>
     </FormSheet>}
-{!readOnly && ruleEditor && calendarDetail && day && <CalendarRuleSheet settings={day.calendarInterpretation} initialTitle={calendarDetail.title} rule={ruleEditor.rule} records={[calendarDetail, ...day.events.filter(event => event.sourceType === "calendar" && event.sourceId !== calendarDetail.sourceId)].map(event => ({ id: Number(event.sourceId), title: event.title, startAt: String(event.metadata.startAt), endAt: String(event.metadata.endAt), isAllDay: Boolean(event.metadata.isAllDay), notes: String(event.metadata.notes ?? ""), location: String(event.metadata.location ?? ""), timezone: typeof event.metadata.timezone === "string" ? event.metadata.timezone : null, status: event.metadata.status as CalendarEvent["status"], createdAt: "", updatedAt: "" }))} onClose={() => setRuleEditor(null)} onSaved={() => refreshSelectedDate(true)} />}
+{!readOnly && ruleEditor && day && <CalendarRuleSheet settings={day.calendarInterpretation} initialTitle={ruleEditor.event.title} rule={ruleEditor.rule} records={[ruleEditor.event, ...day.events.filter(event => event.sourceType === "calendar" && event.sourceId !== ruleEditor.event.sourceId)].map(event => ({ id: Number(event.sourceId), title: event.title, startAt: String(event.metadata.startAt), endAt: String(event.metadata.endAt), isAllDay: Boolean(event.metadata.isAllDay), notes: String(event.metadata.notes ?? ""), location: String(event.metadata.location ?? ""), timezone: typeof event.metadata.timezone === "string" ? event.metadata.timezone : null, status: event.metadata.status as CalendarEvent["status"], createdAt: "", updatedAt: "" }))} onClose={() => setRuleEditor(null)} onSaved={() => refreshSelectedDate(true)} />}
   </section>;
 }

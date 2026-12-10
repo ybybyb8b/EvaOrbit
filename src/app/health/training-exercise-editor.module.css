@@ -1,21 +1,36 @@
 .card:global(.training-exercise) { min-inline-size:0;padding:12px;background:var(--surface-soft);border-radius:14px; }
 .card:global(.training-exercise-recording) { padding:0;background:transparent; }
 .fields { display:grid;gap:10px;min-width:0; }
+.batchDestination {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;color:var(--text-secondary);font-size:12px;}
+.batchDestination > :global(.segmented-control) {display:flex;align-items:stretch;max-width:100%;}
+.batchDestination > :global(.segmented-control) > button {min-height:36px;padding-inline:10px;}
 .heading { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px; }
 .heading > :global(.field) { min-width:0; }
-.tools { display:flex;align-items:center;gap:0;min-height:44px; }
+.libraryName { display:flex; align-items:center; gap:7px; min-width:0; min-height:44px; }
+.libraryName strong { min-width:0; overflow-wrap:anywhere; font-size:13px; }
+.libraryName .move { align-self:center; }
+.inlineSummary :global(.eo-disclosure-trigger) {min-height:42px;padding-block:6px;}
+.inlineSummary :global(.eo-disclosure-copy) {display:flex;align-items:baseline;gap:7px;}
+.inlineSummary :global(.eo-disclosure-title) {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.inlineSummary :global(.eo-disclosure-description) {flex:0 1 auto;max-width:50%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.nameLabel {display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;font-size:11px;color:var(--text-secondary);}
+.nameLabel .move {min-height:26px;font-size:11px;}
+.tools { display:flex;align-items:center;gap:6px;min-height:44px; }
 .tools > :global(.icon-button) { inline-size:36px;block-size:44px;background:transparent;box-shadow:none; }
 .done { min-height:44px;inline-size:36px;display:grid;place-items:center;padding:0; }
 .done > input { margin:0; }
-.metrics { display:grid;grid-template-columns:minmax(54px,.66fr) minmax(0,2fr);gap:8px;align-items:end; }
-.metrics :global(.field),.doneSets { min-width:0; }
+.metrics { display:grid;grid-template-columns:minmax(60px,4.5rem) minmax(0,8rem);gap:8px;align-items:end; }
+.metricsWithSide {grid-template-columns:minmax(45px,.7fr) minmax(0,1.22fr) minmax(76px,1fr);max-inline-size:26rem;}
+.metricsWithSide .side :global(.training-exercise-side) {display:flex;justify-content:stretch;}
+.metricsWithSide .side :global(.training-exercise-side) > button {flex:1 1 0;min-width:0;padding-inline:3px;}
+.metricsWithProgress {grid-template-columns:minmax(0,1fr) minmax(0,1.26fr) minmax(0,1fr);max-inline-size:26rem;}
+.metrics :global(.field) { min-width:0; }
 .card .metrics :global(.field) > input,.card .doneSets > input { min-height:42px;padding:5px 9px; }
 .options { display:flex;flex-wrap:wrap;align-items:start;gap:6px 12px;min-width:0; }
 .side { display:grid;gap:4px;min-width:0; }
 .side > span {font-size:11px;line-height:1.4;color:var(--text-secondary);}
 .side :global(.training-exercise-side) { min-height:42px;padding:2px; }
 .side :global(.training-exercise-side) > button { min-height:38px;padding:4px 8px;white-space:nowrap; }
-.card .doneSets { max-width:8.5rem;gap:4px; }
 .move { flex:none;align-self:end;min-height:34px;max-width:100%;margin-inline-start:auto;color:var(--text-secondary);font-size:12px;line-height:1.25; }
 .reuseLine { display:flex;align-items:center;gap:8px;min-width:0;margin-block:-4px -2px;font-size:11px;color:var(--text-secondary); }
 .reuseLine > small { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:inherit; }
@@ -27,8 +42,19 @@
 .reuseAll > span { color:var(--text-secondary); }
 .thumb { width:36px;height:36px;object-fit:cover;border-radius:7px;flex:none; }
 :global(html[data-design-theme="vintage"]) .card:not(:global(.training-exercise-recording)) { background:var(--surface-card);box-shadow:inset 0 1px var(--vintage-glass-edge); }
+:global(html[data-design-theme="vintage"][data-mode="light"]) .card:not(:global(.training-exercise-recording)) {
+  background:color-mix(in srgb,var(--surface-card) 92%,var(--vintage-disc-ink));
+  box-shadow:inset 0 1px var(--vintage-glass-edge),0 2px 6px rgb(var(--shadow-rgb) / .08);
+}
+:global(html[data-design-theme="vintage"][data-mode="light"]) .card .metrics :global(.field) > input:not(:focus-visible) {
+  background-color:rgb(var(--surface-raised-rgb) / .78);
+  box-shadow:inset 0 2px 4px rgb(var(--shadow-rgb) / .12);
+}
 :global(html[data-design-theme="vintage"]) .tools > :global(.icon-button) { background:transparent;box-shadow:none; }
 :global(html[data-design-theme="spectrum"]) .card:not(:global(.training-exercise-recording)) { background:var(--surface-soft);box-shadow:none; }
+/* Nested cards use the same surface as default Spectrum fields; give the inputs their own layer. */
+:global(html[data-design-theme="spectrum"][data-mode="light"]) .card:not(:global(.training-exercise-recording)) .fields { --sp-field:var(--surface-raised); }
+:global(html[data-design-theme="spectrum"][data-mode="dark"]) .card .fields { --sp-field:var(--surface-canvas); }
 :global(html[data-design-theme="spectrum"][data-mode]) .card .tools > :global(.icon-button) { background:transparent;box-shadow:none; }
 :global(html[data-design-theme="spectrum"][data-mode="dark"]) .addActions > button { background:var(--surface-soft); }
 @media (max-width:380px) {

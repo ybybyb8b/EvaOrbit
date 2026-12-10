@@ -35,7 +35,7 @@ export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit}:{video
     </div>:<p className="training-plan-hint">{english?"No matching videos.":"没有匹配的视频。"}</p>}
     {onAdd&&videos.length>0&&<div className="training-exercise-batch-footer">
       <span role="status">{!capacity?(english?"8 videos maximum":"已达 8 个视频上限"):english?`${picked.length} selected`:`已选 ${picked.length} 支`}</span>
-      <button type="button" className="button secondary eva-paper-action" data-form-change disabled={!picked.length} onClick={()=>onAdd(appendTrainingVideos(existing,picked))}>{english?`Add selected (${picked.length})`:`加入所选（${picked.length}）`}</button>
+      <button type="button" className="button secondary eva-paper-action" data-form-change disabled={!picked.length} onClick={()=>onAdd(appendTrainingVideos(existing,picked).map(video=>({...video,libraryId:picked.find(item=>item.url===video.url)?.entryId})))}>{english?`Add selected (${picked.length})`:`加入所选（${picked.length}）`}</button>
     </div>}
   </>;
 }

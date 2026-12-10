@@ -1,14 +1,24 @@
 .picker { min-width:0; }
+.boundedPicker {display:grid;block-size:min(24rem,54dvh);min-block-size:13rem;grid-template-rows:auto auto minmax(0,1fr);}
+.pickerResults {min-block-size:0;min-inline-size:0;overflow-y:auto;overscroll-behavior-y:contain;display:flex;flex-direction:column;gap:8px;padding:2px;}
+.pickerResults > :global(.training-exercise-batch-footer) {position:sticky;inset-block-end:0;margin-top:auto;padding:3px 0;background:var(--disclosure-body,var(--surface-card));}
+.pickerResults:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-2px;}
+.exerciseCategory {display:grid;gap:8px;min-width:0;}
+.exerciseCategory > h3 {margin:0;color:var(--text-secondary);font-size:13px;font-weight:600;}
+.teacherManagerTrigger {justify-self:end;min-height:34px;}
+.teacherManager {min-width:0;}
+.teacherRow {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px 14px;min-width:0;margin:0;padding:0;border:0;}
+.teacherRow > :global(.text-button) {min-height:44px;}
+.teacherRow > :global(.text-button):nth-child(3) {grid-column:2;}
+.addTeacher {justify-self:start;min-height:44px;}
 .videoGroups {display:flex;flex-wrap:wrap;gap:4px 8px;min-width:0;}
 .videoGroups > button {min-height:34px;padding:4px 10px;border-radius:8px;font-size:12px;overflow-wrap:anywhere;}
 .videoGroups > button[aria-pressed="true"] {background:var(--surface-accent-soft);color:var(--text-primary);}
 .quickVideo {display:grid;gap:8px;min-width:0;}
 .quickVideo > :global(.text-button) {justify-self:start;min-height:40px;}
-.imageReference {display:grid;gap:8px;justify-items:start;}
-.imageReference > button {padding:0;border:0;border-radius:10px;background:transparent;cursor:zoom-in;max-inline-size:100%;}
-.imageReference > button[aria-expanded="true"] {cursor:zoom-out;}
-.imageReference img {display:block;border-radius:10px;width:72px;height:72px;object-fit:cover;}
-.imageReference > button[aria-expanded="true"] img {width:auto;height:auto;max-width:100%;max-height:50vh;object-fit:contain;}
+.imageReference {display:grid;gap:6px;min-width:0;}
+.imageReference > button {justify-self:start;min-height:36px;}
+.imageReference > img {display:block;border-radius:10px;max-width:100%;max-height:50vh;object-fit:contain;}
 .thumbnail {width:40px;height:40px;object-fit:cover;border-radius:7px;flex:none;}
 .controls { display:flex; align-items:end; gap:8px; }
 .controls > label { flex:1; min-width:0; }
@@ -49,3 +59,8 @@
   outline:2px solid var(--focus-ring);
   outline-offset:2px;
 }
+
+.deleteTemplate:global(.danger-icon) { justify-self:end; width:44px; height:44px; color:var(--text-secondary); }
+.deleteTemplate:global(.danger-icon) :global(.icon) { width:17px; height:17px; }
+.deleteTemplate:global(.danger-icon):is(:hover,:focus-visible):enabled { color:var(--state-danger); background:var(--surface-soft); }
+.deleteTemplate:global(.danger-icon):disabled { opacity:.5; cursor:default; }

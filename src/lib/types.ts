@@ -600,21 +600,24 @@ export interface TrainingPlanDay {
   videoUrls: string[];
   videoTitles?: Record<string, string>;
   videoTeachers?: Record<string, string>;
+  videoLibraryIds?: Record<string, number>;
   exercises?: TrainingExercise[];
 }
 export interface TrainingExercise {
   id: string;
   name: string;
   phase?: "warmup" | "training";
+  libraryId?: number;
+  image?: string;
   sets: number | null;
   target: string;
 }
-export type TrainingExercisePreset = Pick<TrainingExercise, "name" | "sets" | "target" | "phase">;
+export type TrainingExercisePreset = Pick<TrainingExercise, "name" | "sets" | "target" | "phase" | "libraryId" | "image">;
 export interface TrainingExerciseLog extends TrainingExercise {
   completedSets: number;
   completed: boolean;
 }
-export type TrainingVideoRef = { url: string; title?: string; teacher?: string };
+export type TrainingVideoRef = { url: string; title?: string; teacher?: string; libraryId?: number };
 export interface TrainingSessionDetails {
   plan: { name: string; dayName: string; dayNumber: number; content: string } | null;
   workoutLogIds?: number[];

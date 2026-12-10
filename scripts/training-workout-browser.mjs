@@ -6,7 +6,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {createServer} from 'node:http';
 import {createRequire,register} from 'node:module';
 import {trainingTemplate,parseTrainingPlanWrite,parseTrainingPlanCompletion} from '../src/lib/training-plan.ts';
-import {dateInEvaOrbit,dateRange} from '../src/lib/time.ts';
+import {dateInEvaOrbit,dateRange,shiftDate} from '../src/lib/time.ts';
 import {parseNewTrainingLog,parseTrainingLogPatch} from '../src/lib/validation.ts';
 
 const {chromium}=await import(process.env.EVAORBIT_PLAYWRIGHT_MODULE || 'playwright');
@@ -33,7 +33,7 @@ await fs.writeFile(path.join(directory,'fixture.tsx'),`
   import {HealthDataProvider} from '../../src/components/health-data-context';
   import {LocaleController} from '../../src/components/locale-controller';
   fetch('/fixture-data'+location.search).then(response=>response.json()).then(data=>{
-    createRoot(document.getElementById('root')!).render(<LocaleController localOnly><HealthDataProvider read={fetch} Link={props=><a {...props}/>}>{/* Same providers and styles as the local Health workspace. */}<main className="page"><TrainingSection {...data}/></main></HealthDataProvider></LocaleController>);
+    createRoot(document.getElementById('root')!).render(<LocaleController localOnly><HealthDataProvider read={fetch} Link={props=><a {...props}/>}>{/* Same providers and styles as the local Health workspace. */}<main className="page health-page health-refined" data-view="training"><TrainingSection {...data}/></main></HealthDataProvider></LocaleController>);
   });
 `);
 await build({entryPoints:[path.join(directory,'fixture.tsx')],outfile:path.join(directory,'app.js'),bundle:true,format:'iife',platform:'browser',jsx:'automatic',alias:{'@':path.resolve('src')},define:{'process.env.NODE_ENV':'"production"','process.env.EVAORBIT_TIME_ZONE':'"Asia/Shanghai"'},banner:{js:'var process={env:{},nextTick:queueMicrotask};'},external:['/fonts/*','/icons/*','/images/*','/textures/*','/ui/*','/eva-home-cat.png'],logLevel:'warning'});
@@ -49,7 +49,7 @@ const server=createServer(async (request,response)=>{
       response.writeHead(200,{'Content-Type':url.pathname.endsWith('css')?'text/css':'text/javascript'});
       response.end(await fs.readFile(path.join(directory,url.pathname.slice(1))));
     } else if (url.pathname==='/fixture-data') {
-      json({initial:repository.listTrainingLogs(dateRange(day)),initialRecent:[],initialSuggestions:suggestions,initialFocused:repository.getTrainingLog(Number(url.searchParams.get('training'))),initialPlan:repository.getTrainingPlan(),today:day});
+      json({initial:repository.listTrainingLogs(dateRange(day)),initialRecent:repository.listTrainingLogs({}),initialSuggestions:suggestions,initialFocused:repository.getTrainingLog(Number(url.searchParams.get('training'))),initialPlan:repository.getTrainingPlan(),today:day});
     } else if (url.pathname===route+'/suggestions') json(suggestions);
     else if (request.method==='GET' && url.pathname===route+'/library') json(repository.listTrainingLibrary());
     else if (request.method==='GET' && url.pathname===route+'/plan') json(repository.getTrainingPlan());
@@ -76,7 +76,12 @@ async function api(url,method='GET',body) {
 }
 
 try {
-  const plan=await api(route+'/plan','PUT',{...trainingTemplate(),expectedVersion:0});
+  const template=trainingTemplate();
+  template.days[0].exercises=[{id:'planned-one',name:'Planned row',sets:3,target:'12 reps'},{id:'planned-two',name:'Planned hold',sets:2,target:'20 s'}];
+  template.days[0].videoUrls=['https://example.test/planned-follow'];
+  template.days[0].videoTitles={'https://example.test/planned-follow':'Planned video'};
+  const plan=await api(route+'/plan','PUT',{...template,expectedVersion:0});
+  for(let i=0;i<18;i++)repository.saveTrainingLibraryItem(null,{kind:'exercise',name:'Test option '+i,exercise:{sets:null,target:'',phase:'training'}});
   const database=new DatabaseSync(databasePath);
   const sources=[];
   try {
@@ -84,14 +89,14 @@ try {
       const startAt=day+`T0${6+index}:00:00.123Z`;
       const endAt=day+`T0${6+index}:20:00.123Z`;
       const log=await api(route,'POST',{occurredAt:startAt,occurredHasExplicitTime:true,trainingType:type,bodyParts:['背'],teacher:'',course:'',durationMinutes:20,notes:`Source notes ${index+1}`});
-      const workout={metric:'workout',operation:'upsert',sampleId:crypto.randomUUID(),streamId:crypto.randomUUID(),revision:1,startAt,endAt,timeZone:'Asia/Shanghai',timeZoneSource:'metadata',sourceName:'Synthetic Apple Watch',sourceBundle:'test.workout',workout:{activityType,activityName,durationSeconds:1200}};
+      const workout={metric:'workout',operation:'upsert',sampleId:crypto.randomUUID(),streamId:crypto.randomUUID(),revision:1,startAt,endAt,timeZone:'Asia/Shanghai',timeZoneSource:'metadata',sourceName:index===0?'Synthetic Apple Watch':'Synthetic third-party fitness app',sourceBundle:index===0?'test.watch':'test.fitness',workout:{activityType,activityName,durationSeconds:1200}};
       database.prepare('update training_logs set workout=? where id=?').run(JSON.stringify(workout),log.id);
       sources.push(await api(route+'/'+log.id));
     }
   } finally {database.close();}
 
   browser=await chromium.launch({channel:'chrome',headless:true});
-  const context=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true});
+  const context=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true,deviceScaleFactor:2});
   await context.addInitScript(()=>localStorage.setItem('evaorbit.uiLanguage','en'));
   const page=await context.newPage();
   page.setDefaultTimeout(12000);
@@ -99,10 +104,15 @@ try {
   page.on('pageerror',error=>errors.push(String(error)));
   const dialog=page.getByRole('dialog');
   const save=page.locator('button[form="training-log-form"]');
-  const group=dialog.getByRole('group',{name:'Apple Watch workouts',exact:true});
+  const group=dialog.getByRole('group',{name:'Apple Health workouts',exact:true});
   const choices=group.getByRole('checkbox');
-  const showPicker=()=>dialog.getByRole('button',{name:/^Link Apple Watch workouts/}).click();
+  const showPicker=()=>dialog.getByRole('button',{name:/^Link Apple Health workouts/}).click();
   async function selectBoth() {
+    const picker = dialog.getByRole('button',{name:/^Link Apple Health workouts/});
+    assert(await picker.evaluate(button=>{
+      const duration=button.closest('form').querySelector('input[type="number"]');
+      return Boolean(duration && (button.compareDocumentPosition(duration) & Node.DOCUMENT_POSITION_FOLLOWING));
+    }),'Apple Health picker comes before manual duration');
     await showPicker();
     await choices.first().waitFor();
     assert.equal(await choices.count(),2);
@@ -158,14 +168,76 @@ try {
   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
   assert.deepEqual(await api(route+'/plan'),plan,'preview and disclosure controls leave the planned day unchanged');
   await page.setViewportSize({width:402,height:874});
+  async function checkExerciseFields(exercise,label) {
+    for(const mode of ['light','dark']) {
+      await page.evaluate(mode=>{document.documentElement.dataset.designTheme='spectrum';document.documentElement.dataset.mode=mode;},mode);
+      const sample=await exercise.evaluate(node=>{
+        let parent=node.querySelector('.training-exercise-fields-body');
+        while(parent && getComputedStyle(parent).backgroundColor==='rgba(0, 0, 0, 0)') parent=parent.parentElement;
+        return {surface:getComputedStyle(parent).backgroundColor,fills:[...node.querySelectorAll('.suggested-input-row,input[type="number"],.training-exercise-fields-body label.field > input')].map(input=>getComputedStyle(input).backgroundColor)};
+      });
+      assert(sample.fills.length>=(label==='Plan editor'?2:3));
+      const channel=color=>Number(color.match(/\d+/)?.[0]);
+      assert(sample.fills.every(fill=>Math.abs(channel(fill)-channel(sample.surface))>=14),label+' '+mode+' '+JSON.stringify(sample));
+    }
+  }
+  await card.getByRole('button',{name:'Edit plan',exact:true}).click();
+  const plannedExerciseFields=dialog.getByRole('group',{name:'Exercise 1',exact:true}).first();
+  await checkExerciseFields(plannedExerciseFields,'Plan editor');
+  assert.equal(await plannedExerciseFields.locator('input[aria-label="Exercise 1"]').count(),0);
+  assert.equal(await dialog.getByRole('button',{name:'Add exercise',exact:true}).count(),0);
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
   await page.getByRole('button',{name:'Log training',exact:true}).first().click();
+  await showPicker();
+  const transition=dialog.locator('[data-linked]');
+  const manual=dialog.getByLabel(/Duration \(min\)/);
+  await manual.fill('25');
+  const measure = toggleLocator => toggleLocator.evaluate(async node=>{
+    const panel=document.querySelector('[data-linked]');
+    const initial=panel.getBoundingClientRect().height;
+    node.click();
+    await new Promise(requestAnimationFrame);
+    const motion=panel.getAnimations().find(animation=>animation.transitionProperty==='grid-template-rows');
+    await motion?.finished;
+    return {initial,final:panel.getBoundingClientRect().height,animated:Boolean(motion)};
+  });
+  const linked=await measure(choices.first());
+  assert(linked.animated&&linked.final<linked.initial,'manual fields collapse smoothly when linking');
+  assert(await manual.isDisabled());
+  const unlinked=await measure(dialog.getByRole('button',{name:'Clear selection'}));
+  assert(unlinked.animated&&unlinked.final>unlinked.initial,'manual fields expand smoothly when clearing');
+  assert.equal(await manual.inputValue(),'25');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await transition.evaluate(node=>getComputedStyle(node).transitionDuration),'0s');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await showPicker();
   await selectBoth();
   await dialog.getByRole('button',{name:'Core',exact:true}).click();
+  await dialog.getByRole('button',{name:'Add exercise',exact:true}).click();
+  const tempExercise=dialog.getByRole('group',{name:'Exercise 1',exact:true});
+  await tempExercise.locator('input[aria-label="Exercise 1"]').fill('Today wall sit');
+  await tempExercise.getByRole('spinbutton',{name:'Sets',exact:true}).fill('2');
+  await tempExercise.getByRole('textbox',{name:'Reps / duration',exact:true}).fill('30 s');
   await dialog.getByRole('textbox',{name:/Notes/}).fill('Shared temporary notes');
+  await checkExerciseFields(tempExercise,'Temporary training');
+  const notesAppearance=async (theme,mode)=>{
+    await page.evaluate(([theme,mode])=>{document.documentElement.dataset.designTheme=theme;document.documentElement.dataset.mode=mode;},[theme,mode]);
+    return dialog.getByRole('textbox',{name:'Notes',exact:true}).evaluate(async node=>{
+      node.blur();
+      await new Promise(requestAnimationFrame);
+      await Promise.allSettled(node.getAnimations().map(animation=>animation.finished));
+      const style=getComputedStyle(node);
+      return {background:style.backgroundColor,shadow:style.boxShadow};
+    });
+  };
+  const temporaryNotes=new Map();
   for(const theme of ['vintage','spectrum']) {
     await checkTheme(theme,'light',320);
     await checkTheme(theme,'dark',402);
+    for(const mode of ['light','dark']) temporaryNotes.set(theme+mode,await notesAppearance(theme,mode));
   }
+  assert.match(temporaryNotes.get('vintagelight').shadow,/inset/);
   await save.click();
   await dialog.waitFor({state:'detached'});
   assert.deepEqual(await api(route+'/plan'),plan);
@@ -173,13 +245,55 @@ try {
   assert.deepEqual([...temporary.sessionDetails.workoutLogIds].sort(),sources.map(item=>item.id).sort());
   assert.equal(temporary.durationMinutes,40);
   assert.equal(temporary.trainingType,'mixed');
+  const todayDetails=page.locator('.training-log-list').first();
+  await todayDetails.getByText('Today wall sit',{exact:true}).waitFor();
+  await todayDetails.getByText('2 sets × 30 s',{exact:true}).waitFor();
+  await todayDetails.getByText('Shared temporary notes',{exact:true}).waitFor();
+  assert.equal(await todayDetails.getByText('Today wall sit',{exact:true}).count(),1);
   assert.deepEqual(await Promise.all(sources.map(item=>api(route+'/'+item.id))),sources);
 
   let completion;
   page.on('request',request=>{if(request.url().endsWith(route+'/plan/complete')&&request.method()==='POST')completion=request.postDataJSON();});
-  await page.getByRole('button',{name:'Complete & log',exact:true}).click();
+  await card.getByRole('button',{name:'Train & log',exact:true}).click();
+  assert.equal(await dialog.getByRole('button',{name:/^Training details/}).count(),0);
+  const duration=dialog.getByLabel(/Duration \(min\)/);
+  const type=dialog.getByText('Training type',{exact:true});
+  assert.equal(await type.evaluate(label=>label.parentElement.parentElement.querySelector('input[type="number"]')!==null),true);
+  assert(await duration.isVisible());
+  for(const theme of ['vintage','spectrum']) {
+    for(const mode of ['light','dark']) {
+      assert.deepEqual(await notesAppearance(theme,mode),temporaryNotes.get(theme+mode),theme+' '+mode+': plan notes match temporary notes');
+    }
+  }
+  await dialog.getByRole('button',{name:'Pick from training library',exact:true}).click();
+  const results=dialog.getByRole('region',{name:'Library results'});
+  await results.getByText('Test option 0',{exact:true}).waitFor();
+  const bounds=await results.evaluate(node=>[node.clientHeight,node.scrollHeight]);
+  assert(bounds[1]>bounds[0],"large library scrolls within its own viewport");
+  await dialog.getByRole('searchbox').fill('nothing');
+  assert.equal(await results.evaluate(node=>node.clientHeight),bounds[0],"query does not resize the picker");
+  await dialog.getByRole('button',{name:'Pick from training library',exact:true}).click();
+  const summary=dialog.getByRole('button',{name:/^Planned row/}).locator('.eo-disclosure-copy');
+  assert.equal(await summary.evaluate(node=>getComputedStyle(node).display),'flex');
+  assert.equal(await dialog.getByRole('link',{name:'Open video: Planned video'}).getAttribute('href'),'https://example.test/planned-follow');
+  for(const theme of ['vintage','spectrum']) {
+    await page.setViewportSize({width:402,height:874});
+    await page.evaluate(theme=>{document.documentElement.dataset.designTheme=theme;document.documentElement.dataset.mode=theme==='vintage'?'light':'dark';},theme);
+    await summary.scrollIntoViewIfNeeded();
+    await dialog.screenshot({path:path.join(directory,'plan-entry-'+theme+'.png'),animations:'disabled'});
+  }
+  await dialog.getByRole('button',{name:'Add warm-up',exact:true}).click();
+  const addedWarmup=dialog.locator('input[aria-label="Exercise 3"]');
+  await addedWarmup.waitFor();
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Exercise 3');
+  assert(await addedWarmup.evaluate(node=>{const a=node.getBoundingClientRect(),b=node.closest('.form-sheet-body').getBoundingClientRect();return a.top>=b.top-1 && a.bottom<=b.bottom+1;}));
+  await addedWarmup.fill('Added warm-up');
+  await dialog.getByRole('textbox',{name:'Notes',exact:true}).focus();
+  await checkExerciseFields(dialog.getByRole('group',{name:'Exercise 3',exact:true}),'Complete plan');
+  await dialog.getByRole('button',{name:'Mark all done',exact:true}).click();
+  await dialog.getByRole('checkbox',{name:'Complete Planned hold',exact:true}).uncheck();
   await selectBoth();
-  await dialog.getByRole('textbox',{name:/Notes/}).fill('Shared plan notes');
+  await dialog.getByRole('textbox',{name:'Notes',exact:true}).fill('Shared plan notes');
   await checkTheme('vintage','light',1440);
   await checkTheme('spectrum','light',1440);
   await save.click();
@@ -191,14 +305,37 @@ try {
   await card.getByText('Up next · Day 2 · 低冲击有氧',{exact:true}).waitFor();
   await toggle.click();
   const planned=(await api(route)).find(item=>item.notes==='Shared plan notes');
+  await page.setViewportSize({width:402,height:874});
+  await page.evaluate(()=>{
+    document.documentElement.dataset.designTheme='spectrum';
+    document.documentElement.dataset.mode='light';
+    [...document.querySelectorAll('h2')].find(node=>node.textContent==="Today's training")?.scrollIntoView({block:'start'});
+  });
+  await page.screenshot({path:path.join(directory,'today-training-in-context.png'),animations:'disabled'});
   assert.deepEqual([...planned.sessionDetails.workoutLogIds].sort(),sources.map(item=>item.id).sort());
   assert.equal(planned.sessionDetails.plan.dayNumber,1);
+  const plannedCard=todayDetails.getByRole('article',{name:/Training record: Day 1/});
+  for(const detail of ['Added warm-up','Planned row','Planned video','Shared plan notes','Not marked done']) await plannedCard.getByText(detail,{exact:true}).waitFor();
+  for(const theme of ['vintage','spectrum']) for(const mode of ['light','dark']) {
+    await page.setViewportSize({width:320,height:874});
+    await page.evaluate(([theme,mode])=>{document.documentElement.dataset.designTheme=theme;document.documentElement.dataset.mode=mode;},[theme,mode]);
+    const overflow=await plannedCard.evaluate(node=>{
+      const edge=node.getBoundingClientRect().right;
+      return node.scrollWidth>node.clientWidth+1 ? {width:node.clientWidth,scroll:node.scrollWidth,excess:[...node.querySelectorAll('*')].map(child=>[child.className?.baseVal??child.className,child.getBoundingClientRect().right-edge]).filter(([,delta])=>delta>1)} : null;
+    });
+    assert.equal(overflow,null,theme+' '+mode+' '+JSON.stringify(overflow));
+    const name=await plannedCard.getByText('Planned row',{exact:true}).boundingBox();
+    const amount=await plannedCard.getByText('3 sets × 12 reps',{exact:true}).boundingBox();
+    assert(name.x<amount.x && Math.abs(name.y-amount.y)<8,'action name and metrics share one row');
+    await plannedCard.screenshot({path:path.join(directory,'logged-training-'+theme+'-'+mode+'.png'),animations:'disabled'});
+  }
+  await page.setViewportSize({width:402,height:874});
   assert.deepEqual(await Promise.all(sources.map(item=>api(route+'/'+item.id))),sources);
   assert.equal((await api(route+'/plan/complete','POST',completion)).log.id,planned.id);
   assert.deepEqual(await api(route+'/plan'),advanced);
   await page.getByRole('button',{name:'Complete & log',exact:true}).click();
   await showPicker();
-  await dialog.getByText('No available Apple Watch workouts on this date.').waitFor();
+  await dialog.getByText('No available Apple Health workouts on this date.').waitFor();
   assert.equal(await choices.count(),0);
 
   for(const name of ['Fixture plank','Fixture row']) repository.saveTrainingLibraryItem(null,{kind:'exercise',name,exercise:{sets:2,target:'20 s',phase:'training'}});
@@ -221,6 +358,12 @@ try {
   assert.equal((await api(route+'/'+temporary.id)).notes,'Shared temporary notes');
   assert.deepEqual(await api(route+'/plan'),advanced);
   assert.deepEqual(errors,[]);
+  await api(route,'POST',{occurredAt:shiftDate(day,-1)+'T07:00:00Z',trainingType:'strength',bodyParts:['背'],durationMinutes:8,notes:'Yesterday training note',trainingContent:'Yesterday older details'});
+  await page.reload();
+  await page.getByRole('button',{name:/^Training history/}).click();
+  const past=page.locator('.training-recent-list');
+  await past.getByText('Yesterday training note',{exact:true}).waitFor();
+  await past.getByText('Yesterday older details',{exact:true}).waitFor();
   console.log('PASS temporary and planned multi-select, individual supplementation, source preservation, idempotency, and theme states');
 } finally {
   await browser?.close();

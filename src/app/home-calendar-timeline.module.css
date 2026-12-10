@@ -112,7 +112,10 @@
 .listDetails :global(.section-link) { display:inline-flex; align-items:center; min-height:36px; margin-right:14px; font-size:12px; }
 .listDetails button:global(.section-link) { padding:0; border:0; background:transparent; font:inherit; color:var(--accent-primary); cursor:pointer; text-align:left; }
 .detailAction { display:inline-flex; align-items:center; min-height:36px; padding:4px 10px; border-radius:7px; background:var(--surface-card); color:var(--text-primary); font-size:12px; }
-.detailAction:focus-visible,.listDetails :global(.section-link):focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
+.ruleAction { display:flex;align-items:center;min-height:28px;max-width:100%;margin:0;padding:0;border:0;background:transparent;color:var(--text-secondary);font:500 11px/1.35 var(--font-ui);text-align:start;cursor:pointer; }
+.listDetails:has(> .ruleAction:last-child) { padding-block-end:4px; }
+.ruleAction:hover { color:var(--text-primary);text-decoration:underline; }
+.ruleAction:focus-visible,.detailAction:focus-visible,.listDetails :global(.section-link):focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
 .gapNote { position:absolute; z-index:1; left:calc(var(--time-width) + var(--row-gap) + var(--dot-width)/2); bottom:7px; transform:translateX(-50%); width:max-content; margin:0; padding:2px 8px; background:var(--surface-card); color:var(--text-secondary); font-size:11px; line-height:18px; font-variant-numeric:tabular-nums; }
 .untimedList > li { align-items:start; }
 .untimedKind { padding-top:26px; }
@@ -158,11 +161,7 @@
 :global(html[data-design-theme="spectrum"]) .gapNote {background:transparent;}
 
 :global(html[data-design-theme="spectrum"]) .listEntry::after {content:"›";flex:none;margin-left:10px;font:400 24px/1 var(--font-ui);color:var(--text-secondary);}
-.compactOverlap {color:var(--text-secondary);font-size:.92em;}
 .overlapDetails {margin:6px 0;padding-inline-start:18px;color:var(--text-secondary);}
-:global(html[data-design-theme="spectrum"]) .chronologyBlock[data-overlap-next] {padding-bottom:0!important;margin-bottom:-4px;}
-:global(html[data-design-theme="spectrum"]) .chronologyBlock[data-stagger="left"] .rowRecords {margin-right:8px;}
-:global(html[data-design-theme="spectrum"]) .chronologyBlock[data-stagger="right"] .rowRecords {margin-left:8px;}
 :global(html[data-design-theme="spectrum"]) .chronologyBlock:has(.listEntry:focus-visible) {z-index:1;}
 :global(html[data-design-theme="spectrum"]) .chronologyRow:has(.listRecord[data-expanded]) .rowTime {align-self:start;padding-top:30px;}
 :global(html[data-design-theme="spectrum"]) .chronologyRow:has(.listRecord[data-expanded]) .rowDot {align-self:start;margin-top:36px;}
@@ -202,10 +201,10 @@
   border-radius:12px;
   box-shadow:none;
 }
-:global(html[data-design-theme="spectrum"]) :global(.home-page) :is(.rowRecords[data-feature-surface],.rowRecords[data-linked-calendar]) .listRecord[data-expanded] > .listEntry {
+:global(html[data-design-theme="spectrum"]) :global(.home-page) :is(.rowRecords[data-feature-surface],.rowRecords[data-linked-calendar]):not(:where(.overlapGroup *)) .listRecord[data-expanded] > .listEntry {
   padding-inline:0;
 }
-:global(html[data-design-theme="spectrum"]) :global(.home-page) :is(.rowRecords[data-feature-surface],.rowRecords[data-linked-calendar]) .listDetails {
+:global(html[data-design-theme="spectrum"]) :global(.home-page) :is(.rowRecords[data-feature-surface],.rowRecords[data-linked-calendar]):not(:where(.overlapGroup *)) .listDetails {
   padding-inline:0;
 }
 :global(html[data-design-theme="spectrum"]) :global(.home-page) .listRecord[data-feature-surface] > .listEntry {
@@ -216,4 +215,53 @@
   padding:0;
   min-height:0;
   gap:4px;
+}
+
+/* Spectrum keeps overlapping events visible; the wrapper only explains the grouping. */
+:global(html[data-design-theme="spectrum"]) .overlapGroup {
+  display:grid;gap:5px;margin:0 0 9px;padding:9px;border-radius:20px;
+  background:color-mix(in srgb,var(--text-primary) 5%,var(--surface-soft));
+}
+:global(html[data-design-theme="spectrum"][data-mode="dark"]) .overlapGroup {
+  background:color-mix(in srgb,var(--text-primary) 4%,var(--surface-soft));
+}
+.overlapGroupHeading {display:flex;align-items:center;justify-content:space-between;padding:2px 5px 4px;color:var(--text-secondary);font:500 12px/1.3 var(--font-ui);}
+.overlapGroupHeading strong {color:var(--text-primary);font-weight:600;}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .chronologyBlock {padding:0!important;}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .chronologyRow {grid-template-columns:minmax(0,1fr);gap:0;isolation:isolate;}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .rowRecords {grid-column:1;grid-row:1;padding:0;border-radius:13px;}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .listEntry {min-height:54px;padding:8px 10px 8px 67px;}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .listEntry::after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 5px 3px 8px;transition:transform 170ms ease;}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .listEntry[aria-expanded="true"]::after {transform:rotate(225deg);margin-bottom:0;}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .rowTime,
+:global(html[data-design-theme="spectrum"]) .overlapGroup .chronologyRow:has(.listRecord[data-expanded]) .rowTime {
+  z-index:2;grid-row:1;grid-column:1;align-self:start;justify-self:start;padding:0;margin:10px 0 0 10px;
+  display:grid;gap:2px;min-width:45px;text-align:left;pointer-events:none;font:620 13px/1.2 var(--font-ui);
+}
+.overlapEnd {color:var(--text-secondary);font-size:11px;font-weight:450;}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .listDetails {padding-inline:67px 12px;}
+:global(html[data-design-theme="spectrum"]) .overlapGroup [data-overlap-row="interleaved"] .rowRecords {background:var(--surface-card);}
+/* Animate only the detail track. The summary and the group's position stay fixed. */
+:global(html[data-design-theme="spectrum"]) .overlapGroup {
+  --overlap-reveal-duration:250ms;
+  --overlap-reveal-ease:cubic-bezier(.27,.05,.23,1);
+}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .listRecord[data-expanded] {
+  background:transparent;
+}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .inlineReveal {
+  overflow:hidden;
+  transition:grid-template-rows var(--overlap-reveal-duration) var(--overlap-reveal-ease),
+    opacity 170ms ease-out,visibility 0s var(--overlap-reveal-duration);
+}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .inlineReveal[data-open="true"] {
+  transition-delay:0s,32ms,0s;
+}
+:global(html[data-design-theme="spectrum"]) .overlapGroup .listEntry::after {
+  margin:0 5px 0 8px;
+  transition:transform var(--overlap-reveal-duration) var(--overlap-reveal-ease);
+}
+@media (prefers-reduced-motion:reduce) {
+  :global(html[data-design-theme="spectrum"]) .overlapGroup .inlineReveal,
+  :global(html[data-design-theme="spectrum"]) .overlapGroup .listEntry::after {transition:none;}
 }

@@ -50,7 +50,7 @@ export function TrainingWorkoutPicker({ initialDate, initialLogs, selected, onCh
     return () => controller.abort();
   }, [open, date, read, retry]);
 
-  const title = t("Link Apple Watch workouts", "关联 Apple Watch 运动");
+  const title = t("Link Apple Health workouts", "关联 Apple 健康运动");
   const fields = open && <div id={fieldsId} className={styles.workoutFields}>
       <label className="field"><span>{t("Workout date", "运动日期")}</span><input type="date" value={date} disabled={disabled} onChange={event => setDateOverride(event.target.value)} /></label>
       <div className={styles.workoutSelection}>
@@ -59,8 +59,8 @@ export function TrainingWorkoutPicker({ initialDate, initialLogs, selected, onCh
       </div>
       {date && !current && !visible.length && <p role="status">{t("Loading workouts…", "正在加载运动…")}</p>}
       {current && !current.logs && <div><ErrorNotice inline>{t("Could not load workouts.", "未能加载运动。")} </ErrorNotice><button type="button" className="text-button" onClick={() => { setResult(undefined); setRetry(value => value + 1); }}>{t("Retry", "重试")}</button></div>}
-      {current?.logs && !eligible.length && <p>{t("No available Apple Watch workouts on this date.", "这一天没有可关联的 Apple Watch 运动。")}</p>}
-      {visible.length > 0 && <div className={styles.workoutOptions} role="group" aria-label={t("Apple Watch workouts", "Apple Watch 运动")}>
+      {current?.logs && !eligible.length && <p>{t("No available Apple Health workouts on this date.", "这一天没有可关联的 Apple 健康运动。")}</p>}
+      {visible.length > 0 && <div className={styles.workoutOptions} role="group" aria-label={t("Apple Health workouts", "Apple 健康运动")}>
         {visible.map(log => {
           const checked = selected.some(item => item.id === log.id);
           const minutes = (log.workout?.workout?.durationSeconds ?? (log.durationMinutes ?? 0) * 60) / 60;
@@ -103,7 +103,7 @@ export function TrainingWorkoutLinks({ ids, initialLogs }: { ids: number[]; init
     return () => controller.abort();
   }, [ids, initialLogs, open, read]);
 
-  return <Disclosure title={english ? "Linked Apple Watch workouts" : "已关联的 Apple Watch 运动"} trailing={ids.length} open={open} onOpenChange={setOpen}>
+  return <Disclosure title={english ? "Linked Apple Health workouts" : "已关联的 Apple 健康运动"} trailing={ids.length} open={open} onOpenChange={setOpen}>
     <ul className={styles.linkedWorkouts}>{ids.map(id => {
       const log = rows.get(id);
       return <li key={id}>{log?.workout && !log.workoutDeleted ? <>

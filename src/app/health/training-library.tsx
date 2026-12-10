@@ -7,7 +7,10 @@ import { useFormPreview } from "@/components/form-preview";
 import { useHealthData } from "@/components/health-data-context";
 import { useLocale } from "@/components/locale-controller";
 import { ChoiceSelect } from "@/components/choice-select";
+import { SuggestedInput } from "@/components/suggested-input";
+import { ImageUploadField } from "@/components/image-upload-field";
 import { ErrorNotice } from "@/components/error-notice";
+import { Icon } from "@/components/icons";
 import { searchTrainingLibrary, parseTrainingLibraryItem, trainingCourseFromLog, trainingLibraryNameKey, libraryVideos, type LibraryVideo, type TrainingLibraryInput, type TrainingLibraryItem } from "@/lib/training-library";
 import { reuseTrainingExercises } from "@/lib/training-session";
 import { TRAINING_BODY_PARTS, type TrainingInputSuggestions, type TrainingExerciseLog, type TrainingExercisePreset, type TrainingLog, type TrainingType, type TrainingVideoRef } from "@/lib/types";
@@ -20,10 +23,10 @@ import styles from "./training-library.module.css";
 const endpoint = "/api/health/training/library";
 type LibraryKind = TrainingLibraryInput["kind"] | "video";
 function actionChoice(item:Extract<TrainingLibraryItem,{kind:"exercise"}>) {
-  return {name:item.name,sets:null,target:"",image:item.exercise.image};
+  return {name:item.name,sets:null,target:"",phase:item.exercise.phase,image:item.exercise.image,libraryId:item.id};
 }
+const exerciseImageMaxBytes=12*1024*1024;
 async function readExerciseImage(file:File) {
-  if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>12*1024*1024)throw Error("Unsupported image");
   const image=await createImageBitmap(file);
   try {
     const canvas=document.createElement("canvas");
@@ -47,6 +50,28 @@ function videoEntry(video?:LibraryVideo):Extract<TrainingLibraryInput,{kind:"cou
   const item=emptyCourse();
   return {...item,name:video?.title.slice(0,120)??"",course:{...item.course,teacher:video?.teacher??"",videoEntry:true,regularTeacher:Boolean(video?.group),videos:[{url:video?.url??""}]}};
 }
+type SavedVideo = Extract<TrainingLibraryItem,{kind:"course"}>;
+type TeacherGroup = {key:string;name:string;regular:boolean;items:SavedVideo[];profileId?:number};
+const isLegacyCourse=(item:TrainingLibraryItem)=>item.kind==="course"&&!item.course.videoEntry&&!item.course.teacherEntry;
+function videoTeachers(items:TrainingLibraryItem[]) {
+  const groups=new Map<string,TeacherGroup>();
+  for (const item of items) {
+    if (item.kind!=="course" || !item.course.videoEntry) continue;
+    const name=(item.course.videos[0]?.teacher || item.course.teacher).trim();
+    if (!name) continue;
+    const key=trainingLibraryNameKey(name);
+    const group=groups.get(key)??{key,name,regular:false,items:[]};
+    group.regular ||= Boolean(item.course.regularTeacher);
+    group.items.push(item);
+    groups.set(key,group);
+  }
+  for (const item of items) {
+    if (item.kind!=="course" || !item.course.teacherEntry) continue;
+    const key=trainingLibraryNameKey(item.name);
+    groups.set(key,{key,name:item.name,regular:Boolean(item.course.regularTeacher),items:groups.get(key)?.items??[],profileId:item.id});
+  }
+  return [...groups.values()];
+}
 const typeLabels = { mixed:["Mixed","混合"], cardio:["Cardio","有氧"], strength:["Strength","力量"] } as const;
 const partLabels = ["Chest","Back","Legs","Shoulders","Arms","Core","Full body","Other"];
 
@@ -68,16 +93,16 @@ function useLibrary(enabled: boolean) {
   return { items:state?.items ?? [], loading:!state, error:state?.error, retry:()=>{setState(null);setRetry(n=>n+1);} };
 }
 
-function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch, hideLegacy = false, existingVideos, onVideos, onVideoEdit }: {
+function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch, hideLegacy = false, existingVideos, onVideos, onVideoEdit, onManageTeachers }: {
   data:ReturnType<typeof useLibrary>; kind:LibraryKind; setKind:(kind:LibraryKind)=>void;
   onSelect:(item:TrainingLibraryItem)=>void; onAdd?:()=>void; addDisabled?:boolean;
-  batch?: { existing: TrainingExerciseLog[]; onAdd: (items: TrainingExercisePreset[])=>void }; hideLegacy?:boolean; existingVideos?:TrainingVideoRef[]; onVideos?:(items:TrainingVideoRef[])=>void; onVideoEdit?:(video:LibraryVideo)=>void;
+  batch?: { existing: TrainingExerciseLog[]; onAdd: (items: TrainingExercisePreset[])=>void }; hideLegacy?:boolean; existingVideos?:TrainingVideoRef[]; onVideos?:(items:TrainingVideoRef[])=>void; onVideoEdit?:(video:LibraryVideo)=>void; onManageTeachers?:()=>void;
 }) {
   const {english} = useLocale();
   const [query,setQuery] = useState("");
-  const list = kind==="video" ? [] : searchTrainingLibrary(data.items,kind,query).filter(item=>item.kind!=="course"||!item.course.videoEntry);
-  const hasLegacy = !hideLegacy && (kind==="course" || data.items.some(item=>item.kind==="course"&&!item.course.videoEntry));
-  return <div className={`training-workout-picker vintage-recessed-fields ${styles.picker}`}>
+  const list = kind==="video" ? [] : searchTrainingLibrary(data.items,kind,query).filter(item=>item.kind!=="course"||isLegacyCourse(item));
+  const hasLegacy = !hideLegacy && (kind==="course" || data.items.some(isLegacyCourse));
+  return <div className={`training-workout-picker vintage-recessed-fields ${styles.picker} ${batch?styles.boundedPicker:""}`}>
     <div role="group" aria-label={english ? "Template type" : "模板类型"} className={`segmented segmented-control ${styles.categoryTabs}`}>
       <button type="button" className={kind==="exercise"?"active":""} aria-pressed={kind==="exercise"} onClick={()=>{setKind("exercise");setQuery("");}}>{english?"Exercises":"动作"}</button>
       <button type="button" className={kind==="video"?"active":""} aria-pressed={kind==="video"} onClick={()=>{setKind("video");setQuery("");}}>{english?"Videos":"视频"}</button>
@@ -87,11 +112,22 @@ function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch,
       <label className="field"><span>{english?"Search training library":"搜索训练库"}</span><input type="search" placeholder={kind==="exercise"?(english?"Exercise name":"动作名"):kind==="video"?(english?"Video or teacher":"视频名或老师"):(english?"Course or teacher":"课程名或教练")} value={query} onChange={event=>setQuery(event.target.value)} /></label>
       {onAdd&&<button type="button" className="button primary" disabled={addDisabled} onClick={onAdd}>{kind==="exercise"?(english?"New exercise":"新增动作"):kind==="video"?(english?"New video":"新增视频"):(english?"New course":"新增课程")}</button>}
     </div>
+    {kind==="video"&&onManageTeachers&&<button type="button" className={`text-button ${styles.teacherManagerTrigger}`} onClick={onManageTeachers}>{english?"Manage teachers":"管理老师"}</button>}
+    <div className={batch?styles.pickerResults:undefined} tabIndex={batch?0:undefined} role={batch?"region":undefined} aria-label={batch?(english?"Library results":"训练库结果"):undefined}>
     {data.loading ? <p role="status">{english?"Loading…":"正在加载…"}</p>
       : data.error ? <><ErrorNotice>{data.error}</ErrorNotice><button type="button" className="text-button" onClick={data.retry}>{english?"Retry":"重试"}</button></>
       : kind==="video" ? <TrainingVideoList videos={libraryVideos(data.items)} query={query} existing={existingVideos} onAdd={onVideos} onEdit={onVideoEdit} />
       : batch && kind === "exercise" ? <ExerciseBatchChoices presets={data.items.flatMap(item=>item.kind === "exercise" ? [actionChoice(item)] : [])} existing={batch.existing} query={query} onAdd={batch.onAdd} emptyText={query.trim()?undefined:english?"Nothing saved here yet.":"这里还没有模板。"} />
-      : list.length ? <div className="training-workout-options">{list.map(item=>{
+      : kind==="exercise" && list.length ? (["warmup","training"] as const).map(phase=>{
+        const actions=list.filter(item=>item.kind==="exercise"&&(item.exercise.phase??"training")===phase);
+        return actions.length>0&&<section className={styles.exerciseCategory} key={phase} aria-label={phase==="warmup"?(english?"Warm-up":"热身"):(english?"Main training":"正式训练")}>
+          <h3>{phase==="warmup"?(english?"Warm-up":"热身"):(english?"Main training":"正式训练")}</h3>
+          <div className="training-workout-options">{actions.map(item=><button className="training-log-main" key={item.id} type="button" onClick={()=>onSelect(item)}>
+            {item.kind==="exercise"&&item.exercise.image&&<img className={styles.thumbnail} src={item.exercise.image} alt=""/>}
+            <span className={styles.itemCopy}><strong>{item.name}</strong></span>
+          </button>)}</div>
+        </section>;
+      }) : list.length ? <div className="training-workout-options">{list.map(item=>{
         const summary = item.kind==="exercise"
           ? []
           : [item.course.teacher,item.course.durationMinutes ? item.course.durationMinutes+(english?" min":" 分钟") : "",item.course.exercises.length ? item.course.exercises.length+(english?" exercises":" 个动作") : "",item.course.videos.length ? item.course.videos.length+(english?" videos":" 个视频") : ""];
@@ -100,17 +136,18 @@ function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch,
           <span className={styles.itemCopy}><strong>{item.name}</strong>{summary.some(Boolean)&&<small>{summary.filter(Boolean).join(" · ")}</small>}</span>
         </button>;
       })}</div> : <p className="training-plan-hint">{query.trim()?(english?"No matching templates.":"找不到匹配的模板。"):(english?"Nothing saved here yet.":"这里还没有模板。")}</p>}
+    </div>
   </div>;
 }
 
-export function TrainingLibraryPicker({onSelect, exercises, onExercises, videos, onVideos, hideLegacy=false}:{onSelect:(item:Extract<TrainingLibraryItem,{kind:"course"}>)=>void; exercises:TrainingExerciseLog[]; onExercises:(items:TrainingExercisePreset[])=>void; videos:TrainingVideoRef[]; onVideos:(items:TrainingVideoRef[])=>void; hideLegacy?:boolean}) {
+export function TrainingLibraryPicker({onSelect, exercises, onExercises, videos, onVideos, hideLegacy=false, linkItems=false}:{onSelect:(item:Extract<TrainingLibraryItem,{kind:"course"}>)=>void; exercises:TrainingExerciseLog[]; onExercises:(items:TrainingExercisePreset[])=>void; videos:TrainingVideoRef[]; onVideos:(items:TrainingVideoRef[])=>void; hideLegacy?:boolean; linkItems?:boolean}) {
   const [opened,setOpened] = useState(false), [kind,setKind] = useState<LibraryKind>("exercise");
   const data = useLibrary(opened);
   const {english} = useLocale();
   const summaryId=useId();
   function close() { setOpened(false); requestAnimationFrame(()=>document.getElementById(summaryId)?.querySelector<HTMLElement>(".eo-disclosure-trigger")?.focus()); }
   return <div id={summaryId}><Disclosure className="training-flat-picker" title={english?"Pick from training library":"从训练库选"} open={opened} onOpenChange={setOpened}>
-    {opened&&<LibraryList data={data} hideLegacy={hideLegacy} existingVideos={videos} onVideos={items=>{onVideos(items);close();}} kind={kind} setKind={setKind} onSelect={item=>{if(item.kind==="course"){onSelect(item);close();}}} batch={{existing:exercises,onAdd:items=>{onExercises(items);close();}}} />}
+    {opened&&<LibraryList data={data} hideLegacy={hideLegacy} existingVideos={videos} onVideos={items=>{onVideos(linkItems?items:items.map(({url,title,teacher})=>({url,title,teacher})));close();}} kind={kind} setKind={setKind} onSelect={item=>{if(item.kind==="course"){onSelect(item);close();}}} batch={{existing:exercises,onAdd:items=>{onExercises(linkItems?items:items.map(({name,sets,target,phase})=>({name,sets,target,phase})));close();}}} />}
   </Disclosure></div>;
 }
 
@@ -125,13 +162,20 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
   const [imageBusy,setImageBusy] = useState(false);
+  const [imageError,setImageError] = useState("");
   const [imageExpanded,setImageExpanded] = useState(false);
   const imageRequest=useRef(0);
   const lock=useRef(false);
   const formId = useId();
+  const [teacherGroup,setTeacherGroup]=useState(true);
+  const teacherTab=useRef<HTMLButtonElement>(null);
+  const savedTeacherIds=useRef(new Map<string,number>());
+  const [teacherDraft,setTeacherDraft] = useState<ReturnType<typeof videoTeachers> | null>(null);
+  const teachers = videoTeachers(library.items);
+  const teacherNamesError = t("Give each teacher a distinct, non-empty name.","老师名称不能为空或重复。");
+  const teacherDirty=Boolean(teacherDraft&&(teacherDraft.length!==teachers.length||teacherDraft.some((row,index)=>row.name!==teachers[index]?.name||row.regular!==teachers[index]?.regular)));
   const draft = editing?.input;
-  const knownKeys = new Set(library.items.filter(item=>item.kind!=="course"||!item.course.videoEntry).map(item=>item.kind+":"+trainingLibraryNameKey(item.name)));
-  const historicalExercises=[...new Map((suggestions.exercisePresets??[]).filter(item=>!knownKeys.has("exercise:"+trainingLibraryNameKey(item.name))).map(item=>[trainingLibraryNameKey(item.name),item])).values()];
+  const knownKeys = new Set(library.items.filter(item=>item.kind!=="course"||isLegacyCourse(item)).map(item=>item.kind+":"+trainingLibraryNameKey(item.name)));
   const hiddenCourses = new Set(suggestions.exclusions?.filter(item=>item.kind==="course").map(item=>trainingLibraryNameKey(item.value)));
   const historicalCourses = history.filter(item=>{
     const name=trainingLibraryNameKey(item.course);
@@ -141,7 +185,7 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
     setEditing(current=>current?.input.kind==="course" ? {...current,input:{...current.input,course:transform(current.input.course)}} : current);
   }
   function change(input:TrainingLibraryInput) { setEditing(current=>current?{...current,input}:null); }
-  function open(input:TrainingLibraryInput,id:number|null=null) {imageRequest.current++;setImageBusy(false);setImageExpanded(false);setError("");setEditing({id,input:structuredClone(input)});}
+  function open(input:TrainingLibraryInput,id:number|null=null) {imageRequest.current++;setImageBusy(false);setImageExpanded(false);setImageError("");setError("");setEditing({id,input:structuredClone(input)});}
   function openVideo(video:LibraryVideo) {
     const saved=library.items.find(item=>item.id===video.entryId);
     if(saved)open(saved,saved.id);else open(videoEntry(video));
@@ -149,9 +193,9 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
   async function pickImage(file?:File) {
     if(!file)return;
     const request=++imageRequest.current;
-    setImageBusy(true);setError("");
+    setImageBusy(true);setImageError("");
     try{const image=await readExerciseImage(file);if(request===imageRequest.current)setEditing(current=>current?.input.kind==="exercise"?{...current,input:{...current.input,exercise:{...current.input.exercise,image}}}:current);}
-    catch{if(request===imageRequest.current)setError(t("Use a JPG, PNG or WebP photo under 12 MB.","请选择 12 MB 以内的 JPG、PNG 或 WebP 图片。"));}
+    catch{if(request===imageRequest.current)setImageError(t("Could not prepare this image. Try a different JPG, PNG or WebP.","无法处理这张图，换一张 JPG、PNG 或 WebP 试试。"));}
     finally{if(request===imageRequest.current)setImageBusy(false);}
   }
   async function write(method:"POST"|"PATCH"|"DELETE",id:number|null,input?:TrainingLibraryInput) {
@@ -171,15 +215,72 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
     try { void write(editing.id===null?"POST":"PATCH",editing.id,parseTrainingLibraryItem(editing.input.kind==="course" ? {...editing.input,course:{...editing.input.course,videos:editing.input.course.videos.filter(video=>video.url.trim()).map(({url,title,teacher})=>({url,...(title?.trim()?{title}:{}),...(teacher?.trim()?{teacher}:{})}))}} : editing.input)); }
     catch(e) {setError(e instanceof Error?e.message:t("Check the template fields.","检查模板中填写的内容。"));}
   }
+  function changeTeacher(key:string,patch:Partial<Pick<TeacherGroup,"name"|"regular">>) {
+    if(error===teacherNamesError)setError("");
+    setTeacherDraft(rows=>rows?.map(row=>row.key===key?{...row,...patch}:row)??null);
+  }
+  async function saveTeachers(event:FormEvent) {
+    event.preventDefault();
+    if (!teacherDraft || preview || lock.current) return;
+    const names=teacherDraft.map(row=>trainingLibraryNameKey(row.name));
+    if (names.some(name=>!name) || new Set(names).size!==names.length ||
+      teacherDraft.some((row,index)=>teachers.some(original=>original.key!==row.key&&original.key===names[index]))) {
+      setError(teacherNamesError);
+      return;
+    }
+    lock.current=true;setBusy(true);setError("");
+    async function persist(input:TrainingLibraryInput,id?:number) {
+      const response=await read(id===undefined?endpoint:endpoint+"?id="+id,{method:id===undefined?"POST":"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(parseTrainingLibraryItem(input))});
+      if(!response.ok)throw new Error();
+      return await response.json() as TrainingLibraryItem;
+    }
+    try {
+      for (const row of teacherDraft) {
+        const original=teachers.find(teacher=>teacher.key===row.key);
+        const name=row.name.trim();
+        if (original?.name===name && original.regular===row.regular) continue;
+        if(original && original.name!==name) for(const item of original.items) {
+          const course={...item.course,teacher:name,regularTeacher:row.regular,videos:item.course.videos.map(video=>({...video,teacher:name}))};
+          await persist({...item,course},item.id);
+        }
+        const item=emptyCourse();
+        const saved=await persist({...item,name,course:{...item.course,teacherEntry:true,regularTeacher:row.regular}},row.profileId??savedTeacherIds.current.get(row.key));
+        savedTeacherIds.current.set(row.key,saved.id);
+      }
+      setTeacherDraft(null);library.retry();
+    } catch {
+      setError(t("Some changes may already be saved. Retry to finish, or close and reopen to check.","部分改动可能已保存。可以重试，或关闭后重新打开确认。"));
+    } finally {lock.current=false;setBusy(false);}
+  }
   const management = <section className={`health-section vintage-recessed-fields ${styles.management}`} aria-label={t("Training library templates","训练库模板")}>
-    <LibraryList data={library} kind={kind} setKind={setKind} onSelect={item=>open(item,item.id)} onVideoEdit={openVideo} addDisabled={preview} onAdd={kind==="course"?undefined:()=>open(kind==="exercise"?emptyExercise():videoEntry())} />
-    {!preview && !library.loading && !library.error && (kind==="exercise"?historicalExercises.length>0:kind==="course"&&historicalCourses.length>0) && <Disclosure className="training-flat-picker" title={t("Save from training history","从训练历史存入")}>
+    <LibraryList data={library} kind={kind} setKind={setKind} onSelect={item=>open(item,item.id)} onVideoEdit={openVideo} onManageTeachers={!preview&&!library.loading&&!library.error?()=>{setError("");savedTeacherIds.current.clear();setTeacherGroup(true);setTeacherDraft(teachers);}:undefined} addDisabled={preview} onAdd={kind==="course"?undefined:()=>open(kind==="exercise"?emptyExercise():videoEntry())} />
+    {!preview && !library.loading && !library.error && kind==="course"&&historicalCourses.length>0 && <Disclosure className="training-flat-picker" title={t("Save from training history","从训练历史存入")}>
       <div className="training-workout-options">
-        {kind==="exercise" ? historicalExercises.map((item,index)=><button key={index} type="button" className="training-picker-row" onClick={()=>open({kind:"exercise",name:item.name,exercise:{sets:null,target:""}})}>{item.name}</button>)
-          : historicalCourses.map(item=><button key={item.id} type="button" className="training-picker-row" onClick={()=>open(trainingCourseFromLog(item))}><span className={styles.itemCopy}><strong>{item.course}</strong><small>{[dateInEvaOrbit(new Date(item.occurredAt)),item.teacher,item.durationMinutes ? t(`${item.durationMinutes} min`,`${item.durationMinutes} 分钟`) : ""].filter(Boolean).join(" · ")}</small></span></button>)}
+        {historicalCourses.map(item=><button key={item.id} type="button" className="training-picker-row" onClick={()=>open(trainingCourseFromLog(item))}><span className={styles.itemCopy}><strong>{item.course}</strong><small>{[dateInEvaOrbit(new Date(item.occurredAt)),item.teacher,item.durationMinutes ? t(`${item.durationMinutes} min`,`${item.durationMinutes} 分钟`) : ""].filter(Boolean).join(" · ")}</small></span></button>)}
       </div>
     </Disclosure>}
   </section>;
+  if (teacherDraft) {
+    const groupName=(regular:boolean)=>regular?t("Regular teachers","常用老师"):t("Other teachers","其他老师");
+    const visibleTeachers=teacherDraft.filter(row=>row.regular===teacherGroup);
+    return <>{management}<FormSheet title={t("Manage teachers","管理老师")} onClose={()=>{if(error)library.retry();setTeacherDraft(null);setError("");}} formId={formId} submitLabel={t("Save changes","保存修改")} busy={busy} dirty={!busy&&teacherDirty} submitDisabled={preview||!teacherDirty}>
+      <form id={formId} className={`training-form vintage-recessed-fields ${styles.teacherManager}`} onSubmit={saveTeachers}>
+        <div className={`segmented segmented-control ${styles.categoryTabs}`} role="group" aria-label={t("Teacher group","老师分组")}>
+          {[true,false].map(regular=><button key={String(regular)} ref={regular===teacherGroup?teacherTab:undefined} type="button" className={regular===teacherGroup?"active":""} aria-pressed={regular===teacherGroup} onClick={()=>setTeacherGroup(regular)}>{groupName(regular)}</button>)}
+        </div>
+        {visibleTeachers.length===0&&<p className="training-plan-hint">{t("No teachers in this group yet.","这个分组还没有老师。")}</p>}
+        {visibleTeachers.map(row=><div className={styles.teacherRow} key={row.key}>
+          <label className="field"><span>{row.items.length?t(`${row.items.length} videos`,`${row.items.length} 支视频`):t("Teacher","老师")}</span>
+            <input aria-label={t("Teacher name","老师名称")} required maxLength={120} value={row.name} autoFocus={!row.name} disabled={busy||preview} onChange={event=>changeTeacher(row.key,{name:event.target.value})}/></label>
+          {row.name.trim()&&<button type="button" className="text-button" disabled={busy||preview} aria-label={t("Move ","移动 ")+row.name+" · "+groupName(!row.regular)} onClick={()=>{changeTeacher(row.key,{regular:!row.regular});teacherTab.current?.focus({preventScroll:true});}}>{row.regular?t("Move to Other","移到其他"):t("Move to Regular","移到常用")}</button>}
+          {!teachers.some(teacher=>teacher.key===row.key)&&<button type="button" className="text-button" disabled={busy||preview} onClick={()=>setTeacherDraft(teacherDraft.filter(teacher=>teacher.key!==row.key))}>{t("Cancel new","取消新增")}</button>}
+        </div>)}
+        <button type="button" className={`button secondary ${styles.addTeacher}`} disabled={busy||preview||visibleTeachers.some(row=>!row.name.trim())}
+          onClick={()=>setTeacherDraft([...teacherDraft,{key:"new-"+crypto.randomUUID(),name:"",regular:teacherGroup,items:[]}])}>{t("Add teacher","新增老师")}</button>
+        {error&&<ErrorNotice>{error}</ErrorNotice>}
+      </form>
+    </FormSheet></>;
+  }
   if (!editing || !draft) return <>{management}</>;
 
   const exercise=draft.kind==="exercise"?draft.exercise:null;
@@ -190,17 +291,26 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
   return <>{management}<FormSheet key={editing.id??"new"} title={isVideo?(editing.id?t("Edit video","编辑视频"):t("New video","新增视频")):editing.id?t("Edit template","编辑模板"):draft.kind==="exercise"?t("New exercise","新增动作"):t("New course","新增课程")} onClose={()=>{imageRequest.current++;setImageBusy(false);setEditing(null);setError("");}} formId={formId} submitLabel={t("Save template","保存模板")} busy={busy} submitDisabled={preview||imageBusy}>
     <form id={formId} className="training-form vintage-recessed-fields" onSubmit={submit}>
       <label className="field"><span>{t("Name","名称")}</span><input required maxLength={120} value={draft.name} onChange={event=>change({...draft,name:event.target.value})}/></label>
-      {draft.kind==="exercise" && exercise && <div className={styles.imageReference}>
-        <label className="field"><span>{t("Reference photo · Optional","参考图 · 可选")}</span><input type="file" accept="image/jpeg,image/png,image/webp" disabled={imageBusy||preview} onChange={event=>{void pickImage(event.target.files?.[0]);event.target.value="";}} /></label>
-        {imageBusy&&<small role="status">{t("Preparing photo…","正在处理图片…")}</small>}
-        {exercise.image && <><button type="button" aria-expanded={imageExpanded} aria-label={imageExpanded?t("Shrink reference photo","缩小参考图"):t("Enlarge reference photo","放大参考图")} onClick={()=>setImageExpanded(v=>!v)}><img src={exercise.image} alt={draft.name||t("Exercise reference","动作参考图")}/></button><button type="button" className="text-button" data-form-change onClick={()=>{setImageExpanded(false);change({...draft,exercise:{...exercise,image:undefined}});}}>{t("Remove photo","移除参考图")}</button></>}
-      </div>}
+      {draft.kind==="exercise" && exercise && <>
+        <div className="field"><span>{t("Exercise group","动作分组")}</span>
+          <ChoiceSelect aria-label={t("Exercise group","动作分组")} value={exercise.phase??"training"} onChange={event=>change({...draft,exercise:{...exercise,phase:event.target.value==="warmup"?"warmup":"training"}})}>
+            <option value="warmup">{t("Warm-up","热身")}</option><option value="training">{t("Main training","正式训练")}</option>
+          </ChoiceSelect>
+        </div>
+        <div className={styles.imageReference}>
+        <ImageUploadField title={t("Reference photo · Optional","参考图 · 可选")} source={exercise.image}
+          maxBytes={exerciseImageMaxBytes} disabled={busy||preview} busy={imageBusy} error={imageError}
+          onSelect={file=>void pickImage(file)} removeLabel={t("Remove photo","移除参考图")}
+          onRemove={exercise.image?()=>{setImageExpanded(false);setImageError("");change({...draft,exercise:{...exercise,image:undefined}});}:undefined}/>
+        {exercise.image&&<button type="button" className="text-button" aria-expanded={imageExpanded} onClick={()=>setImageExpanded(value=>!value)}>{imageExpanded?t("Shrink reference photo","缩小参考图"):t("Enlarge reference photo","放大参考图")}</button>}
+        {exercise.image&&imageExpanded&&<img src={exercise.image} alt={draft.name||t("Exercise reference","动作参考图")}/>}
+
+      </div></>}
       {draft.kind==="course" && course && isVideo && <>
         <TrainingVideoField url={course.videos[0]?.url ?? ""} title={course.videos[0]?.title} label={t("Video link","视频链接")}
           onChange={(url,title)=>setEditing(current=>current?.input.kind==="course"?{...current,input:{...current.input,name:current.input.name||title?.slice(0,120)||"",course:{...current.input.course,videos:[{url,title:title??(current.input.course.videos[0]?.url===url?current.input.course.videos[0]?.title:undefined)}]}}}:current)}
           onResolved={(source,title)=>setEditing(current=>current?.input.kind==="course"&&current.input.course.videos[0]?.url===source&&!current.input.course.videos[0]?.title?{...current,input:{...current.input,name:current.input.name||title.slice(0,120),course:{...current.input.course,videos:[{url:source,title}]}}}:current)} />
-        <label className="field"><span>{t("Teacher · Optional","老师 · 可选")}</span><input maxLength={120} value={course.teacher} onChange={event=>changeCourse(value=>({...value,teacher:event.target.value}))} /></label>
-        <label className="training-exercise-check"><input type="checkbox" disabled={!course.teacher.trim()} checked={Boolean(course.teacher.trim()&&course.regularTeacher)} onChange={event=>changeCourse(value=>({...value,regularTeacher:event.target.checked}))}/>{t("Group under a regular teacher","归到常用老师")}</label>
+        <div className="field"><span>{t("Teacher · Optional","老师 · 可选")}</span><SuggestedInput suggestionLabel={t("Teacher · Optional","老师 · 可选")} recommendationStyle="list" suggestions={teachers.map(teacher=>teacher.name)} maxLength={120} value={course.teacher} onValueChange={teacher=>changeCourse(value=>({...value,teacher,regularTeacher:teachers.some(group=>group.key===trainingLibraryNameKey(teacher)&&group.regular),videos:value.videos.map(video=>({...video,teacher:undefined}))}))} /></div>
       </>}
       {draft.kind==="course" && course && !isVideo && <>
         <label className="field"><span>{t("Minutes","时长（分钟）")}</span><input type="number" min={1} max={1440} value={course.durationMinutes??""} onChange={event=>change({...draft,course:{...course,durationMinutes:event.target.value?Number(event.target.value):null}})} /></label>
@@ -222,7 +332,7 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
         <label className="field"><span>{t("Notes","说明")}</span>{course.notes.length>2500&&<small>{t("Shorten copied notes to 2,500 characters before saving.","历史说明超过 2500 字，请删减后保存。")}</small>}<textarea rows={3} maxLength={2500} value={course.notes} onChange={event=>change({...draft,course:{...course,notes:event.target.value}})} /></label>
       </>}
       {error&&<ErrorNotice>{error}</ErrorNotice>}
-      {editing.id!==null&&!preview&&<button type="button" className="danger-text" disabled={busy} onClick={()=>{if(confirm(t("Delete this template? Existing plans and logs will stay unchanged.","删除这个模板？已有计划和记录不会受影响。")))void write("DELETE",editing.id);}}>{t("Delete template","删除模板")}</button>}
+      {editing.id!==null&&!preview&&<button type="button" className={`danger-icon ${styles.deleteTemplate}`} aria-label={t("Delete template","删除模板")} title={t("Delete template","删除模板")} disabled={busy} onClick={()=>{if(confirm(t("Delete this template? Existing plans and logs will stay unchanged.","删除这个模板？已有计划和记录不会受影响。")))void write("DELETE",editing.id);}}><Icon name="trash" /></button>}
     </form>
   </FormSheet></>;
 }

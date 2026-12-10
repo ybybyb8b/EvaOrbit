@@ -15,11 +15,46 @@ import { dateInEvaOrbit, shiftDate } from "@/lib/time";
 import { TrainingLogEditor, trainingBodyPartLabels, trainingTypeLabels } from "./training-log-editor";
 import type { TrainingPlan } from "@/lib/types";
 import { workoutActivityLabel, workoutStatus } from "@/lib/training-workout";
-import { trainingSessionTitle } from "@/lib/training-session";
+import { exerciseTargetParts, trainingSessionTitle } from "@/lib/training-session";
 import { TrainingPlanEditor } from "./training-plan-editor";
 import styles from "./training-section.module.css";
 
-function trainingMeta(log: TrainingLog, english: boolean) { return [log.occurredHasExplicitTime ? compactDateTimeValue(log.occurredAt, true).slice(11) : "", log.course || trainingSessionTitle(log.sessionDetails) || log.trainingContent, log.teacher, log.durationMinutes ? english ? `${log.durationMinutes} min` : `${log.durationMinutes} 分钟` : ""].filter(Boolean).join(" · "); }
+function TrainingRecordRow({ log, english, dateLabel, onEdit }: { log: TrainingLog; english: boolean; dateLabel?: string; onEdit: () => void }) {
+  const session = log.sessionDetails;
+  const exercises = session?.exercises ?? [];
+  const videos = session?.videos ?? [];
+  const notes = [...new Set([log.notes, log.trainingContent].map(value => value?.trim()).filter(Boolean))];
+  const type = workoutActivityLabel(log, english) || trainingTypeLabels[log.trainingType][english ? "en" : "zh"];
+  const day = session?.plan ? trainingSessionTitle(session) : "";
+  const subtitle = [dateLabel, day && log.course, log.bodyParts.map(part => trainingBodyPartLabels[part][english ? "en" : "zh"]).join(" · "), workoutStatus(log, english)].filter(Boolean).join(" · ");
+  const meta = [log.occurredHasExplicitTime ? compactDateTimeValue(log.occurredAt, true).slice(11) : "", log.teacher, log.durationMinutes ? english ? `${log.durationMinutes} min` : `${log.durationMinutes} 分钟` : ""].filter(Boolean).join(" · ");
+  const hasDetails = exercises.length > 0 || videos.length > 0 || notes.length > 0;
+  const unmarked = english ? "Not marked done" : "未标记完成";
+  return <article className={`training-log-row ${styles.logRow} ${hasDetails ? styles.detailedLog : ""}`} aria-label={english ? `Training record: ${day || log.course || type}` : `训练记录：${day || log.course || type}`}>
+    <button type="button" className="training-log-main" onClick={onEdit}><span><strong>{day || log.course || type}</strong>{(subtitle || day || log.course) && <small>{[day || log.course ? type : "", subtitle].filter(Boolean).join(" · ")}</small>}</span>{meta && <span className="training-log-meta">{meta}</span>}</button>
+    <button type="button" className="icon-button subtle" aria-label={`${english ? "Edit" : "编辑"} ${type}`} onClick={onEdit}><Icon name="edit" /></button>
+    {hasDetails && <div className={styles.logDetails}>
+      {(["warmup", "training"] as const).map(phase => {
+        const list = exercises.filter(item => (item.phase ?? "training") === phase);
+        if (!list.length) return null;
+        const label = phase === "warmup" ? (english ? "Warm-up" : "热身") : (english ? "Exercises" : "动作");
+        return <section key={phase}><h3>{label}</h3><ul>{list.map(item => {
+          const partial = item.completedSets > 0 && item.sets !== null && item.completedSets < item.sets;
+          const sets = partial ? `${item.completedSets}/${item.sets}` : session?.plan && !item.completed ? "" : item.sets || "";
+          const { side, reps } = exerciseTargetParts(item.target);
+          const sideLabel = side === "single" ? (english ? "Single side" : "单侧") : side === "both" ? (english ? "Both sides" : "双侧") : "";
+          const amounts = [sets ? `${sets} ${english ? "sets" : "组"}` : "", session?.plan && !item.completed && !partial ? "" : reps].filter(Boolean).join(" × ");
+          const detail = [sideLabel, amounts, session?.plan && !item.completed && !partial ? unmarked : ""].filter(Boolean).join(" · ");
+          return <li key={item.id}><strong>{item.name}</strong>{detail && <span>{detail}</span>}</li>;
+        })}</ul></section>;
+      })}
+      {videos.length > 0 && <section><h3>{english ? "Follow-along videos" : "跟练视频"}</h3><ul>{videos.map((video, index) => <li key={`${index}:${video.url}`}><strong title={video.url}>{video.title || video.url}</strong>{(video.teacher || !video.completed) && <span>{[video.teacher, !video.completed && unmarked].filter(Boolean).join(" · ")}</span>}</li>)}</ul></section>}
+      {notes.length > 0 && <section><h3>{english ? "Notes" : "备注"}</h3>{notes.map(note => <p key={note}>{note}</p>)}</section>}
+    </div>}
+  </article>;
+}
+
+
 
 
 
@@ -149,7 +184,7 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
         <div className="training-plan-day-content">
           {displayedDay.courseName&&<p className="training-plan-hint">{english ? "Course" : "课程"} · {displayedDay.courseName}</p>}
           {displayedDay.content && <p className="training-plan-content">{displayedDay.content}</p>}
-          {(["warmup", "training"] as const).map(phase => <Fragment key={phase}>{phase === "training" && (displayedDay.videoUrls.length > 0 && <section className="training-plan-content-group" aria-label={english ? "Video practice" : "视频跟练"}><h4>{english ? "Video practice" : "视频跟练"}</h4><ul className="training-plan-videos">{displayedDay.videoUrls.map((url, index) => <li key={`${index}:${url}`}><a href={url} target="_blank" rel="noopener noreferrer">{displayedDay.videoTitles?.[url] || (english ? `Video ${index + 1}` : `视频 ${index + 1}`)}</a></li>)}</ul></section>)}{(displayedDay.exercises ?? []).some(exercise => (exercise.phase ?? "training") === phase) && <section className="training-plan-content-group" aria-label={phase === "warmup" ? english ? "Warm-up" : "热身" : english ? "Main training" : "正式训练"}><h4>{phase === "warmup" ? english ? "Warm-up" : "热身" : english ? "Main training" : "正式训练"}</h4><ul className="training-plan-exercise-summary">{displayedDay.exercises!.filter(exercise => (exercise.phase ?? "training") === phase).map(exercise => <li key={exercise.id}><strong>{exercise.name}</strong><span>{[exercise.sets ? `${exercise.sets} ${english ? "sets" : "组"}` : "", exercise.target].filter(Boolean).join(" × ")}</span></li>)}</ul></section>}</Fragment>)}
+          {(["warmup", "training"] as const).map(phase => <Fragment key={phase}>{phase === "training" && (displayedDay.videoUrls.length > 0 && <section className="training-plan-content-group" aria-label={english ? "Video practice" : "视频跟练"}><h4>{english ? "Video practice" : "视频跟练"}</h4><ul className="training-plan-videos">{displayedDay.videoUrls.map((url, index) => <li key={`${index}:${url}`}><a href={url} target="_blank" rel="noopener noreferrer">{displayedDay.videoTitles?.[url] || (english ? `Video ${index + 1}` : `视频 ${index + 1}`)}</a></li>)}</ul></section>)}{(displayedDay.exercises ?? []).some(exercise => (exercise.phase ?? "training") === phase) && <section className="training-plan-content-group" aria-label={phase === "warmup" ? english ? "Warm-up" : "热身" : english ? "Main training" : "正式训练"}><h4>{phase === "warmup" ? english ? "Warm-up" : "热身" : english ? "Main training" : "正式训练"}</h4><ul className="training-plan-exercise-summary">{displayedDay.exercises!.filter(exercise => (exercise.phase ?? "training") === phase).map(exercise => <li key={exercise.id}><strong className={styles.planExerciseName}>{exercise.image && <img src={exercise.image} alt="" />}{exercise.name}</strong><span>{[exercise.sets ? `${exercise.sets} ${english ? "sets" : "组"}` : "", exercise.target].filter(Boolean).join(" × ")}</span></li>)}</ul></section>}</Fragment>)}
         </div>
         <div className="training-plan-footer"><p>{previewing ? english ? `Preview · Up next: Day ${plan!.days.indexOf(currentDay!) + 1}` : `预览中 · 待练仍为 Day ${plan!.days.indexOf(currentDay!) + 1}` : english ? "Up next · Rest days keep your place" : "Up next · 休息日不影响进度"}</p>{previewing ? <button type="button" className="button secondary" disabled={switching||preview} onClick={() => void switchDay(displayedDay.id)}>{english ? "Set as up next" : "设为待练"}</button> : <button type="button" className="button primary" disabled={switching} onClick={completeAndLog}>{displayedDay.exercises?.length ? english ? "Train & log" : "训练并记录" : english ? "Complete & log" : "完成并记录"}</button>}</div>
       </> : <p className="training-plan-hint">{english ? "No training days. Edit your plan to add one." : "暂无训练日，编辑计划即可添加。"}</p>}
@@ -161,9 +196,9 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
       </>}
     </article>
     <div className="section-heading"><div><h2>{english ? "Today's training" : "今日训练"}</h2></div><div className="training-heading-actions"><HealthLink className={`text-button ${styles.libraryLink}`} href="/health?view=training-library">{english ? "Training library" : "训练库"}</HealthLink><PageLogAction label={english ? "Log training" : "记录训练"} className="text-button training-add" onClick={openCreate}><Icon name="plus" />{english ? "Log training" : "记录训练"}</PageLogAction></div></div>
-    {logs.length ? <div className="training-log-list">{logs.map((log) => <article className="training-log-row" key={log.id}><button className="training-log-main" onClick={() => openEdit(log)}><span><strong>{workoutActivityLabel(log, english) || typeLabel(log.trainingType)}</strong><small>{[log.bodyParts.map(bodyPartLabel).join(" · "),workoutStatus(log, english)].filter(Boolean).join(" · ")}</small></span><span className="training-log-meta">{trainingMeta(log, english)}</span></button><button className="icon-button subtle" aria-label={`${english ? "Edit" : "编辑"} ${typeLabel(log.trainingType)}`} onClick={() => openEdit(log)}><Icon name="edit" /></button></article>)}</div> : <p className="health-inline-empty">{english ? "No training logged today." : "今日还没有训练记录。"}</p>}
+    {logs.length ? <div className="training-log-list">{logs.map((log) => <TrainingRecordRow key={log.id} log={log} english={english} onEdit={() => openEdit(log)} />)}</div> : <p className="health-inline-empty">{english ? "No training logged today." : "今日还没有训练记录。"}</p>}
     <Disclosure className="training-history" title={english ? "Training history" : "训练记录"} description={english ? "Last 7 days" : "最近 7 天"} trailing={pastLogs.length}>
-      {pastLogs.length ? <div className="training-log-list training-recent-list">{pastLogs.map((log) => <article className="training-log-row" key={log.id}><button className="training-log-main" onClick={() => openEdit(log)}><span><strong>{workoutActivityLabel(log, english) || typeLabel(log.trainingType)}</strong><small>{new Intl.DateTimeFormat(english ? "en" : "zh-CN", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${dateInEvaOrbit(new Date(log.occurredAt))}T12:00:00Z`))} · {[log.bodyParts.map(bodyPartLabel).join(" · "),workoutStatus(log, english)].filter(Boolean).join(" · ")}</small></span><span className="training-log-meta">{trainingMeta(log, english)}</span></button><button className="icon-button subtle" aria-label={`${english ? "Edit" : "编辑"} ${typeLabel(log.trainingType)}`} onClick={() => openEdit(log)}><Icon name="edit" /></button></article>)}</div> : <p className="health-inline-empty">{english ? "No earlier training in the last 7 days." : "最近 7 天没有更早的训练记录。"}</p>}
+      {pastLogs.length ? <div className="training-log-list training-recent-list">{pastLogs.map((log) => <TrainingRecordRow key={log.id} log={log} english={english} dateLabel={new Intl.DateTimeFormat(english ? "en" : "zh-CN", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${dateInEvaOrbit(new Date(log.occurredAt))}T12:00:00Z`))} onEdit={() => openEdit(log)} />)}</div> : <p className="health-inline-empty">{english ? "No earlier training in the last 7 days." : "最近 7 天没有更早的训练记录。"}</p>}
       <p className="training-history-note">{english ? "Earlier training stays available in Home Calendar + Timeline." : "更早训练请通过首页 Calendar + Timeline 查看。"}</p>
     </Disclosure>
   </section>;

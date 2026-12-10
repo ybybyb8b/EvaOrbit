@@ -69,6 +69,12 @@ test("independent videos keep one teacher, group explicitly and preserve snapsho
   assert.equal(trainingDayDraft(parsed).sessionDetails.videos[0].teacher,"Guest");
   const log=parseNewTrainingLog({occurredAt:"2026-12-09T06:00:00Z",bodyParts:["核心"],sessionDetails:{plan:null,exercises:[],videos:additions}});
   assert.equal(log.sessionDetails.videos[0].teacher,"Guest");
+  const teacher=await repository.saveTrainingLibraryItem(null,parseTrainingLibraryItem({kind:"course",name:"Coach A",course:{teacherEntry:true,regularTeacher:false}}));
+  const updated=await repository.listTrainingLibrary();
+  assert.deepEqual(teacher.course.videos,[]);
+  assert(!searchTrainingLibrary(updated,"course","Coach A").some(row=>row.id===teacher.id));
+  assert.equal(libraryVideos(updated).find(row=>row.entryId===a.id).group,"","Teacher group supersedes old per-video flags");
+  await repository.deleteTrainingLibraryItem(teacher.id);
   await repository.deleteTrainingLibraryItem(a.id);await repository.deleteTrainingLibraryItem(b.id);
   assert.throws(()=>parseTrainingLibraryItem({kind:"exercise",name:"Bad photo",exercise:{image:"data:image/svg+xml;base64,AAAA"}}));
 });
@@ -131,6 +137,54 @@ test("Postgres grants no anonymous access and scopes CRUD to the template owner"
     assert.deepEqual((await db.query("select id from training_library")).rows,[{id}]);
     await db.exec("reset role; set role anon");
     await assert.rejects(db.query("select id from training_library"),/permission denied/);
+  } finally {await db.close();}
+});
+
+test("linked plan fields update on both backends, and deletion keeps the latest snapshot",async()=>{
+  const {PGlite}=await import("@electric-sql/pglite");
+  const db=new PGlite();
+  const owner=crypto.randomUUID();
+  const image="data:image/png;base64,AAAA";
+  const link="https://example.test/linked-plan-video";
+  const video=parseTrainingLibraryItem({kind:"course",name:"Plan clip",course:{videoEntry:true,videos:[{url:link}]}});
+  try {
+    await db.exec("create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql as $$select current_setting('request.jwt.claim.sub',true)::uuid$$; grant usage on schema auth to authenticated; create table public.training_logs(id bigint primary key,user_id uuid);");
+    for (const file of ["202610150001_training_plans.sql","202612090001_training_library.sql","202612100002_training_plan_library_links.sql"]) await db.exec(readFileSync("supabase/migrations/"+file,"utf8"));
+    await db.query("insert into auth.users values($1)",[owner]);
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);
+    await db.exec("set role authenticated");
+    const sqlRepo={
+      async saveTrainingLibraryItem(id,item){
+        const params=[item.kind,item.name,JSON.stringify(item)];
+        return (await db.query(id===null?"insert into training_library(kind,name_key,payload) values($1,$2,$3) returning id":"update training_library set kind=$1,name_key=$2,payload=$3 where id=$4 returning id",id===null?params:[...params,id])).rows[0];
+      },
+      async saveTrainingPlan(plan){ await db.query("select save_training_plan($1,$2,$3,$4)",[plan.expectedVersion,plan.name,JSON.stringify(plan.days),plan.currentDayId]);return this.getTrainingPlan(); },
+      async getTrainingPlan(){return (await db.query('select name,days,version,current_day_id as "currentDayId" from training_plans')).rows[0];},
+      async deleteTrainingLibraryItem(id){await db.query("delete from training_library where id=$1",[id]);},
+    };
+    for (const repository of [await getRepository(),sqlRepo]) {
+      const nextExercise=await repository.saveTrainingLibraryItem(null,{...exercise,name:"Linked plank"});
+      const nextVideo=await repository.saveTrainingLibraryItem(null,video);
+      const draft=trainingTemplate();
+      Object.assign(draft.days[0],{
+        exercises:[{id:"plan-test-action",libraryId:Number(nextExercise.id),name:"Linked plank",sets:4,target:"35 s",phase:"warmup"}],
+        videoUrls:[link],videoTitles:{[link]:"Plan clip"},videoLibraryIds:{[link]:Number(nextVideo.id)},
+      });
+      const plan=await repository.saveTrainingPlan(parseTrainingPlanWrite({...draft,expectedVersion:Number((await repository.getTrainingPlan())?.version??0)}));
+      const oldSession=trainingDayDraft(plan).sessionDetails;
+      await repository.saveTrainingLibraryItem(nextExercise.id,{...exercise,name:"Renamed plank",exercise:{...exercise.exercise,sets:10,image}});
+      await repository.saveTrainingLibraryItem(nextVideo.id,{...video,name:"New title"});
+      const synced=await repository.getTrainingPlan();
+      assert.deepEqual(synced.days[0].exercises[0],{id:"plan-test-action",libraryId:Number(nextExercise.id),name:"Renamed plank",sets:4,target:"35 s",phase:"warmup",image});
+      assert.equal(synced.days[0].videoTitles[link],"New title");
+      assert.equal(synced.currentDayId,plan.currentDayId);
+      assert.equal(Number(synced.version),Number(plan.version)+2);
+      assert.equal(trainingDayDraft(synced).sessionDetails.exercises[0].libraryId,undefined);
+      assert.equal(oldSession.exercises[0].name,"Linked plank");
+      await repository.deleteTrainingLibraryItem(nextExercise.id);
+      await repository.deleteTrainingLibraryItem(nextVideo.id);
+      assert.deepEqual(await repository.getTrainingPlan(),synced);
+    }
   } finally {await db.close();}
 });
 

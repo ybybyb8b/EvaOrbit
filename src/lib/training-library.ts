@@ -11,6 +11,7 @@ export type TrainingCourseTemplate = {
   exercises: TrainingExercise[];
   videos: TrainingVideoRef[];
   videoEntry?: true;
+  teacherEntry?: true;
   regularTeacher?: boolean;
 };
 export type TrainingLibraryInput =
@@ -38,6 +39,11 @@ export function parseTrainingLibraryItem(value: unknown): TrainingLibraryInput {
   }
   if (item.kind !== "course") throw new ValidationError("请选择动作或课程");
   const course = object(item.course);
+  if (course.teacherEntry===true) {
+    if (course.videoEntry===true) throw new ValidationError("老师条目不能同时是视频");
+    return {kind:"course",name,course:{teacherEntry:true,regularTeacher:course.regularTeacher===true,teacher:name,
+      trainingType:null,bodyParts:[],durationMinutes:null,notes:"",exercises:[],videos:[]}};
+  }
   const fields = parseTrainingLogPatch({
     ...(course.trainingType == null ? {} : { trainingType: course.trainingType }),
     ...(Array.isArray(course.bodyParts) && !course.bodyParts.length ? {} : { bodyParts: course.bodyParts }),
@@ -56,7 +62,7 @@ export function parseTrainingLibraryItem(value: unknown): TrainingLibraryInput {
 
 export function searchTrainingLibrary(items: TrainingLibraryItem[], kind: TrainingLibraryInput["kind"], query: string) {
   const key = trainingLibraryNameKey(query);
-  return items.filter(item=>item.kind===kind && (!key || trainingLibraryNameKey(item.kind==="course" ? [item.name,item.course.teacher,item.course.notes,...item.course.exercises.map(exercise=>exercise.name)].join(" ") : [item.name,item.exercise.target].join(" ")).includes(key)));
+  return items.filter(item=>item.kind===kind && (item.kind!=="course"||!item.course.teacherEntry) && (!key || trainingLibraryNameKey(item.kind==="course" ? [item.name,item.course.teacher,item.course.notes,...item.course.exercises.map(exercise=>exercise.name)].join(" ") : [item.name,item.exercise.target].join(" ")).includes(key)));
 }
 
 export function trainingCourseFromLog(log: TrainingLog): TrainingLibraryInput {
@@ -71,10 +77,18 @@ export function trainingCourseFromLog(log: TrainingLog): TrainingLibraryInput {
 
 export type LibraryVideo = TrainingVideoRef & { title: string; group: string; entryId?: number };
 export const libraryVideoKey = (url:string) => trainingVideoInput(url).url;
-export const trainingLibraryStorageKey=(item:TrainingLibraryInput)=>item.kind==="course"&&item.course.videoEntry ? `video:${libraryVideoKey(item.course.videos[0].url)}` : trainingLibraryNameKey(item.name);
+export const trainingLibraryStorageKey=(item:TrainingLibraryInput)=>item.kind==="course"&&item.course.videoEntry
+  ? `video:${libraryVideoKey(item.course.videos[0].url)}` : item.kind==="course"&&item.course.teacherEntry
+  ? `teacher:${trainingLibraryNameKey(item.name)}` : trainingLibraryNameKey(item.name);
 export function libraryVideos(items: TrainingLibraryItem[]): LibraryVideo[] {
   const courses=items.filter((item):item is Extract<TrainingLibraryItem,{kind:"course"}>=>item.kind==="course");
-  const regular = new Set(courses.filter(({course})=>course.teacher&&course.videoEntry&&course.regularTeacher).map(({course})=>trainingLibraryNameKey(course.teacher)));
+  const regular = new Set(courses.filter(({course})=>course.videoEntry&&course.regularTeacher).map(({course})=>trainingLibraryNameKey(course.videos[0]?.teacher||course.teacher)));
+  for (const {name,course} of courses) {
+    if (!course.teacherEntry) continue;
+    const key=trainingLibraryNameKey(name);
+    if (course.regularTeacher) regular.add(key);
+    else regular.delete(key);
+  }
   const byUrl = new Map<string,LibraryVideo>();
   for(const item of [...courses.filter(item=>item.course.videoEntry),...courses.filter(item=>!item.course.videoEntry)]) {
     item.course.videos.forEach((video,index)=>{

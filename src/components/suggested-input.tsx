@@ -17,12 +17,13 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | 
   onValueChange: (value: string) => void;
   suggestions: readonly string[];
   suggestionLabel: string;
+  showClearButton?: boolean;
   suggestionActions?: SuggestionActions;
   tags?: boolean;
   recommendationStyle?: "list" | "chips" | "search";
 };
 
-export function SuggestedInput({ value, onValueChange, suggestions, suggestionLabel, suggestionActions, tags = false, recommendationStyle = "search", ...props }: Props) {
+export function SuggestedInput({ value, onValueChange, suggestions, suggestionLabel, suggestionActions, showClearButton = true, tags = false, recommendationStyle = "search", ...props }: Props) {
   const { english } = useLocale();
   const target = useContext(SheetSuggestionTarget);
   const input = useRef<HTMLInputElement>(null);
@@ -163,7 +164,7 @@ export function SuggestedInput({ value, onValueChange, suggestions, suggestionLa
         else if (event.key === "Enter" && popupOpen) { event.preventDefault(); const exact = matches.find(option => option.toLocaleLowerCase() === value.trim().toLocaleLowerCase()); if (exact) pick(exact); else if (canCreate) create(newValue); else setExpanded(false); }
         props.onKeyDown?.(event);
       }} />
-      {searchable && value && !props.readOnly && <button type="button" data-form-change className="input-value-clear" aria-label={`${english ? "Clear" : "清空"} ${suggestionLabel}`} disabled={props.disabled} onPointerDown={event => event.preventDefault()} onClick={() => { onValueChange(""); setQuery(""); setSearchQuery(""); input.current?.focus({ preventScroll: true }); setExpanded(true); }}>×</button>}
+      {showClearButton && searchable && value && !props.readOnly && <button type="button" data-form-change className="input-value-clear" aria-label={`${english ? "Clear" : "清空"} ${suggestionLabel}`} disabled={props.disabled} onPointerDown={event => event.preventDefault()} onClick={() => { onValueChange(""); setQuery(""); setSearchQuery(""); input.current?.focus({ preventScroll: true }); setExpanded(true); }}>×</button>}
       {searchable && <span className="input-candidates-toggle" data-expanded={expanded} aria-hidden="true"><Icon name="chevronDown"/></span>}
     </span>
     {popupOpen && <SelectDropdown anchor={field} keepClearOfAnchor className={suggestionActions ? "input-managed-options" : ""} onClose={() => { if (container.current?.querySelector('.eo-select-dropdown')?.contains(document.activeElement)) skipFocusOpen.current = true; setExpanded(false); }} id={id} label={suggestionLabel}>

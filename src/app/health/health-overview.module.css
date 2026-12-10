@@ -48,13 +48,14 @@
 :global(html[data-mode="dark"]) .cycle { --tile-tone:color-mix(in srgb,var(--accent-primary) 60%,var(--state-danger)); }
 :global(html[data-mode="dark"]) .records { --tile-tone:var(--text-secondary); }
 
-/* Restore the original Vintage surfaces on the four overview shortcuts. */
+/* Reuse the original four Health colors on the Vintage overview shortcuts. */
 :global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) .primary > .tile {
   --tile-raised:#fff;
 }
-:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) .sleep { --tile-surface:#e8e4ec; }
-:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) :is(.weight,.cycle) { --tile-surface:#e9e3e9; }
-:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) .training { --tile-surface:#e6e1e7; }
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) .sleep { --tile-surface:#dfe8f0; }
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) .weight { --tile-surface:#ede9f1; }
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) .training { --tile-surface:#e0ebe4; }
+:global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="light"]) .cycle { --tile-surface:#f0e0e7; }
 
 :global(html[data-design-theme="vintage"][data-vintage-colorway="oat-plum"][data-mode="dark"]) .primary > .tile {
   --health-tile-accent-mix:18%;

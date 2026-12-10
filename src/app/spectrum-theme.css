@@ -175,6 +175,12 @@ html[data-design-theme="spectrum"] .home-page .home-day-heading h2 {font:600 20p
 
 html[data-design-theme="spectrum"] .home-page .home-day-grid > .home-tasks-pane {box-shadow:none!important;border-radius:22px;}
 
+@media not all and (prefers-reduced-transparency:reduce) {
+ html[data-design-theme="spectrum"][data-mode="light"] .home-page .home-day-grid > .home-tasks-pane {
+  background-image:radial-gradient(ellipse 50% 50% at center,rgb(250 220 122 / .26),rgb(250 220 122 / .12) 45%,transparent 100%);
+ }
+}
+
 /* Home controls share one safe-area origin; no brand placeholder. */
 html[data-design-theme="spectrum"] .home-page .spectrum-home-brand {display:none;}
 @media(max-width:720px) {
@@ -496,4 +502,40 @@ html[data-design-theme="spectrum"][data-mode]:not(:has(.home-page,.health-page))
   color:var(--text-primary);
   text-decoration:underline;
   text-underline-offset:.2em;
+}
+
+/* Sync the completion tally with the in-place check and strike. */
+html[data-design-theme="spectrum"] .home-page .home-tasks-pane .home-task-progress {
+ display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;flex:none;
+ white-space:nowrap;font-variant-numeric:tabular-nums;min-inline-size:3ch;
+}
+html[data-design-theme="spectrum"] .home-page .home-task-progress-track {
+ display:block;flex:none;width:clamp(18px,6vw,32px);height:3px;border-radius:999px;
+ background:color-mix(in srgb,var(--text-primary) 14%,transparent);overflow:hidden;
+}
+html[data-design-theme="spectrum"] .home-page .home-task-progress-fill {
+ display:block;width:100%;height:100%;border-radius:inherit;background:var(--text-secondary);
+ transform-origin:left;transition:transform 240ms var(--motion-ease-out);
+}
+html[data-design-theme="spectrum"] .home-page .home-tasks-pane :is(.vintage-task-check,.vintage-quick-complete) > span {
+ transition:background-color 140ms ease-out,border-color 140ms ease-out,color 140ms ease-out;
+}
+html[data-design-theme="spectrum"] .home-page .home-tasks-pane :is(.vintage-task-check,.vintage-quick-complete) > span .icon {
+ visibility:visible;opacity:0;transform:scale(.78);transition:opacity 140ms ease-out,transform 200ms var(--motion-ease-out);
+}
+html[data-design-theme="spectrum"] .home-page .home-tasks-pane :is(.vintage-task-check input:checked + span,.vintage-quick-complete[aria-pressed="true"] > span) .icon {
+ opacity:1;transform:scale(1);
+}
+html[data-design-theme="spectrum"] .home-page .home-tasks-pane .vintage-task-title > strong {
+ text-decoration:line-through;text-decoration-color:transparent;
+ transition:color 160ms ease-out,text-decoration-color 180ms ease-out;
+}
+html[data-design-theme="spectrum"] .home-page .home-tasks-pane [data-completed="true"] .vintage-task-title > strong {
+ text-decoration-color:currentColor;
+}
+@media (prefers-reduced-motion:reduce) {
+ html[data-design-theme="spectrum"] .home-page .home-tasks-pane :is(.home-task-progress-fill,.vintage-task-check > span,.vintage-quick-complete > span,.vintage-task-check .icon,.vintage-quick-complete .icon,.vintage-task-title > strong) {transition:none;}
+}
+@media (forced-colors:active) {
+ html[data-design-theme="spectrum"] .home-page .home-tasks-pane li:not([data-completed="true"]) .vintage-task-title > strong {text-decoration:none;}
 }

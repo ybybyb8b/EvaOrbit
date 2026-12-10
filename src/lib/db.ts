@@ -2103,12 +2103,38 @@ export function listTrainingLibrary() {
 }
 export function saveTrainingLibraryItem(id: number | null, item: import("./training-library").TrainingLibraryInput) {
   const params = [item.kind, trainingLibraryStorageKey(item), JSON.stringify(item)];
+  if (id !== null) database.exec("BEGIN IMMEDIATE");
   try {
     const row = id === null
       ? database.prepare("INSERT INTO training_library(kind,name_key,payload) VALUES(?,?,?) RETURNING id,payload").get(...params)
       : database.prepare("UPDATE training_library SET kind=?, name_key=?,payload=? WHERE id=? RETURNING id,payload").get(...params,id);
-    return row ? trainingLibraryRow(row) : null;
+    const saved = row ? trainingLibraryRow(row) : null;
+    if (id !== null) {
+      const plan = saved && getTrainingPlan();
+      if (plan && saved) {
+        const days=plan.days.map(day=>{
+          if(saved.kind==="exercise" && day.exercises?.some(exercise=>exercise.libraryId===id)) {
+            return {...day,exercises:day.exercises.map(exercise=>{
+              if(exercise.libraryId!==id)return exercise;
+              const {image:_oldImage,...fields}=exercise;
+              return {...fields,name:saved.name,...(saved.exercise.image?{image:saved.exercise.image}:{})};
+            })};
+          }
+          if(saved.kind==="course" && saved.course.videoEntry) {
+            const urls=day.videoUrls.filter(url=>day.videoLibraryIds?.[url]===id);
+            if(urls.length) return {...day,videoTitles:{...day.videoTitles,...Object.fromEntries(urls.map(url=>[url,saved.course.videos[0].title||saved.name]))}};
+          }
+          return day;
+        });
+        if(JSON.stringify(days)!==JSON.stringify(plan.days)) {
+          database.prepare("UPDATE training_plans SET days=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE user_id='local'").run(JSON.stringify(days));
+        }
+      }
+      database.exec("COMMIT");
+    }
+    return saved;
   } catch(error) {
+    if (id !== null) database.exec("ROLLBACK");
     if (error instanceof Error && error.message.includes("UNIQUE constraint failed")) throw new ConflictError("训练库中已有同名条目");
     throw error;
   }

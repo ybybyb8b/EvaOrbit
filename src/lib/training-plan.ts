@@ -35,7 +35,7 @@ export function trainingDayDraft(plan: TrainingPlan) {
   if (!day) throw new ValidationError("请先添加训练日");
   return { trainingType: day.trainingType, bodyParts: [...day.bodyParts], teacher: day.courseTeacher ?? "", course: day.courseName ?? "", durationMinutes: day.durationMinutes, notes: "", sessionDetails: {
     plan: { name: plan.name, dayName: day.name, dayNumber: index + 1, content: day.content },
-    exercises: (day.exercises ?? []).map(exercise => ({ ...exercise, completedSets: 0, completed: false })),
+    exercises: (day.exercises ?? []).map(({id,name,sets,target,phase,image}) => ({id,name,sets,target,phase,image,completedSets:0,completed:false})),
     videos: day.videoUrls.map(url => ({ url, ...(day.videoTitles?.[url] ? { title: day.videoTitles[url] } : {}), ...(day.videoTeachers?.[url] ? { teacher:day.videoTeachers[url] } : {}), completed: false })),
   } };
 }
@@ -50,6 +50,11 @@ function text(value: unknown, limit: number, required = true): string {
 }
 function version(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new ValidationError("训练计划版本不正确");
+  return value;
+}
+
+function libraryId(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) throw new ValidationError("训练库来源不正确");
   return value;
 }
 
@@ -73,7 +78,14 @@ export function parseTrainingPlanWrite(value: unknown): TrainingPlanWrite {
     const videoTitles = titles && Object.fromEntries(videoUrls.filter(url => titles[url] !== undefined).map(url => [url, text(titles[url], 300)]));
     const teachers = day.videoTeachers === undefined ? undefined : object(day.videoTeachers);
     const videoTeachers = teachers && Object.fromEntries(videoUrls.filter(url=>teachers[url]!==undefined).map(url=>[url,text(teachers[url],120)]));
-    return { id, name: text(day.name, 120), trainingType: fields.trainingType, bodyParts: fields.bodyParts, durationMinutes: fields.durationMinutes, content: text(day.content, 2500, false), videoUrls, ...(day.courseName === undefined ? {} : { courseName: text(day.courseName, 120, false) }), ...(day.courseTeacher === undefined ? {} : { courseTeacher: text(day.courseTeacher, 120, false) }), ...(videoTitles ? { videoTitles } : {}), ...(videoTeachers ? { videoTeachers } : {}), ...(day.exercises === undefined ? {} : { exercises: parseTrainingExercises(day.exercises) }) };
+    const libraryIds = day.videoLibraryIds === undefined ? undefined : object(day.videoLibraryIds);
+    const videoLibraryIds = libraryIds && Object.fromEntries(videoUrls.filter(url=>libraryIds[url]!==undefined).map(url=>[url,libraryId(libraryIds[url])]));
+    const exercises = day.exercises === undefined ? undefined : parseTrainingExercises(day.exercises).map((exercise,index)=>{
+      const {libraryId:linked,image}=object((day.exercises as unknown[])[index]);
+      if(image!==undefined && (typeof image!=="string" || image.length>120000 || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image))) throw new ValidationError("动作参考图格式不正确或过大");
+      return {...exercise,...(linked===undefined?{}:{libraryId:libraryId(linked)}),...(typeof image==="string"?{image}:{})};
+    });
+    return { id, name: text(day.name, 120), trainingType: fields.trainingType, bodyParts: fields.bodyParts, durationMinutes: fields.durationMinutes, content: text(day.content, 2500, false), videoUrls, ...(day.courseName === undefined ? {} : { courseName: text(day.courseName, 120, false) }), ...(day.courseTeacher === undefined ? {} : { courseTeacher: text(day.courseTeacher, 120, false) }), ...(videoTitles ? { videoTitles } : {}), ...(videoTeachers ? { videoTeachers } : {}), ...(exercises ? { exercises } : {}), ...(videoLibraryIds && Object.keys(videoLibraryIds).length ? {videoLibraryIds} : {}) };
   });
   if (new Set(days.map(day => day.id)).size !== days.length) throw new ValidationError("训练日 ID 不能重复");
   const currentDayId = input.currentDayId === null ? null : text(input.currentDayId, 64);
