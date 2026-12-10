@@ -13,7 +13,7 @@ try{
  for(const allowed of [false,true]){
   const context=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true});context.setDefaultTimeout(12000);
   await context.addInitScript(({account,allowed})=>{
-   localStorage.setItem('evaorbit.uiLanguage','en');localStorage.setItem('evaorbit.englishFont','ibm');localStorage.setItem('evaorbit.trackerMode','readonly');window.calls=[];
+   localStorage.setItem('evaorbit.uiLanguage','en');localStorage.setItem('evaorbit.englishFont','ibm');localStorage.setItem('evaorbit.trackerMode','readonly');window.calls=[];window.failMenstrualWriteback=false;
    const health={available:true,installationId:'synthetic-installation',authorizationRequested:false,hasReadData:false,metrics:[],backgroundDelivery:{},lastLocalSync:null,lastSuccessfulUpload:null,pendingCount:0,credentialConfigured:false,lastError:null};
    const eventkit={available:true,installationId:'synthetic-installation',calendarPermission:'not_determined',reminderPermission:'not_determined',calendars:[],reminderLists:[]};
    const notifications={available:true,permission:'not_determined',scheduledCount:0};
@@ -35,7 +35,7 @@ try{
       else if(params.path.startsWith('/api/health/menstrual-flow')||params.path==='/api/health/weight')body=[];
       else if(params.path==='/api/notifications')body={nativeNotifications:[]};
       else if(params.path==='/api/preferences/eventkit')body={available:true,userId:account,revision:1,preferences:{version:1,sources:[],routes:{}}};
-      result={status:200,body};
+      result={status:window.failMenstrualWriteback&&params.path.includes('healthKitPending=true')?503:200,body};
      }else if(params.method==='host.getInfo')result=info(true);
      else if(params.method==='healthkit.configureCredential'){health.credentialConfigured=true;}
      else if(params.method==='healthkit.requestAuthorization'){health.authorizationRequested=true;result=health;}
@@ -50,14 +50,21 @@ try{
   },{account,allowed});
   const page=await context.newPage(),direct=[],errors=[];page.on('request',r=>{if(/\/(api|eo-api)\//.test(r.url()))direct.push(r.url());});page.on('pageerror',e=>errors.push(String(e)));
   await page.goto('http://127.0.0.1:'+port);await navigateLocal(page,'Settings');
-  await page.getByRole('button',{name:/Health & Native/}).click();await page.getByRole('heading',{name:'Energy, weight, menstrual flow & sleep'}).waitFor();
+  await page.getByRole('button',{name:/Apple Health/}).click();await page.getByRole('heading',{name:'Health connection'}).waitFor();
   const connect=page.getByRole('button',{name:'Connect / Request Access',exact:true});
   if(!allowed){assert.equal(await connect.count(),0);assert.equal((await page.evaluate(()=>window.calls)).filter(c=>c.method==='native.api').length,0);}
   else{
    await connect.click();await page.getByRole('button',{name:'Sync Now',exact:true}).waitFor();
    const configure=(await page.evaluate(()=>window.calls)).find(c=>c.method==='native.invoke'&&c.params.method==='healthkit.configureCredential');
    assert.equal(configure.params.arguments.ingestUrl,'https://eva-orbit.vercel.app/api/healthkit/energy/ingest');
+   await page.getByRole('button',{name:'Update Health Access',exact:true}).click();
+   await page.waitForFunction(()=>window.calls.filter(c=>c.method==='native.invoke'&&c.params.method==='healthkit.requestAuthorization').length===2);
+   await page.evaluate(()=>{window.failMenstrualWriteback=true;});
    await page.getByRole('button',{name:'Sync Now',exact:true}).click();
+   await page.getByText('Some EvaOrbit menstrual records could not be sent to Apple Health.',{exact:false}).waitFor();
+   const operations=await page.evaluate(()=>window.calls.map(c=>c.params.method??c.method));
+   assert.ok(operations.includes('healthkit.syncNow'),'a write-back failure must not prevent HealthKit reads');
+   await page.evaluate(()=>{window.failMenstrualWriteback=false;});
    await navigateLocal(page,'Settings');await page.getByRole('button',{name:/Apple Integration/}).click();
    const grant=page.locator('.eventkit-section').getByRole('button',{name:'Request access',exact:true}).first();
    await grant.click();await page.waitForFunction(()=>window.calls.some(c=>c.method==='native.invoke'&&c.params.method==='eventkit.requestAccess'));

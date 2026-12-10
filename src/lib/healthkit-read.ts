@@ -40,6 +40,14 @@ export function enabledHealthKitReadMetrics(config = process.env.HEALTHKIT_SYNC_
   return healthKitReadMetrics.filter(metric => metric === "sleep" || metric === "workout" || requested.includes(metric));
 }
 
+export function parseHealthKitSampleId(value: unknown) {
+  // HealthKit owns these IDs and may use UUID bits outside EO's device ID format.
+  if (typeof value !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) {
+    throw new ValidationError("HealthKit sample ID is invalid");
+  }
+  return value.toLowerCase();
+}
+
 export function parseHealthKitReadChanges(value: unknown): HealthKitReadChange[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > 100) throw new ValidationError("HealthKit read sample batch is invalid");
@@ -47,10 +55,10 @@ export function parseHealthKitReadChanges(value: unknown): HealthKitReadChange[]
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new ValidationError("HealthKit read sample is invalid");
     const row = raw as Record<string, unknown>;
     if (!healthKitReadMetrics.includes(row.metric as HealthKitReadMetric) || !["upsert", "delete"].includes(String(row.operation))) throw new ValidationError("HealthKit read metric or operation is invalid");
-    if (typeof row.sampleId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.sampleId)) throw new ValidationError("HealthKit sample ID is invalid");
+    const sampleId = parseHealthKitSampleId(row.sampleId);
     if (!Number.isSafeInteger(row.revision) || Number(row.revision) < 1) throw new ValidationError("HealthKit sample revision is invalid");
     if (typeof row.streamId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.streamId)) throw new ValidationError("HealthKit stream ID is invalid");
-    const change: HealthKitReadChange = { operation: row.operation as HealthKitReadChange["operation"], metric: row.metric as HealthKitReadMetric, sampleId: row.sampleId.toLowerCase(), streamId: row.streamId.toLowerCase(), revision: Number(row.revision) };
+    const change: HealthKitReadChange = { operation: row.operation as HealthKitReadChange["operation"], metric: row.metric as HealthKitReadMetric, sampleId, streamId: row.streamId.toLowerCase(), revision: Number(row.revision) };
     if (change.operation === "delete") return change;
     const instant = (input: unknown) => typeof input === "string" && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(input) && Number.isFinite(Date.parse(input));
     if (!instant(row.startAt) || !instant(row.endAt) || Date.parse(String(row.endAt)) < Date.parse(String(row.startAt))) throw new ValidationError("HealthKit sample interval is invalid");

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getNativeHostInfo, healthKitSupported, hostSupports, nativeCall, type HealthKitStatus } from "@/lib/native-bridge";
 import { playNativeHaptic } from "@/lib/native-haptics";
 import { flushPendingMenstrualFlowToHealthKit } from "@/lib/healthkit-menstrual-flow";
+import { subscribeDataChanged } from "@/lib/data-changed";
 
 function formatTime(value: string | null) {
   if (!value) return "Not yet";
@@ -31,7 +32,7 @@ export function AppleHealthSection({ readOnly = false }: { readOnly?: boolean } 
   const refresh = useCallback(async () => {
     const info = await getNativeHostInfo();
     if (!(readOnly ? hostSupports(info, "healthkit.getStatus") : healthKitSupported(info))) { setNativeHost(false); setStatus(null); return; }
-    setNativeHost(true); setError("");
+    setNativeHost(true);
     try { setStatus(await nativeCall<HealthKitStatus>("healthkit.getStatus")); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not read Apple Health status"); }
   }, [readOnly]);
@@ -42,13 +43,24 @@ export function AppleHealthSection({ readOnly = false }: { readOnly?: boolean } 
     window.addEventListener("evaorbit:native-ready", ready);
     window.addEventListener("evaorbit:native-active", ready);
     document.addEventListener("visibilitychange", ready);
+    const stopUploadRefresh = subscribeDataChanged(["health"], ready);
     return () => {
       window.clearTimeout(initialRefresh);
+      stopUploadRefresh();
       window.removeEventListener("evaorbit:native-ready", ready);
       window.removeEventListener("evaorbit:native-active", ready);
       document.removeEventListener("visibilitychange", ready);
     };
   }, [refresh]);
+
+  async function sendPendingMenstrualFlow() {
+    try {
+      const pending = await flushPendingMenstrualFlowToHealthKit();
+      if (pending.failed === 0) return true;
+    } catch { /* HealthKit reads can proceed independently of menstrual write-back. */ }
+    setError(english ? "Some EvaOrbit menstrual records could not be sent to Apple Health. Try syncing again when connected." : "部分 EvaOrbit 经量记录暂时无法写回 Apple 健康。请联网后重试。");
+    return false;
+  }
 
   async function connect() {
     if (!status || readOnly) return;
@@ -68,10 +80,10 @@ export function AppleHealthSection({ readOnly = false }: { readOnly?: boolean } 
         syncMetrics: (registration.syncMetrics ?? ["sleep"]).filter(metric => status.metrics.some(supported => supported.metric === metric)),
         ingestUrl: `${(await getNativeHostInfo())?.apiOrigin ?? window.location.origin}/api/healthkit/energy/ingest`,
       });
-      await nativeCall<HealthKitStatus>("healthkit.requestAuthorization");
-      await flushPendingMenstrualFlowToHealthKit();
-      setMessage("Apple Health connection requested");
-      await refresh();
+      const updated = await nativeCall<HealthKitStatus>("healthkit.requestAuthorization");
+      setStatus(updated);
+      setMessage(english ? "Access request completed. Check sync details for upload status." : "权限请求已完成。可在同步详情中查看上传状态。");
+      await sendPendingMenstrualFlow();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not connect Apple Health");
     } finally { setBusy(false); }
@@ -81,11 +93,13 @@ export function AppleHealthSection({ readOnly = false }: { readOnly?: boolean } 
     if (readOnly) return;
     setBusy(true); setError(""); setMessage("");
     try {
-      const pending = await flushPendingMenstrualFlowToHealthKit();
-      const result = await nativeCall<{ synced: boolean }>("healthkit.syncNow");
-      playNativeHaptic(result.synced && pending.failed===0 ? "success" : "warning");
-      setMessage(result.synced && pending.failed===0 ? "Local Apple Health sync completed" : "Sync finished with an error; data remains queued safely");
-      await refresh();
+      const result = await nativeCall<{ synced: boolean; status: HealthKitStatus }>("healthkit.syncNow");
+      setStatus(result.status);
+      const writebackOk = await sendPendingMenstrualFlow();
+      playNativeHaptic(result.synced && writebackOk ? "success" : "warning");
+      setMessage(result.synced
+        ? (english ? "On-device check completed. Check sync details for upload status." : "本机检查已完成。可在同步详情中查看上传状态。")
+        : (english ? "Apple Health could not read all data. Check sync details and try again." : "部分 Apple 健康数据读取失败。请查看同步详情后重试。"));
     } catch (cause) {
       playNativeHaptic("error");
       setError(cause instanceof Error ? cause.message : "Could not sync Apple Health");
@@ -113,20 +127,20 @@ export function AppleHealthSection({ readOnly = false }: { readOnly?: boolean } 
 
   return <section ref={copyScope} className="apple-health-section" aria-labelledby="apple-health-title">
     <div className="apple-health-heading">
-      <div><h2 id="apple-health-title">{english ? "Health connection" : "健康数据连接"}</h2><p>Sleep retains intervals and stages. Heart Rate, Resting Heart Rate and HRV are requested read-only and stay sync disabled by default.</p></div>
+      <div><h2 id="apple-health-title">{english ? "Health connection" : "健康数据连接"}</h2></div>
       <span className={`status-pill ${nativeHost ? "" : "disabled"}`}>{nativeHost ? "Native Host" : "Web only"}</span>
     </div>
     {!nativeHost && <p className="apple-health-fallback">Open this page inside the EvaOrbit iOS app to connect Apple Health.</p>}
-    {error && <><ErrorNotice>{error}</ErrorNotice><button className="button secondary" disabled={busy} onClick={() => void refresh()}>{english ? "Retry" : "重试"}</button></>}
+    {error && <ErrorNotice>{error}</ErrorNotice>}
+    {nativeHost && !status && error && <button className="button secondary" disabled={busy} onClick={() => { setError(""); void refresh(); }}>{english ? "Retry" : "重试"}</button>}
     {nativeHost && status && <>
       <p role="status">{english ? !status.available ? "HealthKit is unavailable on this device." : !status.authorizationRequested ? "Health access has not been requested." : status.hasReadData ? "Health data has been read on this device." : "Access requested; no health data read yet." : !status.available ? "此设备无法使用 HealthKit。" : !status.authorizationRequested ? "尚未请求健康数据权限。" : status.hasReadData ? "本机已读取到健康数据。" : "已请求权限，尚未读取到健康数据。"}</p>
       {status.lastError && <ErrorNotice inline className="apple-health-error" details={status.lastError}>{english ? "The last Apple Health sync failed." : "上次 Apple 健康同步失败。"}</ErrorNotice>}
 
       {message && <ToastNotice message={message} onShown={() => setMessage("")} />}
       {!readOnly && <div className="apple-health-actions">
-        {status.available && (!status.authorizationRequested || !status.credentialConfigured) && <button className="button primary" disabled={busy} onClick={() => void connect()}>{busy ? "Connecting…" : status.credentialConfigured ? "Update Health Access" : "Connect / Request Access"}</button>}
-        {status.available && status.authorizationRequested && <button className="button secondary" disabled={busy} onClick={() => void syncNow()}>{busy ? "Syncing…" : "Sync Now"}</button>}
-
+        {status.available && <button className={`button ${status.authorizationRequested && status.credentialConfigured ? "secondary" : "primary"}`} disabled={busy} onClick={() => void connect()}>{status.credentialConfigured ? (english ? "Update Health Access" : "更新健康权限") : (english ? "Connect / Request Access" : "连接并请求权限")}</button>}
+        {status.available && status.authorizationRequested && status.credentialConfigured && <button className="button primary" disabled={busy} onClick={() => void syncNow()}>{english ? "Sync Now" : "立即同步"}</button>}
       </div>}
       <Disclosure className="settings-help" title={english ? "Sync details & supported data" : "同步详情与支持的数据"} description={english ? "Downloads, uploads and data types" : "下载、上传与数据类型"}>      <div className="apple-health-status-grid">
         <Status label="HealthKit" value={status.available ? "Available" : "Unavailable"} />
@@ -134,12 +148,12 @@ export function AppleHealthSection({ readOnly = false }: { readOnly?: boolean } 
         <Status label="Data read" value={status.hasReadData ? "Yes" : "Not yet"} />
         <Status label="Pending upload" value={String(status.pendingCount)} />
         <Status label="Last local sync" value={formatTime(status.lastLocalSync)} />
-        <Status label="Last upload" value={formatTime(status.lastSuccessfulUpload)} />
+        <Status label={english ? "Last upload (any data type)" : "最近上传（任一数据类型）"} value={formatTime(status.lastSuccessfulUpload)} />
       </div>
       <div className="apple-health-metrics">{status.metrics.map((metric) => <div key={metric.metric}><strong>{metric.name}</strong><span>{status.backgroundDelivery[metric.metric] === "sync_disabled" ? "Read capability ready · Sync disabled" : `Background delivery: ${status.backgroundDelivery[metric.metric]?.replaceAll("_", " ") ?? "not requested"}`}</span></div>)}</div>
 </Disclosure>
       {!readOnly && status.credentialConfigured && <Disclosure className="settings-help" title={english ? "Connection management" : "连接管理"}><button className="text-button danger-text" disabled={busy} onClick={() => void disconnect()}>{english ? "Revoke native upload" : "撤销本机上传凭证"}</button></Disclosure>}
-      <p className="apple-health-privacy-note">HealthKit does not reveal whether read access was granted per metric. “Data read” changes only after EvaOrbit successfully receives samples.</p>
+      <p className="apple-health-privacy-note">{english ? "Check individual read permissions in Apple Health → Profile → Apps → EvaOrbit. After changing permissions, return here and choose Update Health Access to scan again." : "可在 Apple「健康」→ 个人头像 → App → EvaOrbit 检查各项读取权限。调整后回到这里，点「更新健康权限」重新读取。"}</p>
     </>}
   </section>;
 }

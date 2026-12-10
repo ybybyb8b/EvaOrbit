@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ValidationError } from "./validation.ts";
 import { normalizeWeightKg } from "./weight.ts";
-import { parseHealthKitReadChanges } from "./healthkit-read.ts";
+import { parseHealthKitReadChanges, parseHealthKitSampleId } from "./healthkit-read.ts";
 
 export const HEALTHKIT_ENERGY_SCOPE = "healthkit:energy:write";
 export const HEALTHKIT_BODY_MASS_SCOPE = "healthkit:body-mass:write";
@@ -103,7 +103,7 @@ export function parseHealthKitUpload(value: unknown) {
   const bodyMassChanges = (body.bodyMassChanges as unknown[] | undefined ?? []).map((raw): HealthKitBodyMassChange => {
     const change = record(raw);
     if (change.operation !== "upsert" && change.operation !== "delete") throw new ValidationError("HealthKit body mass operation is invalid");
-    const sampleId = parseInstallationId(change.sampleId);
+    const sampleId = parseHealthKitSampleId(change.sampleId);
     if (change.operation === "delete") return { operation: "delete", sampleId };
     if (typeof change.occurredAt !== "string" || !Number.isFinite(Date.parse(change.occurredAt))) throw new ValidationError("HealthKit body mass time is invalid");
     const sourceBundle = typeof change.sourceBundle === "string" ? change.sourceBundle.slice(0, 255) : "";
@@ -118,7 +118,7 @@ export function parseHealthKitUpload(value: unknown) {
   const menstrualFlowChanges = (body.menstrualFlowChanges as unknown[] | undefined ?? []).map((raw): HealthKitMenstrualFlowChange => {
     const change = record(raw);
     if (change.operation !== "upsert" && change.operation !== "delete") throw new ValidationError("HealthKit menstrual flow operation is invalid");
-    const sampleId = parseInstallationId(change.sampleId);
+    const sampleId = parseHealthKitSampleId(change.sampleId);
     if (change.operation === "delete") return { operation: "delete", sampleId };
     if (typeof change.startAt !== "string" || typeof change.endAt !== "string") throw new ValidationError("HealthKit menstrual flow time is invalid");
     const start = Date.parse(change.startAt), end = Date.parse(change.endAt);
