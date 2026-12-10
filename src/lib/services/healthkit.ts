@@ -112,7 +112,12 @@ export async function ingestHealthKitReadChanges(installationId: string, credent
   const { data, error: ingestError } = await client.rpc("ingest_healthkit_read_changes", {
     p_user_id: String(device!.user_id), p_installation_id: installationId, p_changes: changes, p_enabled_metrics: enabled,
   });
-  if (ingestError) throw new Error("Could not ingest HealthKit read samples");
+  if (ingestError) {
+    // Postgres details and hints may contain sample IDs or values.
+    const code = /^[A-Z0-9]{5,10}$/.test(ingestError.code) ? ingestError.code : "unknown";
+    const constraint = /constraint "([a-z0-9_]+)"/i.exec(ingestError.message)?.[1];
+    throw new Error(`Could not ingest HealthKit read samples (${code}${constraint ? ` · ${constraint}` : ""})`);
+  }
   await client.from("native_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", device!.id);
   const result = (data ?? {}) as Row;
   return { ok: true, accepted: Number(result.accepted ?? 0), received: Number(result.received ?? changes.length) };
