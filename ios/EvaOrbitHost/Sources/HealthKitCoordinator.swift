@@ -230,13 +230,13 @@ final class HealthKitCoordinator {
                     let anchor = try self.store.readAnchor(for: metric)
                     let delta = try await self.healthKit.anchoredReadDelta(for: metric, encodedAnchor: anchor)
                     if metric == .sleep {
-                        HealthDiagnostics.log("metric=sleep query=success mode=(anchor == nil ? "initial" : "incremental") added=(delta.added.count) deleted=(delta.deletedUUIDs.count)")
+                        HealthDiagnostics.log("metric=sleep query=success mode=\(anchor == nil ? "initial" : "incremental") added=\(delta.added.count) deleted=\(delta.deletedUUIDs.count)")
                     }
                     // Policy may have changed while the HealthKit query was running.
                     if HealthReadMetric.enabled(in: self.store).contains(metric) { try self.store.commitReadDelta(metric: metric, delta: delta, authorizationEpoch: authorizationEpoch) }
                 } catch {
                     if metric == .sleep {
-                        HealthDiagnostics.log("metric=sleep query-or-queue=failed code=((error as NSError).code)")
+                        HealthDiagnostics.log("metric=sleep query-or-queue=failed code=\((error as NSError).code)")
                     }
                     self.recordError(error)
                     succeeded = false

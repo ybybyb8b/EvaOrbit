@@ -78,7 +78,7 @@ final class HealthUploadManager: NSObject {
             HealthDiagnostics.log("upload=start energy=\(claimed.count) body-mass=\(bodyMass.count) menstrual-flow=\(menstrualFlow.count) read=\(readItems.count) pending=\(store.pendingCount())")
             let sleepCount = readItems.filter { $0.change.metric == .sleep }.count
             if sleepCount > 0 {
-                HealthDiagnostics.log("metric=sleep upload=start batch=(batchID) count=(sleepCount)")
+                HealthDiagnostics.log("metric=sleep upload=start batch=\(batchID) count=\(sleepCount)")
             }
             task.resume()
         } catch {
@@ -119,7 +119,7 @@ extension HealthUploadManager: URLSessionTaskDelegate, URLSessionDelegate {
             guard let self else { return }
             self.uploadInProgress = false
             if !description.readIDs.isEmpty {
-                HealthDiagnostics.log("read-upload=response batch=(description.batchID) status=(status.map { String($0) } ?? "none") transport-error=(error != nil)")
+                HealthDiagnostics.log("read-upload=response batch=\(description.batchID) status=\(status.map { String($0) } ?? "none") transport-error=\(error != nil)")
             }
             defer { self.removeUploadFile(batchID: description.batchID) }
             do {

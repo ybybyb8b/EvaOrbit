@@ -308,7 +308,7 @@ final class HealthLocalStore {
                 try setMetadataUnlocked("lastError", value: "")
                 try execute("COMMIT")
                 if metric == .sleep {
-                    HealthDiagnostics.log("metric=sleep queue=committed upserts=(added.count) deletes=(delta.deletedUUIDs.count)")
+                    HealthDiagnostics.log("metric=sleep queue=committed upserts=\(added.count) deletes=\(delta.deletedUUIDs.count)")
                 }
             } catch { try? execute("ROLLBACK"); throw error }
         }
