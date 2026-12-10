@@ -32,7 +32,7 @@ export function AppShell({ children, cloudMode, cacheScope }: { children: React.
     clearClientJsonCache();
     if (!cacheScope) { clearRememberedViews(); void clearPrivateSnapshots(); }
   }, [cacheScope]);
-  return <PageNavigationProvider><BottomLogProvider key={cacheScope ?? "anonymous"}><NavigationOrderProvider enabled={Boolean(cacheScope)}><AppShellContent cloudMode={cloudMode} cacheScope={cacheScope}>{children}</AppShellContent></NavigationOrderProvider></BottomLogProvider></PageNavigationProvider>;
+  return <PageNavigationProvider><BottomLogProvider key={cacheScope ?? "anonymous"}><NavigationOrderProvider cacheScope={cacheScope} enabled={Boolean(cacheScope)}><AppShellContent cloudMode={cloudMode} cacheScope={cacheScope}>{children}</AppShellContent></NavigationOrderProvider></BottomLogProvider></PageNavigationProvider>;
 }
 
 function AppShellContent({ children, cloudMode, cacheScope }: { children: React.ReactNode; cloudMode: boolean; cacheScope: string | null }) {

@@ -1,12 +1,14 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
+import type { ImportantDate } from "@/lib/important-dates";
 import type { BusinessRequest } from "@/lib/business-request";
 import type { TrackerEntry, TrackerField } from "@/lib/types";
 import type { StackTracker } from "@/lib/home-tracker-stack";
 import type { HomeLinkProps } from "../home-calendar-timeline";
-import { DAYS_WIDGET_PATH, loadDaysWidget } from "@/lib/days-widget-load";
+import { DAYS_WIDGET_PATH, loadDaysWidget, readDaysWidgetSource } from "@/lib/days-widget-load";
 import { responseError } from "@/lib/response-error";
-import { homeCacheChanged } from "@/lib/home-cache";
+import { clientDataChanged } from "@/lib/client-data-cache";
+import { getClientSnapshot, homeCacheChanged } from "@/lib/home-cache";
 import { useLocale } from "../locale-controller";
 import { ErrorNotice } from "../error-notice";
 import { EVAORBIT_TIME_ZONE, dateInEvaOrbit, dateRange } from "@/lib/time";
@@ -20,19 +22,24 @@ export type TrackerWidgetAdapter = {
   save: (id: string, input: Pick<TrackerEntry, "occurredAt" | "values" | "note">) => Promise<void>;
 };
 export type WidgetEnvironment = { request: BusinessRequest; daysCache?: BusinessRequest; trackers: TrackerWidgetAdapter; canCompleteCare: boolean; Link: ComponentType<HomeLinkProps> };
-type WidgetContextValue = WidgetEnvironment & { json: <T>(path: string) => Promise<T>; refresh: () => void; revision: number; trackerList: () => Promise<WidgetTracker[]>; trackerDetail: TrackerWidgetAdapter["detail"] };
+type WidgetContextValue = WidgetEnvironment & { json: <T>(path: string) => Promise<T>; refresh: () => void; revision: number; cachedDays: () => Promise<ImportantDate[]>; trackerList: () => Promise<WidgetTracker[]>; trackerDetail: TrackerWidgetAdapter["detail"] };
 const Context = createContext<WidgetContextValue | null>(null);
-export function WidgetProvider({ environment, children }: { environment: WidgetEnvironment; children: ReactNode }) {
+export function WidgetProvider({ cacheScope, environment, children }: { cacheScope: string; environment: WidgetEnvironment; children: ReactNode }) {
   const { english } = useLocale();
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
   useEffect(() => {
     const visible = () => { if (document.visibilityState === "visible") refresh(); };
+    const daysUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ reason?: string; url?: string }>).detail;
+      if (detail?.reason === "update" && detail.url === DAYS_WIDGET_PATH) refresh();
+    };
+    window.addEventListener(clientDataChanged, daysUpdated);
     let midnight: ReturnType<typeof setTimeout>;
     const schedule = () => { midnight=setTimeout(() => {visible();schedule();},Math.max(1,Date.parse(dateRange(dateInEvaOrbit()).to)-Date.now())); };
     schedule();
     window.addEventListener(homeCacheChanged, refresh); window.addEventListener("online", refresh); window.addEventListener("evaorbit:native-active", refresh); document.addEventListener("visibilitychange", visible);
-    return () => { clearTimeout(midnight); window.removeEventListener(homeCacheChanged, refresh); window.removeEventListener("online", refresh); window.removeEventListener("evaorbit:native-active", refresh); document.removeEventListener("visibilitychange", visible); };
+    return () => { clearTimeout(midnight); window.removeEventListener(clientDataChanged, daysUpdated); window.removeEventListener(homeCacheChanged, refresh); window.removeEventListener("online", refresh); window.removeEventListener("evaorbit:native-active", refresh); document.removeEventListener("visibilitychange", visible); };
   }, [refresh]);
   const value = useMemo(() => {
     const pending = new Map<string, Promise<unknown>>();
@@ -42,16 +49,36 @@ export function WidgetProvider({ environment, children }: { environment: WidgetE
     };
     return { ...environment, refresh, revision,
       json: <T,>(path: string) => cached<T>(path, async () => { if (path === DAYS_WIDGET_PATH) return await loadDaysWidget(environment.request, environment.daysCache, undefined, english ? "Days took too long to load." : "如期加载超时，请重试。") as T; const response = await environment.request(path, { cache: "no-store" }); if (!response.ok) throw new Error(await responseError(response, "Could not load widget. Please try again.")); return response.json() as Promise<T>; }),
+      cachedDays: () => cached("days-cache", async () => {
+        if (environment.daysCache) return readDaysWidgetSource(environment.daysCache, 2_000);
+        const snapshot = await getClientSnapshot<ImportantDate[]>(cacheScope, DAYS_WIDGET_PATH);
+        if (!snapshot || snapshot.savedAt < Date.now() - 7 * 86400000 || !Array.isArray(snapshot.data) || snapshot.data.some(row => !row || typeof row.id !== "number")) {
+          throw new Error("No cached Days");
+        }
+        return snapshot.data;
+      }),
       trackerList: () => cached("trackers", environment.trackers.list),
       trackerDetail: (id: string) => cached(`tracker:${id}`, () => environment.trackers.detail(id)),
     };
-  }, [environment, refresh, revision, english]);
+  }, [cacheScope, environment, refresh, revision, english]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 export function useWidgetEnvironment() { const value = useContext(Context); if (!value) throw new Error("WidgetProvider required"); return value; }
-export function useWidgetResource<T>(load: () => Promise<T>) {
+export function useWidgetResource<T>(load: () => Promise<T>, loadCached?: () => Promise<T>) {
   const [state, setState] = useState<{ data?: T; loading: boolean; error: string }>({ loading: true, error: "" });
-  useEffect(() => { let alive = true; void load().then(data => { if(alive) setState({ data, loading: false, error: "" }); }).catch(reason => { if(alive) setState(current => ({ ...current, loading: false, error: reason instanceof Error ? reason.message : String(reason) })); }); return () => { alive = false; }; }, [load]);
+  useEffect(() => {
+    let alive = true, fresh = false;
+    if (loadCached) void loadCached().then(data => {
+      if (alive && !fresh) setState(current => current.data === undefined ? { data, loading: false, error: "" } : current);
+    }).catch(() => { /* No local snapshot yet; the online read still runs. */ });
+    void load().then(data => {
+      fresh = true;
+      if (alive) setState({ data, loading: false, error: "" });
+    }).catch(reason => {
+      if (alive) setState(current => ({ ...current, loading: false, error: loadCached && current.data !== undefined ? "" : reason instanceof Error ? reason.message : String(reason) }));
+    });
+    return () => { alive = false; };
+  }, [load, loadCached]);
   return state;
 }
 export function WidgetStatus({ loading, error, onRetry }: { loading?: boolean; error?: string; onRetry?: () => void }) {

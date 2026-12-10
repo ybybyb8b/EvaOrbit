@@ -3,10 +3,10 @@
 import { useId, useState, useRef, useLayoutEffect, type ReactNode, type CSSProperties } from "react";
 import { dateRange } from "@/lib/time";
 import { homeDurationLabel } from "@/lib/home-day";
-import { calendarColorInk, timelineCalendarColor } from "@/lib/calendar-colors";
+import { calendarColor, calendarColorInk, timelineCalendarColor } from "@/lib/calendar-colors";
 import type { FoodLog, TimelineEvent } from "@/lib/types";
 import styles from "@/app/home-calendar-timeline.module.css";
-import { timelineOverlapMs, timelineOverlaps } from "@/lib/timeline-overlaps";
+import { timelineOverlapGroups, timelineOverlaps } from "@/lib/timeline-overlaps";
 
 const minute = 60_000, hour = 60 * minute;
 type Mark = { item: TimelineEvent; start: number; end: number };
@@ -28,12 +28,16 @@ function dayRecords(events: TimelineEvent[], date: string) {
   return { untimed: [...allDay, ...dateOnly], timed, overlaps: timelineOverlaps(timed) };
 }
 
-function TimelineRecord({ item, expanded, onToggle, renderSummary, renderDetails, overlapDetails }: {
-  item: TimelineEvent; expanded: boolean; onToggle: (id: string, element: HTMLElement) => void;
+function hasCalendarContext(item: TimelineEvent) {
+  return item.sourceType === "calendar" || Boolean(item.association?.calendar || item.metadata.calendarMeal || item.metadata.calendarEvent);
+}
+
+function TimelineRecord({ item, expanded, onToggle, renderSummary, renderDetails, overlapDetails, standalone }: {
+  item: TimelineEvent; expanded: boolean; standalone: boolean; onToggle: (id: string, element: HTMLElement) => void;
   renderSummary: () => ReactNode; overlapDetails?: ReactNode; renderDetails: (item: TimelineEvent, showTitle: boolean) => ReactNode;
 }) {
   const contentId = useId(), ref = useRef<HTMLDivElement>(null);
-  return <div ref={ref} className={styles.listRecord} data-timeline-card={item.id} data-expanded={expanded || undefined}>
+  return <div ref={ref} className={styles.listRecord} data-timeline-card={item.id} data-feature-surface={standalone && !hasCalendarContext(item) ? item.sourceType : undefined} data-expanded={expanded || undefined}>
     <button type="button" className={styles.listEntry} aria-expanded={expanded} aria-controls={contentId} onClick={() => onToggle(item.id, ref.current!)}>{renderSummary()}</button>
     <div id={contentId} className={styles.inlineReveal} inert={!expanded} aria-hidden={!expanded} data-open={expanded}>
       <div><div className={styles.listDetails}>{renderDetails(item, false)}{overlapDetails}</div></div>
@@ -50,21 +54,14 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
   const [expanded, setExpanded] = useState<string | null>(null), [showUntimed, setShowUntimed] = useState(false);
   const reading = useRef<{ element: HTMLElement; top: number } | null>(null), untimedId = useId();
   const { untimed, timed, overlaps } = dayRecords(events, date);
-  const stagger = new Map<string, number>();
-  if (compactOverlaps) {
-    // Only consecutive cards with intersecting durations share a visual stack.
-    for (let start = 0; start < timed.length;) {
-      let end = start + 1;
-      while (end < timed.length && timelineOverlapMs(timed[end - 1], timed[end]) > 0) end++;
-      if (end - start > 1) {
-        const group = timed.slice(start, end);
-        if (!group.some(({ item }) => item.id === expanded)) {
-          group.forEach(({ item }, index) => stagger.set(item.id, index));
-        }
-      }
-      start = end;
-    }
-  }
+  const overlapLayout = compactOverlaps ? timelineOverlapGroups(timed) : null;
+  const stagger = new Map<number, { group: number; layer: number }>();
+  const groupStarts = new Set<number>();
+  overlapLayout?.groups.forEach(group => {
+    groupStarts.add(group[0]);
+    if (group.some(index => timed[index].item.id === expanded)) return;
+    group.forEach((index, layer) => stagger.set(index, { group: group[0], layer }));
+  });
   const plot = useRef<HTMLDivElement>(null);
   const [anchors, setAnchors] = useState<Array<{ time: number; y: number }>>([]);
   const latestOverlap = Math.max(timed[0]?.start ?? 0, ...overlaps.map(range => range.end));
@@ -119,7 +116,7 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
     retain();
     return () => { stop(); inputs.forEach(type => window.removeEventListener(type, stop)); };
   }, [expanded]);
-  const record = (item: TimelineEvent, untimed = false, overlap?: ReactNode, overlapDetails?: ReactNode) => <TimelineRecord key={item.id} item={item} expanded={expanded === item.id} onToggle={toggle} renderSummary={() => renderEntry(item, untimed ? "untimed" : "list", overlap)} renderDetails={renderDetails} overlapDetails={overlapDetails} />;
+  const record = (item: TimelineEvent, untimed = false, overlap?: ReactNode, overlapDetails?: ReactNode) => <TimelineRecord key={item.id} item={item} standalone={untimed} expanded={expanded === item.id} onToggle={toggle} renderSummary={() => renderEntry(item, untimed ? "untimed" : "list", overlap)} renderDetails={renderDetails} overlapDetails={overlapDetails} />;
   const dateOnlyCaption = english ? "Date only" : "仅日期";
   const visibleUntimed = showUntimed ? untimed : untimed.slice(0, 3);
   const isAllDay = (item: TimelineEvent) => item.sourceType === "calendar" && item.metadata.isAllDay === true;
@@ -165,29 +162,28 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
         const spacing = next ? gap > hour ? 36 : Math.min(36, 6 + (mark.start - next.start) / minute * .3) : 0;
         const cellEnd = timed[index - 1]?.start ?? latestOverlap;
         const besideBand = !compactOverlaps && overlaps.some(range => range.start <= cellEnd && range.end >= (next?.start ?? mark.start));
-        // Newest first: annotate the later event only, so each pair is described once.
-        const matches = compactOverlaps ? timed.slice(index + 1).flatMap(other => {
-          const ms = timelineOverlapMs(mark, other);
-          return ms ? [{ item: other.item, duration: ms < minute ? english ? "<1m" : "不足 1 分钟" : homeDurationLabel(Math.round(ms / minute), english) }] : [];
-        }) : [];
-        const first = matches[0];
-        const overlap = first && <span data-compact-overlap className={styles.compactOverlap}>
-          {matches.length === 1
-            ? english ? <>Overlaps <bdi>{first.item.title}</bdi> · {first.duration}</> : <>与 <bdi>{first.item.title}</bdi> 重叠 {first.duration}</>
-            : english ? `Overlaps ${matches.length} events` : `与 ${matches.length} 项重叠`}
-        </span>;
-        const overlapDetails = matches.length > 1 ? <ul className={styles.overlapDetails} aria-label={english ? "Overlapping events" : "重叠事项"}>
-          {matches.map(({item, duration}) => <li key={item.id}><bdi>{item.title}</bdi> · {duration}</li>)}
-        </ul> : null;
-        const layer = stagger.get(mark.item.id);
-        const closeToNext = layer !== undefined && next && stagger.get(next.item.id) === layer + 1;
+        const overlap = groupStarts.has(index) ? <small data-compact-overlap className={styles.compactOverlap}>
+          {english ? "Overlapping events" : "有重叠"}
+        </small> : undefined;
+        const matches = expanded === mark.item.id ? overlapLayout?.matches[index] : undefined;
+        const overlapDetails = matches?.length ? <section data-overlap-details>
+          <h4>{english ? "Overlaps with" : "重叠事项"}</h4>
+          <ul className={styles.overlapDetails}>{matches.map(({ index: other, ms }) => {
+            const item = timed[other].item;
+            return <li key={item.id}><bdi>{item.title}</bdi> · {ms < minute ? english ? "<1m" : "不足 1 分钟" : homeDurationLabel(Math.round(ms / minute), english)}</li>;
+          })}</ul>
+        </section> : undefined;
+        const position = stagger.get(index), nextPosition = stagger.get(index + 1);
+        const closeToNext = position && nextPosition && position.group === nextPosition.group;
+        const linkedToCalendar = hasCalendarContext(mark.item);
         const color = timelineCalendarColor(mark.item);
+        const surfaceColor = linkedToCalendar ? color ?? calendarColor(mark.item.association?.calendar.calendarSource?.color) : undefined;
         const dotStyle = color ? { "--dot-light": calendarColorInk(color, false), "--dot-dark": calendarColorInk(color, true) } as CSSProperties : undefined;
-        return <div key={mark.item.id} className={styles.chronologyBlock} data-overlap-next={closeToNext || undefined} data-stagger={layer === undefined ? undefined : layer % 2 === 1 ? "right" : "left"} style={{ paddingBottom: spacing }}>
+        return <div key={mark.item.id} className={styles.chronologyBlock} data-overlap-next={closeToNext || undefined} data-stagger={position === undefined ? undefined : position.layer % 2 === 1 ? "right" : "left"} style={{ paddingBottom: spacing }}>
           <div className={styles.chronologyRow} data-timeline-row data-time={mark.start} data-beside-overlap={besideBand || undefined}>
             <time className={styles.rowTime} dateTime={new Date(mark.start).toISOString()}>{timeLabel(new Date(mark.start).toISOString())}</time>
             <span className={styles.rowDot} data-timeline-dot data-calendar-color={color} style={dotStyle} aria-hidden="true" />
-            <div className={styles.rowRecords} data-calendar-surface={mark.item.sourceType==="calendar"&&color?true:undefined} style={mark.item.sourceType==="calendar"&&color?{"--calendar-surface-color":color} as CSSProperties:undefined}>{record(mark.item, false, overlap, overlapDetails)}</div>
+            <div className={styles.rowRecords} data-calendar-surface={surfaceColor ? true : undefined} data-linked-calendar={linkedToCalendar && mark.item.sourceType !== "calendar" ? true : undefined} data-feature-surface={!linkedToCalendar ? mark.item.sourceType : undefined} style={surfaceColor ? {"--calendar-surface-color":surfaceColor} as CSSProperties : undefined}>{record(mark.item, false, overlap, overlapDetails)}</div>
           </div>
           {next && gap > hour && <p className={styles.gapNote} data-time-gap>{english ? `Gap ${Math.round(gap / minute)} min` : `间隔 ${Math.round(gap / minute)} 分钟`}</p>}
         </div>;

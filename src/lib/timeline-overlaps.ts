@@ -25,3 +25,34 @@ export function timelineOverlapMs(a: { start: number; end: number }, b: { start:
   const overlap = Math.min(a.end, b.end) - Math.max(a.start, b.start);
   return Number.isFinite(overlap) && overlap > 0 ? overlap : 0;
 }
+
+/** Connected duration records, with direct intersections tracked separately from groups. */
+export function timelineOverlapGroups(intervals: ReadonlyArray<{ start: number; end: number }>) {
+  const parents = intervals.map((_, index) => index);
+  const matches = intervals.map(() => [] as Array<{ index: number; ms: number }>);
+  function root(index: number): number {
+    while (index !== parents[index]) {
+      parents[index] = parents[parents[index]];
+      index = parents[index];
+    }
+    return index;
+  }
+  intervals.forEach((interval, index) => {
+    for (let other = index + 1; other < intervals.length; other++) {
+      const ms = timelineOverlapMs(interval, intervals[other]);
+      if (!ms) continue;
+      parents[root(other)] = root(index);
+      matches[index].push({ index: other, ms });
+      matches[other].push({ index, ms });
+    }
+  });
+  const groups = new Map<number, number[]>();
+  intervals.forEach((_, index) => {
+    if (!matches[index].length) return;
+    const group = root(index);
+    const indices = groups.get(group) ?? [];
+    indices.push(index);
+    groups.set(group, indices);
+  });
+  return { groups: [...groups.values()], matches };
+}

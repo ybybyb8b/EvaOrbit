@@ -138,7 +138,21 @@
 :global(html[data-design-theme="spectrum"]) .rowDot {
  width:7px;height:7px;margin:0 auto;align-self:center;border:0;background:var(--dot-color);box-shadow:none;
 }
-:global(html[data-design-theme="spectrum"]) .rowRecords {padding:10px 14px;border:0;border-radius:18px;box-shadow:none;}
+:global(html[data-design-theme="spectrum"]) .rowRecords {padding:10px 14px;border:0;border-radius:18px;}
+:global(html[data-design-theme="spectrum"]) :global(.home-page .home-selected-day-events) {--timeline-card-shadow:0 2px 7px rgb(28 29 32 / .05);}
+:global(html[data-design-theme="spectrum"][data-mode="dark"]) :global(.home-page .home-selected-day-events) {--timeline-card-shadow:0 2px 7px rgb(0 0 0 / .14);}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) :is(.rowRecords,.untimed .listRecord) {position:relative;box-shadow:none;}
+/* Mask the cast shadow only; the card's material and contents keep their full opacity. */
+:global(html[data-design-theme="spectrum"]) :global(.home-page) :is(.rowRecords,.untimed .listRecord)::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  pointer-events:none;
+  box-shadow:var(--timeline-card-shadow);
+  mask:linear-gradient(to right,#000 8%,rgb(0 0 0 / .7) 47%,transparent 99%) center / calc(100% + 24px) calc(100% + 24px) no-repeat no-clip;
+}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) .rowRecords .listRecord[data-expanded] {box-shadow:none;}
 :global(html[data-design-theme="spectrum"]) .listEntry {padding:0;align-items:center;}
 :global(html[data-design-theme="spectrum"]) .entryCopy {gap:3px;}
 :global(html[data-design-theme="spectrum"]) .gapNote {background:transparent;}
@@ -149,7 +163,6 @@
 :global(html[data-design-theme="spectrum"]) .chronologyBlock[data-overlap-next] {padding-bottom:0!important;margin-bottom:-4px;}
 :global(html[data-design-theme="spectrum"]) .chronologyBlock[data-stagger="left"] .rowRecords {margin-right:8px;}
 :global(html[data-design-theme="spectrum"]) .chronologyBlock[data-stagger="right"] .rowRecords {margin-left:8px;}
-:global(html[data-design-theme="spectrum"]) .chronologyBlock[data-overlap-next] + .chronologyBlock[data-stagger] .rowRecords {box-shadow:0 -2px 5px rgb(var(--shadow-rgb) / .12);}
 :global(html[data-design-theme="spectrum"]) .chronologyBlock:has(.listEntry:focus-visible) {z-index:1;}
 :global(html[data-design-theme="spectrum"]) .chronologyRow:has(.listRecord[data-expanded]) .rowTime {align-self:start;padding-top:30px;}
 :global(html[data-design-theme="spectrum"]) .chronologyRow:has(.listRecord[data-expanded]) .rowDot {align-self:start;margin-top:36px;}
@@ -162,6 +175,45 @@
 :global(html[data-design-theme="spectrum"]) .gapNote {display:none;}
 :global(html[data-design-theme="spectrum"]) .chronologyRow:has(.listRecord[data-expanded]) .rowDot {margin:0;}
 
-:global(html[data-design-theme="spectrum"]) :global(.home-page) .rowRecords[data-calendar-surface="true"] .listRecord[data-expanded] {background:transparent;box-shadow:none;}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) .rowRecords:is([data-calendar-surface],[data-linked-calendar],[data-feature-surface]) .listRecord[data-expanded] {background:transparent;box-shadow:none;}
 :global(html[data-design-theme="spectrum"]) :global(.home-page) .rowRecords[data-calendar-surface="true"] {background:linear-gradient(110deg,color-mix(in srgb,var(--calendar-surface-color) 14%,var(--surface-card)),color-mix(in srgb,var(--calendar-surface-color) 4%,var(--surface-card)));}
 :global(html[data-design-theme="spectrum"][data-mode="dark"]) :global(.home-page) .rowRecords[data-calendar-surface="true"] {background:linear-gradient(90deg,color-mix(in srgb,var(--calendar-surface-color) 26%,var(--surface-card)) 0%,color-mix(in srgb,var(--calendar-surface-color) 12%,var(--surface-card)) 28%,var(--surface-card) 62%,var(--surface-card) 100%);}
+
+/* Functional cards pick up a quiet right-edge glow; calendar cards keep their left-edge tint. */
+:global(html[data-design-theme="spectrum"]) :global(.home-page) :is(.rowRecords,.listRecord)[data-feature-surface] {
+  --timeline-feature-color:var(--timeline-feature-light,#a294c4);
+  --timeline-feature-strength:24%;
+  background:linear-gradient(to left,color-mix(in srgb,var(--timeline-feature-color) var(--timeline-feature-strength),var(--surface-card)),var(--surface-card) 74%);
+}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) [data-feature-surface="food"] {--timeline-feature-light:#c984a6;--timeline-feature-dark:#cb8eae;}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) [data-feature-surface="drink"] {--timeline-feature-light:#759dc4;--timeline-feature-dark:#82a7c9;}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) :is([data-feature-surface="health"],[data-feature-surface="training"]) {--timeline-feature-light:#8c83bd;--timeline-feature-dark:#a296cf;}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) [data-feature-surface="tracker"] {--timeline-feature-light:#6b9d9d;--timeline-feature-dark:#83aaa7;}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) [data-feature-surface="cat"] {--timeline-feature-light:#bab077;--timeline-feature-dark:#bdaf79;}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) [data-feature-surface="person"] {--timeline-feature-light:#ad88b8;--timeline-feature-dark:#ba98c6;}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) [data-feature-surface="subscription"] {--timeline-feature-light:#969caf;--timeline-feature-dark:#a7aec6;}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) [data-feature-surface="media"] {--timeline-feature-light:#9488cb;--timeline-feature-dark:#a59ad6;}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) [data-feature-surface="chronicle"] {--timeline-feature-light:#a68cab;--timeline-feature-dark:#b19cba;}
+:global(html[data-design-theme="spectrum"][data-mode="dark"]) :global(.home-page) :is(.rowRecords,.listRecord)[data-feature-surface] {
+  --timeline-feature-color:var(--timeline-feature-dark,#a294c4);
+  --timeline-feature-strength:23%;
+}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) .listRecord[data-feature-surface] {
+  border-radius:12px;
+  box-shadow:none;
+}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) :is(.rowRecords[data-feature-surface],.rowRecords[data-linked-calendar]) .listRecord[data-expanded] > .listEntry {
+  padding-inline:0;
+}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) :is(.rowRecords[data-feature-surface],.rowRecords[data-linked-calendar]) .listDetails {
+  padding-inline:0;
+}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) .listRecord[data-feature-surface] > .listEntry {
+  padding-inline:10px;
+}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) .dateOnlyList:has(.listRecord[data-feature-surface]):not(:has(.listRecord:not([data-feature-surface]))) {
+  background:transparent;
+  padding:0;
+  min-height:0;
+  gap:4px;
+}

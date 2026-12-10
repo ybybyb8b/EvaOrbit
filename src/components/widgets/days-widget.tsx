@@ -8,8 +8,8 @@ import { useWidgetEnvironment, useWidgetResource, WidgetLink, WidgetStatus } fro
 import type { WidgetCardProps, WidgetConfigProps } from "./widget-types";
 import styles from "../personal-widget-stack.module.css";
 export function useWidgetDates() {
-  const { json } = useWidgetEnvironment();
-  return useWidgetResource(useCallback(() => json<ImportantDate[]>("/api/important-dates"),[json]));
+  const { json, cachedDays } = useWidgetEnvironment();
+  return useWidgetResource(useCallback(() => json<ImportantDate[]>("/api/important-dates"),[json]), cachedDays);
 }
 function DaysNumber({value}:{value:string}) {
   const match = value.match(/^([^0-9]*)([0-9][0-9,]*)([^0-9]*)$/);

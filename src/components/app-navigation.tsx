@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState,type ComponentType,type ComponentProps,type ReactNode} from "react";
 import { SortableNavigation } from "./sortable-navigation";
-import { useNavigationOrder } from "./navigation-order-provider";
+import { useNavigationOrderView } from "./navigation-order-provider";
 import { Menu4 } from "reicon-react";
 import {ReiconGlyph} from "./reicon-icons";
 import {Icon} from "./icons";
@@ -38,6 +38,7 @@ function navigationEntries(pathname:string, english:boolean, aiLabel:string, all
 }
 export function AppSidebar({pathname,LinkComponent:Link,allowedPaths,brandImage,footer,aiLabel="Parlor"}:{brandImage:ReactNode;footer?:ReactNode}&NavigationProps){
  const {english}=useLocale();
+ const sidebarOrder = useNavigationOrderView(true);
  return (
       <aside className="sidebar">
         <Link href="/" className="brand" aria-label={english ? "EvaOrbit Home" : "EvaOrbit 首页"}>
@@ -45,7 +46,7 @@ export function AppSidebar({pathname,LinkComponent:Link,allowedPaths,brandImage,
           <span><strong>EvaOrbit</strong><small>{english ? "MY QUIET SPACE" : "我的安静空间"}</small></span>
         </Link>
         <nav className="main-nav" aria-label={english ? "Main navigation" : "主导航"}>
-          <SortableNavigation entries={navigationEntries(pathname,english,aiLabel,allowedPaths)} LinkComponent={Link}/>
+          <SortableNavigation entries={navigationEntries(pathname,english,aiLabel,allowedPaths)} LinkComponent={Link} visibleOrder={sidebarOrder.order} onSaved={sidebarOrder.onSaved}/>
         </nav>
         <div className="sidebar-bottom">
           <Link aria-label={english?"Settings":"设置"} href="/settings" className={pathname.startsWith("/settings") ? "active" : ""}><ReiconGlyph name="settings"/><span>{english ? "Settings" : "设置"}</span></Link>
@@ -63,8 +64,7 @@ export function SpacesNavigation({pathname,LinkComponent:Link,allowedPaths,rende
   const spacesLayerRef = useRef<HTMLDivElement>(null);
   const spacesDrawerRef = useRef<HTMLElement>(null);
   const spacesDrawerMounted = spacesDrawerPhase !== "closed";
-  const {refresh:refreshNavigation}=useNavigationOrder();
-  useEffect(()=>{if(spacesDrawerPhase==="opening"){const id=window.setTimeout(()=>void refreshNavigation(),0);return()=>window.clearTimeout(id);}},[spacesDrawerPhase,refreshNavigation]);
+  const drawerOrder = useNavigationOrderView(spacesDrawerMounted);
   const openSpacesDrawer = useCallback(() => {
     setSpacesDrawerSide(pathname === "/" && document.documentElement.dataset.designTheme === "spectrum" ? "left" : "right");
     setSpacesDrawerPhase((phase) => phase === "closed" || phase === "closing" ? "opening" : phase);
@@ -149,7 +149,7 @@ export function SpacesNavigation({pathname,LinkComponent:Link,allowedPaths,rende
         <aside ref={spacesDrawerRef} className="space-drawer" role="dialog" aria-modal="true" aria-label={english ? "All spaces" : "总览"} tabIndex={-1} onTransitionEnd={finishSpacesDrawerClose}>
           <header><strong>{english ? "All Spaces" : "总览"}</strong><button type="button" aria-label={english ? "Close spaces" : "关闭空间导航"} onClick={closeSpacesDrawer}><Icon name="close" /></button></header>
           <nav aria-label={english ? "All spaces" : "总览"}>
-            <SortableNavigation key={spacesDrawerPhase==="closing"?"closing":"open"} entries={navigationEntries(pathname,english,aiLabel,allowedPaths,true)} LinkComponent={Link} onNavigate={closeSpacesDrawer}/>
+            <SortableNavigation key={spacesDrawerPhase==="closing"?"closing":"open"} entries={navigationEntries(pathname,english,aiLabel,allowedPaths,true)} LinkComponent={Link} onNavigate={closeSpacesDrawer} visibleOrder={drawerOrder.order} onSaved={drawerOrder.onSaved}/>
             <section className="navigation-settings"><Link href="/settings" className={pathname.startsWith("/settings") ? "active" : ""} aria-current={pathname.startsWith("/settings") ? "page" : undefined} onClick={closeSpacesDrawer}><ReiconGlyph name="settings"/><strong>{english ? "Settings" : "设置"}</strong></Link></section>
           </nav>
         </aside>

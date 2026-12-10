@@ -76,7 +76,7 @@ function LocalNavigationPreferences({account, children}: {account:LocalAccount|n
     if (!account) return Promise.reject(new Error("Sign in to save navigation preferences"));
     return platform.settingsConfiguration(account, path, init);
   }, [account]);
-  return <NavigationOrderProvider enabled={Boolean(account)} request={request}>{children}</NavigationOrderProvider>;
+  return <NavigationOrderProvider cacheScope={account ? `native:${account.accountId}` : null} enabled={Boolean(account)} request={request}>{children}</NavigationOrderProvider>;
 }
 
 function App() {

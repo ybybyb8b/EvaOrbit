@@ -38,12 +38,45 @@ html[data-design-theme="spectrum"] .page > nav:has(> a[href="/food"]) > a[href="
 html[data-design-theme="spectrum"] .page > nav:has(> a[href="/food"]) > a:is(:hover,:focus-visible) {filter:brightness(1.025);}
 html[data-design-theme="spectrum"] .page > nav:has(> a[href="/food"]) > a > .feature-icon {color:currentColor;}
 
+html[data-design-theme="spectrum"][data-mode] .drink-history-page .drink-record-list {padding:0;gap:7px;background:transparent;}
+
+/* Food & Drink lists share the same frosted surface, with no luminous rim. */
+html[data-design-theme="spectrum"] :is(
+  .food-page .food-log-list > .food-log-card,
+  .drink-history-page .drink-record-list > .drink-record-card,
+  .food-places-page .food-place-list > .food-place-row,
+  .food-library-page .food-library-card
+) {
+  --food-frost-light:rgb(255 255 255 / .74);
+  --food-frost-base:#ecebf0;
+  --food-frost-tint:var(--food-record-tint-light,#e1dbea);
+  --food-frost-shadow:rgb(27 30 38 / .045);
+  background:
+    linear-gradient(153deg,var(--food-frost-light),transparent 66%),
+    linear-gradient(109deg,var(--food-frost-base) 16%,var(--food-frost-tint));
+  box-shadow:0 2px 8px var(--food-frost-shadow);
+  border:0;
+  border-radius:16px;
+}
+html[data-design-theme="spectrum"][data-mode="dark"] :is(
+  .food-page .food-log-list > .food-log-card,
+  .drink-history-page .drink-record-list > .drink-record-card,
+  .food-places-page .food-place-list > .food-place-row,
+  .food-library-page .food-library-card
+) {
+  --food-frost-light:rgb(230 235 248 / .085);
+  --food-frost-base:#303135;
+  --food-frost-tint:var(--food-record-tint-dark,#383341);
+  --food-frost-shadow:rgb(0 0 0 / .14);
+}
+
+/* Keep the material constant; tint follows the list, not the individual item. */
+html[data-design-theme="spectrum"] .drink-history-page {--food-record-tint-light:#d7e3ee;--food-record-tint-dark:#2d3946;}
+html[data-design-theme="spectrum"] .food-places-page {--food-record-tint-light:#d8e7e5;--food-record-tint-dark:#2b3b3e;}
+html[data-design-theme="spectrum"] .food-library-page {--food-record-tint-light:#eadde3;--food-record-tint-dark:#42333c;}
+
 /* Lead cards inherit the same light-field vocabulary as the Health overview. */
 html[data-design-theme="spectrum"] :is(
-  .food-page .food-log-list > .food-log-card:first-child,
-  .drink-history-page .drink-record-list > .drink-record-card:first-child,
-  .food-places-page .food-place-list > .food-place-row:first-child,
-  .food-library-page > div > ul > li:first-child,
   .health-page[data-view="weight"] .weight-overview,
   .health-page[data-view="cycle"] :is(.period-overview,.period-empty),
   .health-page[data-view="training"] .training-plan-card,
@@ -63,15 +96,12 @@ html[data-design-theme="spectrum"] :is(
   box-shadow:none;
 }
 html[data-design-theme="spectrum"] :is(
-  .drink-history-page .drink-record-list > .drink-record-card:first-child,
   .health-page[data-view="cycle"] :is(.period-overview,.period-empty)
 ) {--sp-content-pigment:var(--sp-content-lilac);--sp-content-origin:95% 92%;animation-delay:-8s;}
 html[data-design-theme="spectrum"] :is(
-  .food-places-page .food-place-list > .food-place-row:first-child,
   .health-page[data-view="training"] .training-plan-card
 ) {--sp-content-pigment:var(--sp-content-mist);--sp-content-origin:100% 0%;animation-delay:-14s;}
 html[data-design-theme="spectrum"] :is(
-  .food-library-page > div > ul > li:first-child,
   .health-page[data-view="energy"] .daily-energy-primary
 ) {--sp-content-pigment:var(--sp-content-blue);--sp-content-origin:5% 100%;animation-delay:-4s;}
 
@@ -121,10 +151,6 @@ html[data-design-theme="spectrum"] .health-page .weight-range-tabs > button:focu
 
 @media(prefers-reduced-motion:reduce) {
   html[data-design-theme="spectrum"] :is(
-    .food-page .food-log-list > .food-log-card:first-child,
-    .drink-history-page .drink-record-list > .drink-record-card:first-child,
-    .food-places-page .food-place-list > .food-place-row:first-child,
-    .food-library-page > div > ul > li:first-child,
     .health-page[data-view="weight"] .weight-overview,
     .health-page[data-view="cycle"] :is(.period-overview,.period-empty),
     .health-page[data-view="training"] .training-plan-card,

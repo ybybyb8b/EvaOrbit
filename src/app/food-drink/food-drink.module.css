@@ -56,3 +56,42 @@
   .recordTime span { font-size:10px; overflow-wrap:anywhere; }
   .recordBody h3 { font-size:16px; }
 }
+
+/* The Spectrum landing page gives the destinations more weight than the limits heading. */
+:global(html[data-design-theme="spectrum"]) .destinations > a {
+  min-height:60px;
+  padding:10px 13px;
+}
+:global(html[data-design-theme="spectrum"]) .destinations > a > :global(.feature-icon) {
+  width:36px;
+  height:36px;
+}
+:global(html[data-design-theme="spectrum"]) .destinations > a > span:last-child {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+:global(html[data-design-theme="spectrum"]) .brief { margin-bottom:18px; }
+/* Keep the heading and all limit rows inside one tinted card. */
+:global(html[data-design-theme="spectrum"]) .limits {
+  --limit-panel-tint:#b9abd0;
+  --limit-panel-amount:27%;
+  padding:5px 12px 9px;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--limit-panel-tint) var(--limit-panel-amount),var(--surface-card)),var(--surface-card) 97%);
+}
+:global(html[data-design-theme="spectrum"][data-mode="dark"]) .limits {
+  --limit-panel-tint:#8b769e;
+  --limit-panel-amount:20%;
+}
+:global(html[data-design-theme="spectrum"]) .limits > :global(.section-heading) {
+  align-items:center;
+  margin:0 0 2px;
+}
+:global(html[data-design-theme="spectrum"]) .limits > :global(.section-heading) > h2 {
+  margin:0;
+  font-size:15px;
+  line-height:1.25;
+}
+:global(html[data-design-theme="spectrum"]) .limits > :global(.section-heading) > button {
+  min-height:44px;
+  padding:0 2px;
+}

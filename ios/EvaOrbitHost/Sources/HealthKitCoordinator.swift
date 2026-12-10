@@ -227,10 +227,20 @@ final class HealthKitCoordinator {
             while true {
                 do {
                     let authorizationEpoch = self.store.metadata("readAuthorizationEpoch") ?? "unversioned"
-                    let delta = try await self.healthKit.anchoredReadDelta(for: metric, encodedAnchor: self.store.readAnchor(for: metric))
+                    let anchor = try self.store.readAnchor(for: metric)
+                    let delta = try await self.healthKit.anchoredReadDelta(for: metric, encodedAnchor: anchor)
+                    if metric == .sleep {
+                        HealthDiagnostics.log("metric=sleep query=success mode=(anchor == nil ? "initial" : "incremental") added=(delta.added.count) deleted=(delta.deletedUUIDs.count)")
+                    }
                     // Policy may have changed while the HealthKit query was running.
                     if HealthReadMetric.enabled(in: self.store).contains(metric) { try self.store.commitReadDelta(metric: metric, delta: delta, authorizationEpoch: authorizationEpoch) }
-                } catch { self.recordError(error); succeeded = false }
+                } catch {
+                    if metric == .sleep {
+                        HealthDiagnostics.log("metric=sleep query-or-queue=failed code=((error as NSError).code)")
+                    }
+                    self.recordError(error)
+                    succeeded = false
+                }
                 self.stateLock.lock()
                 if self.readNeedsResync.remove(metric) != nil { self.stateLock.unlock(); continue }
                 self.readSyncing.remove(metric)

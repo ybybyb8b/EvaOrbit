@@ -154,7 +154,7 @@ export function FoodLibraryView(){
       const basis=item.servingKcal!==null||item.referenceType==="per_serving"?"每份":item.referenceType==="per_100g"?"每 100 克":"每 100 毫升";
       const owner=places.find(place=>place.id===item.foodPlaceId);
       const context=[item.brand,t(categoryLabels[item.category]),item.foodPlaceId?(owner?[owner.name,owner.branch].filter(Boolean).join(" · "):t("店铺食品")):""].filter(Boolean).join(" · ");
-      return <li className={styles.row} key={item.id}>
+      return <li className={`food-library-card ${styles.row}`} key={item.id}>
         <button type="button" className={styles.copy} disabled={saving} onClick={() => openEdit(item)} aria-label={`${t("编辑食品")} ${item.name}`}>
           <span className={styles.identity}><strong className="user-content">{item.name}</strong><span className={`user-content ${styles.meta}`}>{context}</span>{item.defaultPortion&&<span className={`user-content ${styles.portion}`}>{item.defaultPortion}</span>}</span>
           <span className={styles.energy}>{kcal!==null?<><strong>{Number(kcal.toFixed(1))}<span> kcal</span></strong><small>{t(basis)}</small></>:<small>{t("未填热量")}</small>}{item.dataSource==="estimated"&&<small className={styles.estimate}>{t("估算")}</small>}</span>

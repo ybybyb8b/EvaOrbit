@@ -10,8 +10,8 @@ import styles from "./navigation-order.module.css";
 
 type DragPreview = { id:string; left:number; top:number; width:number; height:number; font:string; color:string; padding:string; gap:string; iconSize:number };
 type Entry = { href: string; label: string; active: boolean; content: ReactNode };
-export function SortableNavigation({ entries, LinkComponent: Link, onNavigate }: {
-  entries: Entry[]; LinkComponent: ComponentType<NavigationLinkProps>; onNavigate?: () => void;
+export function SortableNavigation({ entries, LinkComponent: Link, onNavigate, visibleOrder, onSaved }: {
+  entries: Entry[]; LinkComponent: ComponentType<NavigationLinkProps>; onNavigate?: () => void; visibleOrder?: string[]; onSaved?: (order: string[]) => void;
 }) {
   const { english } = useLocale(), preferences = useNavigationOrder(), instructions = useId();
   const [draft, setDraft] = useState<string[] | null>(null), [busy, setBusy] = useState(false);
@@ -39,7 +39,8 @@ export function SortableNavigation({ entries, LinkComponent: Link, onNavigate }:
     window.addEventListener("blur", cancel);
     return () => { window.removeEventListener("blur", cancel); if (frame.current !== null) cancelAnimationFrame(frame.current); };
   }, [finishDrag]);
-  const ordered = (draft ?? preferences.order).map(id => entries.find(entry => entry.href === id)).filter((entry): entry is Entry => Boolean(entry));
+  const currentOrder = visibleOrder ?? preferences.order;
+  const ordered = (draft ?? currentOrder).map(id => entries.find(entry => entry.href === id)).filter((entry): entry is Entry => Boolean(entry));
   const orderKey = ordered.map(entry => entry.href).join("|");
   useLayoutEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -62,7 +63,7 @@ export function SortableNavigation({ entries, LinkComponent: Link, onNavigate }:
       void preferences.refresh();
       return;
     }
-    setDraft([...preferences.order]);
+    setDraft([...currentOrder]);
     setMessage(english ? "Drag a handle, or focus it and use ↑ / ↓. Save when finished." : "拖动手柄，或聚焦手柄后按 ↑ / ↓。完成后保存。");
     void preferences.refresh();
   };
@@ -90,7 +91,8 @@ export function SortableNavigation({ entries, LinkComponent: Link, onNavigate }:
     if (!draft || busy) return;
     setBusy(true);
     try {
-      await preferences.save(draft);
+      const confirmed = await preferences.save(draft);
+      onSaved?.(confirmed);
       setDraft(null); setMessage(english ? "Order saved to your account." : "顺序已保存到账号。");
     } catch {
       setMessage(english ? "Could not save. Check your connection and try Save again." : "未能保存，请检查网络后再次点保存。");

@@ -307,6 +307,9 @@ final class HealthLocalStore {
                 try setMetadataUnlocked("lastLocalSync", value: HealthDateFormatter.iso8601.string(from: now))
                 try setMetadataUnlocked("lastError", value: "")
                 try execute("COMMIT")
+                if metric == .sleep {
+                    HealthDiagnostics.log("metric=sleep queue=committed upserts=(added.count) deletes=(delta.deletedUUIDs.count)")
+                }
             } catch { try? execute("ROLLBACK"); throw error }
         }
     }

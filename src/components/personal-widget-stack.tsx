@@ -11,7 +11,7 @@ import { widgetDefinition } from "./widgets/widget-registry";
 import styles from "./personal-widget-stack.module.css";
 
 export function PersonalWidgetStack({ cacheScope, environment }: { cacheScope: string; environment: WidgetEnvironment }) {
-  return <WidgetProvider key={cacheScope} environment={environment}><WidgetStack key={cacheScope} cacheScope={cacheScope}/></WidgetProvider>;
+  return <WidgetProvider key={cacheScope} cacheScope={cacheScope} environment={environment}><WidgetStack key={cacheScope} cacheScope={cacheScope}/></WidgetProvider>;
 }
 function WidgetStack({ cacheScope }: { cacheScope: string }) {
   const { english } = useLocale(), environment = useWidgetEnvironment();

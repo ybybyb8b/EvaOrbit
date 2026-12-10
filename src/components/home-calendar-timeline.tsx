@@ -239,7 +239,8 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     return <span className={capsuleStyles.entryCopy}>
       <span className={capsuleStyles.listSource}>{english ? source.en : source.zh}{mealLabel && dishes && <> · {mealLabel}</>}{tentative ? english ? " · Tentative" : " · 待定" : ""}</span>
       <strong className="user-content">{dishes || titleFor(item, english)}</strong>
-      {time && <small>{time}{overlap && <> · {overlap}</>}</small>}
+      {time && <small>{time}</small>}
+      {overlap}
     </span>;
   }
 
