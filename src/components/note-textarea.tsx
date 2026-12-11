@@ -13,12 +13,14 @@ export function NoteTextarea({value,defaultValue,onInput,onFocus,...props}:Omit<
   useLayoutEffect(()=>{resize(input.current);},[value,defaultValue]);
   useLayoutEffect(()=>{
     const element=input.current;if(!element)return;
-    let width=-1;
+    let width=element.clientWidth,frame=0;
     const observer=new ResizeObserver(()=>{
       if(element.clientWidth===width)return;
-      width=element.clientWidth;resize(element);
+      width=element.clientWidth;
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>resize(element));
     });
-    observer.observe(element);return()=>observer.disconnect();
+    observer.observe(element);return()=>{observer.disconnect();cancelAnimationFrame(frame);};
   },[]);
   return <textarea {...props} ref={input} rows={1} data-note-input value={value} defaultValue={defaultValue}
     onInput={event=>{resize(event.currentTarget);onInput?.(event);}}

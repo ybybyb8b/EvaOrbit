@@ -12,7 +12,16 @@ export function createFoodLocalReader(load:(kind:FoodResourceKind,key:string)=>P
     const respond=(data:unknown)=>new Response(JSON.stringify(data??{error:"This record no longer exists"}),{status:data===null?404:200,headers:{"Content-Type":"application/json"}});
     const detail=/^\/api\/food\/places\/([1-9][0-9]*)$/.exec(url.pathname),item=/^\/api\/food\/library\/([1-9][0-9]*)$/.exec(url.pathname);
     if(detail)return respond(await get("place",detail[1]));
-    if(item)return respond(await get("item",item[1]));
+    if(item){
+      try{return respond(await get("item",item[1]));}
+      catch(error){
+        init?.signal?.throwIfAborted();
+        const catalog=await get("catalog","current") as FoodCatalogSnapshot;
+        const saved=catalog.library.find(row=>row.id===Number(item[1]));
+        if(saved)return respond(saved);
+        throw error;
+      }
+    }
     if(!["/api/food/places","/api/food/library","/api/food/catalog"].includes(url.pathname))throw new Error("Local Food reader refused this path");
     const catalog=await get("catalog","current") as FoodCatalogSnapshot,q=(params.get("q")??"").trim().toLocaleLowerCase();
     if(url.pathname==="/api/food/places"){

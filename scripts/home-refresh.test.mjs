@@ -26,7 +26,7 @@ function fixture(local = true) {
     "@/lib/journal-emotions": { journalEmotions: [], journalMoodLabel: () => null },
     "@/lib/theme-runtime": { subscribeDesignTheme: () => () => {}, readDesignTheme: () => "vintage" },
     "@/lib/timeline": { periodDayForDate: () => null },
-    "@/lib/time": { EVAORBIT_TIME_ZONE: "Asia/Shanghai", shiftDate },
+    "@/lib/time": { EVAORBIT_TIME_ZONE: "Asia/Shanghai", dateInEvaOrbit: () => date, shiftDate },
     "@/lib/home-day": { homeActivitySentence: () => null },
     "@/lib/home-cache": { readHomeSnapshot: async (_, url, signal) => {
       requests.push({ url, signal });
@@ -42,6 +42,7 @@ function fixture(local = true) {
   function succeed() { read = async url => url.startsWith("/api/home-day") ? {...day,date:new URL(url,"https://eo.test").searchParams.get("date")} : {...summary,month:new URL(url,"https://eo.test").searchParams.get("month")}; }
   render(); succeed();
   return { render, nodes, requests, refresh: () => refresh(), succeed, read: fn => { read = fn; },
+    tasks: () => nodes().find(node => Array.isArray(node.props.tasks))?.props.tasks,
     alerts: () => nodes().filter(node => node.props.role === "alert").map(node => node.props.children),
   };
 }
@@ -105,4 +106,15 @@ test("an aborted historical refresh cannot overwrite a newer success with an err
   assert.equal(f.requests[0].signal.aborted, true);
   reject(new Error("Late failure")); await pending; f.render();
   assert.deepEqual(f.alerts(), []);
+});
+
+test("Home shows freshly completed tasks even when the month refresh fails", async () => {
+  const f = fixture();
+  const completed = {id: 1, title: "Finished in Tasks", completed: true, completedOn: "2026-10-17", dueDate: null};
+  f.read(async url => {
+    if (url.startsWith("/api/home-day")) return {date: "2026-10-17", events: [], tasks: [completed], calendarInterpretation: {categories: [], rules: []}};
+    throw new TypeError("Month unavailable");
+  });
+  await f.refresh(); f.render();
+  assert.deepEqual(f.tasks(), [completed]);
 });

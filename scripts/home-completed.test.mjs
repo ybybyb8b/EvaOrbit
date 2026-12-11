@@ -61,7 +61,7 @@ test("Home reads actual completion dates across modules, persists them, excludes
    const timed=add('Timed laundry','2026-11-08','21:30');
    const todayTask=add('Due today','2026-11-09');
    const future=add('Future','2026-11-10');
-   add('No date',null);
+   const undated=add('No date',null);
    const ids=day=>day.tasks.map(t=>t.id).sort((a,b)=>a-b);
    assert.deepEqual(ids(await getHomeDayOverview()),[older.id,dateOnly.id,timed.id]);
    assert.deepEqual(ids(await read('2026-11-09')),[todayTask.id],'future views remain scoped to their own day');
@@ -91,6 +91,11 @@ test("Home reads actual completion dates across modules, persists them, excludes
    assert.equal(db.getTask(dateOnly.id).completedOn,null);
    assert.equal((await read(webDay.date)).tasks.find(t=>t.id===dateOnly.id)?.completed,false);
    assert.equal(db.getTask(dateOnly.id).dueDate,'2026-11-08');
+   await updateTask(undated.id,{completed:true});
+   await updateTask(future.id,{completed:true});
+   const snapshot=await read(webDay.date);
+   for(const task of [undated,future])assert.equal(snapshot.tasks.filter(row=>row.id===task.id&&row.completed&&row.completedOn===webDay.date).length,1);
+   assert.equal((await read('2026-11-10')).tasks.some(task=>task.id===future.id),false,'finishing early puts the task on the completion day, not the upcoming deadline');
   `],{encoding:"utf8",env:{...process.env,EVAORBIT_DATA_BACKEND:"sqlite",EVAORBIT_SQLITE_PATH:path.join(directory,"test.db"),VERCEL:""}});
   assert.equal(result.status,0,result.stderr||result.stdout);
  }finally{rmSync(directory,{recursive:true,force:true,maxRetries:5,retryDelay:50});}

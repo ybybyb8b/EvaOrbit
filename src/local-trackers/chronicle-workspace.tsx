@@ -5,11 +5,12 @@ import {createContext,useContext,useCallback,useEffect,useState,type ComponentPr
 import {ChronicleView} from "@/app/chronicle/chronicle-view";
 import {ChronicleDetailContent} from "@/app/chronicle/[id]/chronicle-detail-view";
 import {ChronicleDataProvider,type ChronicleRead} from "@/components/chronicle-data-context";
-import {OnlineForms as FormPreview,useOnlineReader,onlineBusinessChanged} from "./online-business";
+import {OnlineForms as FormPreview,useOnlineReader,useVisitedDetail,onlineBusinessChanged} from "./online-business";
 import {LocalDownloadStatus} from "./download-status";
 import {ErrorNotice} from "@/components/error-notice";
 import {PageLoading} from "@/components/page-loading";
 import {readChronicleSnapshot,type ChronicleReadonlySnapshot} from "@/lib/chronicle-readonly";
+import type {ChronicleEntry} from "@/lib/types";
 import type {LocalAccount,TrackerPlatform} from "./platform";
 
 const Navigate=createContext<(path:string)=>void>(()=>{});
@@ -27,11 +28,13 @@ export function ChronicleWorkspace({account,platform}:{account:LocalAccount;plat
   },[account,platform]);
   const read=useOnlineReader(useCallback<ChronicleRead>(async(path,init)=>{if(!snapshot)throw new Error("Chronicle is not downloaded");return readChronicleSnapshot(snapshot,path,init);},[snapshot]));
   function navigate(path:string){const match=/^\/chronicle(?:\/([1-9][0-9]*))?$/.exec(path);if(!match){setError("This page is not available in the offline preview");return;}setId(match[1]?Number(match[1]):null);window.scrollTo(0,0);}
-  const item=snapshot?.items.find(item=>item.id===id);
+  const cachedItem=snapshot?.items.find(item=>item.id===id);
+  const visited=useVisitedDetail<ChronicleEntry>(id!==null&&!cachedItem&&!snapshot?.complete&&(snapshot||!busy)?`/api/chronicle/${id}`:null,snapshot?.capturedAt);
+  const item=cachedItem??visited.data;
   return <><LocalBackAction onBack={id!==null?()=>navigate("/chronicle"):undefined}/><div className="page local-chronicle-status"><LocalDownloadStatus module="Chronicle" capturedAt={snapshot?.capturedAt} busy={busy} error={error} complete={snapshot?.complete} refresh={()=>window.dispatchEvent(new Event("eo:chronicle-refresh"))}/>{error&&<ErrorNotice>{error}</ErrorNotice>}</div>
-    {!snapshot?busy?<PageLoading title="纪事" englishTitle="Chronicle"/>:<div className="page"><p>Chronicle has not been downloaded. Connect and refresh to make it available offline.</p></div>:<Navigate.Provider value={navigate}><ChronicleDataProvider read={read} Link={LocalChronicleLink} complete={snapshot.complete}><FormPreview>
+    {!snapshot&&busy?<PageLoading title="纪事" englishTitle="Chronicle"/>:<Navigate.Provider value={navigate}><ChronicleDataProvider read={read} Link={LocalChronicleLink} complete={snapshot?.complete??false}><FormPreview>
 
-      {id===null?<ChronicleView initial={snapshot.items}/>:item?<ChronicleDetailContent key={item.id} initial={item} onDeleted={()=>navigate("/chronicle")}/>:<div className="page"><p>This entry is not in the downloaded snapshot.</p></div>}
+      {id===null?snapshot?<ChronicleView initial={snapshot.items}/>:<div className="page"><p>Chronicle has not been downloaded. Connect and refresh to make it available offline.</p></div>:item?<ChronicleDetailContent key={item.id} initial={item} onDeleted={()=>navigate("/chronicle")}/>:visited.busy?<PageLoading/>:<div className="page"><p>{visited.error??"This entry is not in the downloaded snapshot."}</p></div>}
     </FormPreview></ChronicleDataProvider></Navigate.Provider>}
   </>;
 }

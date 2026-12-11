@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { Icon } from "@/components/icons";
+import { ReiconGlyph } from "@/components/reicon-icons";
 import { useLocale } from "@/components/locale-controller";
 import { appendTrainingVideos, libraryVideoKey, trainingLibraryNameKey, type LibraryVideo } from "@/lib/training-library";
 import type { TrainingVideoRef } from "@/lib/types";
 import { TrainingVideoField } from "./training-video-field";
 import styles from "./training-library.module.css";
 
-export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit}:{videos:LibraryVideo[];query:string;existing?:TrainingVideoRef[];onAdd?:(items:TrainingVideoRef[])=>void;onEdit?:(video:LibraryVideo)=>void}) {
+export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit,onManageTeachers}:{videos:LibraryVideo[];query:string;existing?:TrainingVideoRef[];onAdd?:(items:TrainingVideoRef[])=>void;onEdit?:(video:LibraryVideo)=>void;onManageTeachers?:()=>void}) {
   const {english}=useLocale();
   const [group,setGroup]=useState("*");
   const [selected,setSelected]=useState<LibraryVideo[]>([]);
@@ -20,10 +21,15 @@ export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit}:{video
   const occupied=new Set(existing.map(video=>libraryVideoKey(video.url)));
   const capacity=Math.max(0,8-existing.length);
   const picked=selected.filter(video=>!occupied.has(video.url)).slice(0,capacity);
-  return <>
-    {groups.length>0&&<div className={styles.videoGroups} role="group" aria-label={english?"Filter by teacher":"按老师筛选"}>
+  const teacherTags=groups.length>0&&<div className={styles.videoGroups} role="group" aria-label={english?"Filter by teacher":"按老师筛选"}>
       {[["*",english?"All":"全部"],...groups].map(([key,name])=><button type="button" className="text-button" key={key} aria-pressed={group===key} onClick={()=>setGroup(key)}>{name}</button>)}
-    </div>}
+  </div>;
+  const manageTeachers=english?"Manage teachers":"管理老师";
+  return <>
+    {onManageTeachers?<div className={styles.videoToolbar}>
+      {teacherTags}
+      <button type="button" className={"icon-button "+styles.teacherManagerTrigger} aria-label={manageTeachers} title={manageTeachers} onClick={onManageTeachers}><ReiconGlyph name="people" /></button>
+    </div>:teacherTags}
     {list.length>0?<div className="training-workout-options" role="group" aria-label={english?"Training videos":"跟练视频"}>
       {list.map(video=>{
         const added=occupied.has(video.url);

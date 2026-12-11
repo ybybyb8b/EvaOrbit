@@ -24,8 +24,8 @@ import {DrinkRecordEditor} from "@/app/drinks/drink-ui";
 import {PageLogAction} from "@/components/bottom-log-core";
 import {OnlineForms as FormPreview,useOnlineBusiness,onlineBusinessChanged} from "./online-business";
 import {dateInEvaOrbit} from "@/lib/time";
-import {foodRecordDisplay} from "@/lib/food-record-display";
 import {drinkRecordName} from "@/lib/drink-display";
+import {readLocalBusiness} from "@/lib/business-request";
 import type {DrinkType} from "@/lib/types";
 import type {FoodReadonlySnapshot} from "@/lib/food-readonly";
 import type {LocalAccount,TrackerPlatform} from "./platform";
@@ -51,15 +51,15 @@ export function FoodWorkspace({account,platform}:{account:LocalAccount;platform:
     try{
       const cached=await platform.foodSnapshot(account);
       if(signal.aborted)return;
-      if(cached){setSnapshot(cached);setDate(current=>current>cached.window.to?cached.window.to:current);}
+      if(cached)setSnapshot(cached);
       if(cached&&!refresh){setError("");return;}
       const fresh=await platform.foodSnapshot(account,true);
       if(signal.aborted)return;
-      if(fresh){setSnapshot(fresh);setDate(current=>current>fresh.window.to?fresh.window.to:current);setError("");}
+      if(fresh){setSnapshot(fresh);setError("");}
       else if(!cached)setError("Food & Drink has not been downloaded. Connect after the read-only API is available.");
     }catch(reason){if(!signal.aborted)setError(reason instanceof Error?reason.message:"Could not refresh Food & Drink. Cached data is preserved.");}
     finally{if(!signal.aborted)setLoading(false);}
-  },[account,platform,setLoading,setSnapshot,setDate,setError]);
+  },[account,platform]);
   useEffect(()=>{
     const controller=new AbortController();let running=false;
     const refresh=(event?:Event)=>{const detail=(event as CustomEvent|undefined)?.detail;if(event?.type===onlineBusinessChanged&&detail?.accountId!==account.accountId)return;if(!running){running=true;return load(controller.signal,!(detail?.snapshotUpdated&&detail?.resource==="food")).finally(()=>{running=false;});}};
@@ -68,23 +68,53 @@ export function FoodWorkspace({account,platform}:{account:LocalAccount;platform:
     return()=>{stopPullRefresh();controller.abort();window.removeEventListener(onlineBusinessChanged,refresh);window.removeEventListener("online",refresh);window.removeEventListener("evaorbit:native-active",refresh);};
   },[load,account.accountId]);
   const q=query.trim().toLocaleLowerCase();
-  const historyKey=JSON.stringify([section,date,meal,drinkType,query,navigator.onLine,snapshot?.capturedAt]);
+  const inWindow=Boolean(snapshot&&date>=snapshot.window.from&&date<=snapshot.window.to);
+  const hasDay=Boolean(inWindow&&snapshot?.window.foodComplete);
+  const foodHistory=section==="food",drinkHistory=section==="drink";
+  const baseParams=new URLSearchParams(foodHistory?{date}:{});
+  const historyBase=`/api/${foodHistory?"food":"drinks"}/logs?${baseParams}`;
+  if(foodHistory&&meal)baseParams.set("mealType",meal);
+  if(drinkHistory&&drinkType)baseParams.set("drinkType",drinkType);
+  if(query.trim())baseParams.set("q",query.trim());
+  const historyKey=`/api/${foodHistory?"food":"drinks"}/logs?${baseParams}`;
+  const filterFood=useCallback((row:FoodLog)=>(!meal||row.mealType===meal)&&(!q||[row.title,row.description,row.foodPlaceName,...(row.foodDishes??[]).map(dish=>dish.name)].some(value=>value?.toLocaleLowerCase().includes(q))),[meal,q]);
+  const filterDrink=useCallback((row:DrinkLog)=>(!drinkType||row.drinkType===drinkType)&&(!q||[drinkRecordName(row),row.name,row.customName,row.notes,row.foodPlaceName,row.foodPlaceCity,row.foodPlaceLocation,row.foodPlaceBranch].some(value=>value?.toLocaleLowerCase().includes(q))),[drinkType,q]);
   useEffect(()=>{
-    if(!onlineBusiness||!["food","drink"].includes(section))return;
-    if(!navigator.onLine&&(section==="drink"||snapshot&&date>=snapshot.window.from&&date<=snapshot.window.to))return;
-    const controller=new AbortController(),params=new URLSearchParams();
-    if(section==="food"){params.set("date",date);if(meal)params.set("mealType",meal);}else if(drinkType)params.set("drinkType",drinkType);
-    if(query.trim())params.set("q",query.trim());
-    void request(`/api/${section==="food"?"food":"drinks"}/logs?${params}`,{signal:controller.signal}).then(async response=>{if(!response.ok)throw new Error("Could not load this history. Downloaded records are preserved.");const rows=await response.json();if(!controller.signal.aborted){setHistory({key:historyKey,...(section==="food"?{foods:rows}:{drinks:rows})});setResourceError("");}}).catch(reason=>{if(!controller.signal.aborted&&!snapshot)setResourceError(String(reason));});
+    if(!onlineBusiness||!foodHistory&&!drinkHistory)return;
+    const controller=new AbortController(),{signal}=controller;
+    const fallback=async()=>{
+      if(foodHistory&&hasDay)return Response.json(snapshot!.foods.filter(row=>dateInEvaOrbit(new Date(row.occurredAt))===date&&filterFood(row)));
+      throw new Error("This history has not been downloaded.");
+    };
+    async function loadHistory(){
+      try{
+        const response=await readLocalBusiness(request,fallback,navigator.onLine,historyKey,{signal}).catch(async error=>{
+          if(signal.aborted||historyKey===historyBase)throw error;
+          const cache={signal,cacheOnly:true};
+          const response=await request(historyBase,cache);
+          if(!response.ok)throw error;
+          return foodHistory?Response.json((await response.json() as FoodLog[]).filter(filterFood)):Response.json((await response.json() as DrinkLog[]).filter(filterDrink));
+        });
+        if(!response.ok)throw new Error("Could not load this history. Downloaded records are preserved.");
+        const rows=await response.json();
+        if(!signal.aborted)setHistory({key:historyKey,...(foodHistory?{foods:rows}:{drinks:rows})});
+      }catch{
+        if(!signal.aborted)setHistory(current=>current?.key===historyKey?null:current);
+      }
+    }
+    void loadHistory();
     return()=>controller.abort();
-  },[onlineBusiness,request,section,date,meal,drinkType,query,historyKey,snapshot]);
-  const foods=(history?.key===historyKey?history.foods:undefined)??snapshot?.foods.filter(row=>dateInEvaOrbit(new Date(row.occurredAt))===date&&(!meal||row.mealType===meal)&&(!q||[foodRecordDisplay(row).title,row.description,row.foodPlaceName??""].some(value=>value.toLocaleLowerCase().includes(q))))??[];
-  const drinks=(history?.key===historyKey?history.drinks:undefined)??snapshot?.drinks.filter(row=>(!drinkType||row.drinkType===drinkType)&&(!q||[drinkRecordName(row),row.notes,row.foodPlaceName??""].some(value=>value.toLocaleLowerCase().includes(q))))??[];
+  },[onlineBusiness,request,foodHistory,drinkHistory,date,hasDay,historyBase,historyKey,snapshot,filterFood,filterDrink]);
+  const visited=history?.key===historyKey?history:undefined;
+  const foods=visited?.foods??snapshot?.foods.filter(row=>dateInEvaOrbit(new Date(row.occurredAt))===date&&filterFood(row))??[];
+  const drinks=visited?.drinks??snapshot?.drinks.filter(filterDrink)??[];
+  const foodEmpty=visited?.foods||hasDay?"No matching records.":inWindow?"No matching records in the partial download.":"This date has not been downloaded. Connect to load it.";
+  const drinkEmpty=visited?.drinks?"No matching records.":snapshot?"No matching records in the recent download.":"No downloaded records.";
   function LocalLink({href,children,...props}:FoodLinkProps){return <a {...props} href={href} onClick={event=>{event.preventDefault();const place=/^\/food\/places\/([1-9][0-9]*)$/.exec(href);if(place){setPlaceId(Number(place[1]));setSection("place");}else if(href==="/food/places")setSection("places");else if(href==="/food/library")setSection("library");else if(href==="/food-drink")setSection("home");else if(href==="/food")setSection("food");else if(href==="/drinks/history")setSection("drink");else return;setQuery("");window.scrollTo(0,0);}}>{children}</a>;}
   return <FoodLocalData account={account} platform={platform} Link={LocalLink} onIssue={setResourceError}><FormPreview>
     <LocalBackAction onBack={section!=="home"?()=>{setSection(section==="place"?"places":"home");setQuery("");window.scrollTo(0,0);}:undefined}/><div className="page local-food-status"><LocalDownloadStatus module="Food & Drink" capturedAt={snapshot?.capturedAt} busy={loading} error={error}  refresh={()=>window.dispatchEvent(new Event("online"))}/>{error&&<ErrorNotice>{error}</ErrorNotice>}{resourceError&&<ErrorNotice>{resourceError}</ErrorNotice>}</div>
     {section==="places"?<FoodPlacesView/>:section==="library"?<FoodLibraryView/>:section==="place"?<FoodPlaceDetailContent key={placeId} id={placeId} onRemoved={()=>setSection("places")}/>:section==="home"?<FoodDrinkHomeView initialLimitId={Number(initial.searchParams.get("limit")) || undefined} data={snapshot?.home??null} loading={loading} error={snapshot?"":error} onRetry={()=>void load(new AbortController().signal)} onRecord={setEditor} onLimit={setLimitEditor} LinkComponent={LocalLink} readOnly={!onlineBusiness} action={<PageLogAction label="Add record" onClick={()=>setEditor({kind:"choose"})}><Icon name="plus"/>新增记录</PageLogAction>}/>:<>
-      {loading&&!snapshot?<PageLoading/>:section==="food"?<FoodRecordsView date={date} setDate={setDate} query={query} setQuery={setQuery} mealFilter={meal} setMealFilter={setMeal} logs={foods} action={<PageLogAction label="Record food" onClick={()=>setEditor({kind:"food"})}>Log</PageLogAction>} renderSources={log=><FoodSourceLinks record={log}/>} onOpen={record=>setEditor({kind:"food",record})} readOnly={!onlineBusiness} emptyMessage={!snapshot?"No downloaded records.":date<snapshot.window.from||date>snapshot.window.to?"This date is outside the downloaded window.":"No matching downloaded records"}/>:<DrinkRecordsView logs={drinks} logScope={<PageLogAction label="Record drink" onClick={()=>setEditor({kind:"drink"})}>Log</PageLogAction>} query={query} setQuery={setQuery} type={drinkType} setType={setDrinkType} onOpen={record=>setEditor({kind:"drink",record})} readOnly={!onlineBusiness} LinkComponent={LocalLink} emptyMessage={!snapshot?"No downloaded records.":"No matching downloaded records"}/>}</>}
+      {loading&&!snapshot&&!visited?<PageLoading/>:section==="food"?<FoodRecordsView date={date} setDate={setDate} query={query} setQuery={setQuery} mealFilter={meal} setMealFilter={setMeal} logs={foods} action={<PageLogAction label="Record food" onClick={()=>setEditor({kind:"food"})}>Log</PageLogAction>} renderSources={log=><FoodSourceLinks record={log}/>} onOpen={record=>setEditor({kind:"food",record})} readOnly={!onlineBusiness} emptyMessage={foodEmpty}/>:<DrinkRecordsView logs={drinks} logScope={<PageLogAction label="Record drink" onClick={()=>setEditor({kind:"drink"})}>Log</PageLogAction>} query={query} setQuery={setQuery} type={drinkType} setType={setDrinkType} onOpen={record=>setEditor({kind:"drink",record})} readOnly={!onlineBusiness} LinkComponent={LocalLink} emptyMessage={drinkEmpty}/>}</>}
     {limitEditor&&<LimitEditor limit={limitEditor==="new"?undefined:limitEditor} onClose={()=>setLimitEditor(null)} onSaved={()=>load(new AbortController().signal)}/>}
     {editor?.kind==="choose"&&<FormSheet title="新增记录" onClose={()=>setEditor(null)}><FoodDrinkRecordChoices onChoose={setEditor}/></FormSheet>}
     {editor&&editor.kind!=="choose"&&<FoodPreviewEditor editor={editor} date={date} onClose={()=>setEditor(null)}/>}

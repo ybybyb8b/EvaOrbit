@@ -10,8 +10,8 @@ import { timelineOverlapGroups, timelineOverlaps } from "@/lib/timeline-overlaps
 
 const minute = 60_000, hour = 60 * minute;
 type Mark = { item: TimelineEvent; start: number; end: number };
-export type TimelineEntryView = "untimed" | "list" | "overlap";
-type DisplayedRange = Pick<Mark, "start" | "end">;
+export type TimelineEntryView = "untimed" | "list";
+export type DisplayedRange = Pick<Mark, "start" | "end">;
 
 function dayRecords(events: TimelineEvent[], date: string) {
   const range = dateRange(date), from = Date.parse(range.from), to = Date.parse(range.to);
@@ -49,7 +49,7 @@ function TimelineRecord({ item, expanded, onToggle, renderSummary, renderDetails
 export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry, renderDetails, compactOverlaps = false }: {
   date: string; events: TimelineEvent[]; english: boolean; timeLabel: (value: string) => string;
   compactOverlaps?: boolean;
-  renderEntry: (item: TimelineEvent, view: TimelineEntryView, overlap?: ReactNode) => ReactNode;
+  renderEntry: (item: TimelineEvent, view: TimelineEntryView, displayedRange?: DisplayedRange) => ReactNode;
   renderDetails: (item: TimelineEvent, showTitle: boolean, displayedRange?: DisplayedRange) => ReactNode;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null), [showUntimed, setShowUntimed] = useState(false);
@@ -113,7 +113,7 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
     retain();
     return () => { stop(); inputs.forEach(type => window.removeEventListener(type, stop)); };
   }, [expanded]);
-  const record = (item: TimelineEvent, untimed = false, overlap?: ReactNode, overlapDetails?: ReactNode, displayedRange?: DisplayedRange) => <TimelineRecord key={item.id} item={item} standalone={untimed} displayedRange={displayedRange} expanded={expanded === item.id} onToggle={toggle} renderSummary={() => renderEntry(item, untimed ? "untimed" : displayedRange ? "overlap" : "list", overlap)} renderDetails={renderDetails} overlapDetails={overlapDetails} />;
+  const record = (item: TimelineEvent, untimed = false, displayedRange?: DisplayedRange, overlapDetails?: ReactNode) => <TimelineRecord key={item.id} item={item} standalone={untimed} displayedRange={displayedRange} expanded={expanded === item.id} onToggle={toggle} renderSummary={() => renderEntry(item, untimed ? "untimed" : "list", displayedRange)} renderDetails={renderDetails} overlapDetails={overlapDetails} />;
   const dateOnlyCaption = english ? "Date only" : "仅日期";
   const visibleUntimed = showUntimed ? untimed : untimed.slice(0, 3);
   const isAllDay = (item: TimelineEvent) => item.sourceType === "calendar" && item.metadata.isAllDay === true;
@@ -150,11 +150,13 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
   const color = timelineCalendarColor(mark.item);
   const surfaceColor = linkedToCalendar ? color ?? calendarColor(mark.item.association?.calendar.calendarSource?.color) : undefined;
   const dotStyle = color ? { "--dot-light": calendarColorInk(color, false), "--dot-dark": calendarColorInk(color, true) } as CSSProperties : undefined;
+  const start = new Date(mark.start).toISOString();
+  const end = mark.end > mark.start ? new Date(mark.end).toISOString() : null;
   return <div key={mark.item.id} className={styles.chronologyBlock} data-overlap-row={inGroup ? (groupedRows.has(index) ? "member" : "interleaved") : undefined} style={{ paddingBottom: spacing }}>
     <div className={styles.chronologyRow} data-timeline-row data-time={mark.start} data-beside-overlap={besideBand || undefined}>
-      {inGroup ? <div className={styles.rowTime}><time dateTime={new Date(mark.start).toISOString()}>{timeLabel(new Date(mark.start).toISOString())}</time>{mark.end > mark.start && <time className={styles.overlapEnd} dateTime={new Date(mark.end).toISOString()}>{timeLabel(new Date(mark.end).toISOString())}</time>}</div> : <time className={styles.rowTime} dateTime={new Date(mark.start).toISOString()}>{timeLabel(new Date(mark.start).toISOString())}</time>}
+      {compactOverlaps ? <div className={styles.rowTime}><time dateTime={start}>{timeLabel(start)}</time>{end && <time className={styles.rowEnd} dateTime={end}>{timeLabel(end)}</time>}</div> : <time className={styles.rowTime} dateTime={start}>{timeLabel(start)}</time>}
       <span className={styles.rowDot} data-timeline-dot data-calendar-color={color} style={dotStyle} aria-hidden="true" />
-      <div className={styles.rowRecords} data-calendar-surface={surfaceColor ? true : undefined} data-linked-calendar={linkedToCalendar && mark.item.sourceType !== "calendar" ? true : undefined} data-feature-surface={!linkedToCalendar ? mark.item.sourceType : undefined} style={surfaceColor ? {"--calendar-surface-color":surfaceColor} as CSSProperties : undefined}>{record(mark.item, false, undefined, overlapDetails, inGroup ? mark : undefined)}</div>
+      <div className={styles.rowRecords} data-calendar-surface={surfaceColor ? true : undefined} data-linked-calendar={linkedToCalendar && mark.item.sourceType !== "calendar" ? true : undefined} data-feature-surface={!linkedToCalendar ? mark.item.sourceType : undefined} style={surfaceColor ? {"--calendar-surface-color":surfaceColor} as CSSProperties : undefined}>{record(mark.item, false, compactOverlaps ? mark : undefined, overlapDetails)}</div>
     </div>
     {next && gap > hour && <p className={styles.gapNote} data-time-gap>{english ? `Gap ${Math.round(gap / minute)} min` : `间隔 ${Math.round(gap / minute)} 分钟`}</p>}
   </div>;

@@ -27,6 +27,10 @@ test("original UI reads filter cached places, Library references and menus witho
   assert.equal((await (await read("/api/food/places?city=Elsewhere")).json()).length,0);
   assert.equal((await (await read("/api/food/library?q=tea&placeId=1&category=drink")).json())[0].id,10);
   assert.equal((await (await read("/api/food/library/10")).json()).servingKcal,30);
+  delete values["item/10"];
+  assert.equal((await (await read("/api/food/library/10")).json()).servingKcal,30);
+  values["item/10"]=resource("item","10",null);
+  assert.equal((await read("/api/food/library/10")).status,404);
   assert.equal((await (await read("/api/food/catalog?kind=drink&placeId=1&q=menu")).json())[0].menu.id,100);
   assert.equal((await read("/api/food/places/2")).status,404);
   await assert.rejects(read("/api/food/places/3"),/not been downloaded/);

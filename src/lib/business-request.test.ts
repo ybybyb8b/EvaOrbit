@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import {allowsBusinessRequest} from "./business-request-policy.ts";
-import {businessFetch,installBusinessRequest} from "./business-request.ts";
+import {businessFetch,installBusinessRequest,readLocalBusiness,type BusinessRequest} from "./business-request.ts";
 import {isAllowedAccountEmail,isOnlineTestEmail,isLocalOnlineAccountAllowed,isNativeIntegrationAccountAllowed} from "./config.ts";
 
 test("online business routes allow explicit operations and Tracker settings, never sync or secrets",()=>{
@@ -39,6 +39,27 @@ test("legacy candidate helpers cannot replay a write against a newly selected ac
   let calls=0;
   const remove=installBusinessRequest(async()=>{calls++;return Response.json([]);});
   try{await businessFetch("/api/tasks");await assert.rejects(businessFetch("/api/tasks",{method:"POST"}),/account-bound/);assert.equal(calls,1);}finally{remove();}
+});
+
+test("local reads prefer the snapshot and recover visited data after a connection failure",async()=>{
+  const calls:boolean[]=[];
+  const request=async(_path:string,init?:RequestInit&{cacheOnly?:boolean})=>{
+    calls.push(Boolean(init?.cacheOnly));
+    if(!init?.cacheOnly)throw new TypeError("Connection lost");
+    return Response.json({title:"visited"});
+  };
+  const missing:BusinessRequest=async()=>{throw new Error("Outside the snapshot");};
+  const path="/api/memos/12";
+  assert.deepEqual(await (await readLocalBusiness(request,missing,true,path)).json(),{title:"visited"});
+  assert.deepEqual(calls.splice(0),[false,true]);
+  assert.deepEqual(await (await readLocalBusiness(request,missing,false,path)).json(),{title:"visited"});
+  assert.deepEqual(calls.splice(0),[true]);
+  const removed=async()=>Response.json({error:"Deleted"},{status:404});
+  assert.equal((await readLocalBusiness(request,removed,false,path)).status,404);
+  assert.equal((await readLocalBusiness(removed,async()=>Response.json({title:"stale"}),true,path)).status,404);
+  const controller=new AbortController();controller.abort();
+  await assert.rejects(readLocalBusiness(request,missing,false,path,{signal:controller.signal}),{name:"AbortError"});
+  assert.deepEqual(calls,[]);
 });
 
 test("primary online access requires its own opt-in and native access never enables test accounts",()=>{

@@ -30,14 +30,15 @@
   .workoutOption:hover:not(:has(:checked,:disabled)) { background:var(--surface-tint); }
 }
 
-/* Keep both height tracks stable when switching between manual and linked details. */
-.workoutDetailsTransition {display:grid;grid-template-rows:1fr 0fr;transition:grid-template-rows 230ms var(--motion-ease-out);overflow-anchor:none;}
-.workoutDetailsTransition[data-linked="true"] {grid-template-rows:0fr 1fr;}
+/* Separate intrinsic-height tracks let one section shrink while the other grows. */
+.workoutDetailsTransition {overflow-anchor:none;}
+.workoutDetailsTrack {display:grid;grid-template-rows:1fr;transition:grid-template-rows 240ms var(--motion-ease-out);}
+.workoutDetailsTrack[aria-hidden="true"] {grid-template-rows:0fr;}
 .workoutDetailsClip {min-height:0;min-width:0;overflow:clip;overflow-clip-margin:4px;opacity:1;transition:opacity 160ms var(--motion-ease-out);}
-.workoutDetailsClip[aria-hidden="true"] {opacity:0;}
+.workoutDetailsTrack[aria-hidden="true"] > .workoutDetailsClip {opacity:0;}
 .manualWorkoutFields {min-inline-size:0;margin:0;padding:0;border:0;}
 @media (prefers-reduced-motion:reduce) {
-  .workoutDetailsTransition,.workoutDetailsClip {transition:none;}
+  .workoutDetailsTrack,.workoutDetailsClip {transition:none;}
 }
 .basicFields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;}
 .basicFields :global(.date-time-field) {column-gap:10px;}

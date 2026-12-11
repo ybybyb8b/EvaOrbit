@@ -27,13 +27,15 @@ test("SQLite training completion is atomic, idempotent, version-safe and preserv
       const log = { occurredAt: "2026-10-15T04:00:00.000Z", occurredHasExplicitTime: false, ...trainingDayDraft({ ...template, version: 1, updatedAt: "" }) };
       log.sessionDetails.exercises[0].completedSets = 2;
       log.sessionDetails.videos[0].completed = true;
+      // SQLite persists JSON, which omits undefined optional fields.
+      const storedDetails = JSON.parse(JSON.stringify(log.sessionDetails));
       const ordinary = await r.createTrainingLog(log);
       assert.equal(await r.getTrainingPlan(), null, "ordinary and MCP writes never create a plan");
       let plan = await r.saveTrainingPlan(parseTrainingPlanWrite({ ...template, expectedVersion: 0 }));
       await r.setTrainingSuggestionExcluded({ kind: "exercise", value: "划船" }, true);
       await r.setTrainingSuggestionExcluded({ kind: "exercise", value: "划船" }, true);
       assert.deepEqual(await r.listTrainingSuggestionExclusions(), [{ kind: "exercise", value: "划船" }]);
-      assert.deepEqual((await r.getTrainingLog(ordinary.id)).sessionDetails, log.sessionDetails);
+      assert.deepEqual((await r.getTrainingLog(ordinary.id)).sessionDetails, storedDetails);
       assert.equal((await r.getTrainingPlan()).version, plan.version, "removing a candidate never advances or edits the plan");
       await assert.rejects(r.saveTrainingPlan({ ...trainingTemplate(), expectedVersion: 0 }), /更新/);
       const initial = structuredClone(plan);
@@ -46,7 +48,7 @@ test("SQLite training completion is atomic, idempotent, version-safe and preserv
       assert.deepEqual(await r.getTrainingPlan(), initial, "deleting temporary training also leaves the plan alone");
       const firstRequest = { expectedVersion: plan.version, dayId: plan.currentDayId, requestKey: randomUUID(), log };
       const first = await r.completeTrainingPlan(firstRequest);
-      assert.deepEqual(first.log.sessionDetails, log.sessionDetails);
+      assert.deepEqual(first.log.sessionDetails, storedDetails);
       assert.equal(first.plan.currentDayId, "day-2");
       assert.equal((await r.completeTrainingPlan(firstRequest)).log.id, first.log.id);
       assert.equal((await r.listTrainingLogs()).length, 2);
@@ -80,7 +82,7 @@ test("SQLite training completion is atomic, idempotent, version-safe and preserv
       assert.equal(plan.currentDayId, "day-4");
       assert.deepEqual(await r.getTrainingLog(first.log.id), first.log, "plan editing cannot rewrite historical snapshots");
       await r.updateTrainingLog(ordinary.id, { notes: "MCP update" });
-      assert.deepEqual((await r.getTrainingLog(ordinary.id)).sessionDetails, log.sessionDetails, "legacy PATCH must not clear session details");
+      assert.deepEqual((await r.getTrainingLog(ordinary.id)).sessionDetails, storedDetails, "legacy PATCH must not clear session details");
       await r.deleteTrainingLog(first.log.id);
       assert.deepEqual(await r.getTrainingPlan(), plan, "log edits/deletion do not change cursor");
       plan = await r.saveTrainingPlan({ ...plan, days: [], currentDayId: null, expectedVersion: plan.version });
@@ -113,7 +115,7 @@ test("SQLite training completion is atomic, idempotent, version-safe and preserv
       const restored = spawnSync(process.execPath,['scripts/restore-backup.mjs',backupPath],{ encoding: 'utf8', env: process.env });
       assert.equal(restored.status,0,restored.stderr || restored.stdout);
       assert.deepEqual(await r.getTrainingPlan(),plan,'backup restore preserves the current plan, cursor and version');
-      assert.deepEqual((await r.getTrainingLog(ordinary.id)).sessionDetails,log.sessionDetails,'backup restore preserves actual sets and video completion');
+      assert.deepEqual((await r.getTrainingLog(ordinary.id)).sessionDetails,storedDetails,'backup restore preserves actual sets and video completion');
       assert.deepEqual((await r.getTrainingLog(linkedTemporary.id)).sessionDetails.workoutLogIds,sourceIds,'backup restore preserves linked source identities');
       assert.deepEqual(await Promise.all(sourceIds.map(id => r.getTrainingLog(id))),sourceRows);
       assert.deepEqual(await r.listTrainingSuggestionExclusions(), [{ kind: "exercise", value: "划船" }]);

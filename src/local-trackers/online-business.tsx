@@ -1,13 +1,14 @@
-import {useContext,useLayoutEffect,useMemo,type ReactNode} from "react";
+import {useContext,useEffect,useLayoutEffect,useMemo,type ReactNode} from "react";
 import {BusinessRequestContext} from "@/components/business-request-context";
 import {FormPreviewContext} from "@/components/form-preview";
-import {installBusinessRequest,type BusinessRequest} from "@/lib/business-request";
+import {installBusinessRequest,readLocalBusiness,type BusinessRequest} from "@/lib/business-request";
 import {clearClientJsonCache} from "@/lib/client-json-cache";
 import {ErrorNotice} from "@/components/error-notice";
 import {useState} from "react";
 import {dateInEvaOrbit} from "@/lib/time";
 import {isPreviewAccount,type LocalAccount,type TrackerPlatform} from "./platform";
 import {requestFailure} from "@/lib/request-diagnostics";
+import {responseError} from "@/lib/response-error";
 
 export const onlineBusinessChanged = "eo:online-business-changed";
 const Context=BusinessRequestContext;
@@ -54,13 +55,27 @@ export function useOnlineReader(fallback:BusinessRequest):BusinessRequest{
   const request=useContext(Context);
   return useMemo(()=>!request?fallback:async(path,init)=>{
     if((init?.method??"GET").toUpperCase()!=="GET")return request(path,init);
-    // A freshly downloaded snapshot must win over an older cached API list,
-    // especially after a remote deletion. Use visited-response cache only when
-    // the snapshot cannot answer the request.
-    if(!navigator.onLine){try{return await fallback(path,init);}catch{return request(path,init);}}
-    try{const response=await request(path,init);if(response.status>=500||response.status===408||response.status===429){try{return await fallback(path,init);}catch{/* Preserve the actual server error when no snapshot can answer. */}}return response;}catch(error){
-      if(init?.signal?.aborted)throw error;
-      return fallback(path,init);
-    }
+    return readLocalBusiness(request,fallback,navigator.onLine,path,init);
   },[request,fallback]);
+}
+
+const missingDetail:BusinessRequest=async()=>{throw new Error("This record is outside the downloaded snapshot.");};
+
+export function useVisitedDetail<T>(path:string|null,revision?:string){
+  const request=useContext(Context);
+  const [result,setResult]=useState<{path:string;revision?:string;data?:T;error?:string}>();
+  useEffect(()=>{
+    if(!path||!request)return;
+    const controller=new AbortController(),{signal}=controller;
+    void readLocalBusiness(request,missingDetail,navigator.onLine,path,{signal}).then(async response=>{
+      if(!response.ok)throw new Error(await responseError(response,"Could not load this record."));
+      const data:T=await response.json();
+      if(!signal.aborted)setResult({path,revision,data});
+    }).catch(reason=>{
+      if(!signal.aborted)setResult({path,revision,error:reason instanceof Error?reason.message:"Could not load this record."});
+    });
+    return()=>controller.abort();
+  },[path,request,revision]);
+  const current=result?.path===path&&result.revision===revision?result:undefined;
+  return {data:current?.data,error:current?.error,busy:Boolean(path&&request&&!current)};
 }

@@ -14,6 +14,7 @@ const healthFile=path.join(directory,'health.json');
 const seeded=spawnSync(process.execPath,['--experimental-loader',pathToFileURL(path.resolve('scripts/typescript-test-loader.mjs')).href,'--input-type=module','--eval',`import {writeFileSync} from 'node:fs';import {seedHealth} from './scripts/health-readonly-fixture.mjs';import {getHealthReadonlySnapshot} from './src/lib/services/health-readonly.ts';await seedHealth();writeFileSync(process.env.HEALTH_SNAPSHOT,JSON.stringify(await getHealthReadonlySnapshot('${account}')));`],{encoding:'utf8',env:{...process.env,EVAORBIT_DATA_BACKEND:'sqlite',EVAORBIT_SQLITE_PATH:path.join(directory,'isolated.db'),HEALTH_SNAPSHOT:healthFile,VERCEL:''}});
 assert.equal(seeded.status,0,seeded.stderr||seeded.stdout);
 const health=JSON.parse(await fs.readFile(healthFile,'utf8'));
+health.trainingLibrary=[{id:1,kind:'exercise',name:'Downloaded exercise canary',exercise:{sets:null,target:'',phase:'training'}}];
 const legacy={schemaVersion:1,accountId:account,revision:1,records:[],outbox:[{mutationId:'online-must-not-upload-old-queue',wire:{mutationId:'online-must-not-upload-old-queue'}}]};
 const createItem=content=>({id:items.length+1,content,source:'manual',status:'inbox',processedAt:null,convertedType:null,convertedId:null,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
 async function seed(page){await page.evaluate(async({account,legacy})=>{localStorage.setItem('evaorbit.uiLanguage','en');localStorage.setItem('evaorbit.trackerMode','readonly');const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('eo-tracker-local-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('states');r.result.createObjectStore('session');};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});await new Promise((resolve,reject)=>{const tx=db.transaction(['states','session'],'readwrite');tx.objectStore('session').put({accountId:account,email:'synthetic@example.invalid'},'current');tx.objectStore('states').put(legacy,account);tx.oncomplete=resolve;tx.onerror=reject;});db.close();},{account,legacy});}
@@ -74,14 +75,23 @@ try{
  // Installed bundle: original form saves through the bridge under connect-src:none.
  const bundlePort=await freeLocalPort();ports.push(bundlePort);packaged=await preview({configFile:path.resolve('vite.trackers.config.ts'),preview:{host:'127.0.0.1',port:bundlePort,strictPort:true}});
  context=await browser.newContext({viewport:{width:402,height:874}});context.setDefaultTimeout(15000);
- await context.addInitScript(({account,health})=>{localStorage.setItem('evaorbit.uiLanguage','en');localStorage.setItem('evaorbit.trackerMode','readonly');window.nativeCalls=[];window.nativeInbox=[];window.EvaOrbitNative={version:1,call:async(method,params)=>{
+ await context.addInitScript(({account,health})=>{localStorage.setItem('evaorbit.uiLanguage','en');localStorage.setItem('evaorbit.trackerMode','readonly');Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>localStorage.getItem('synthetic-offline')!=='1'});window.nativeCalls=[];window.nativeInbox=[];window.EvaOrbitNative={version:1,call:async(method,params)=>{
   window.nativeCalls.push({method,params});let result;
-  if(method==='host.getInfo')result={methods:['business.request','inbox.readOnlySnapshot','health.readOnlySnapshot']};
+  if(method==='host.getInfo')result={methods:['business.request','inbox.readOnlySnapshot','health.readOnlySnapshot','memo.readOnlySnapshot','food.readOnlySnapshot']};
   else if(method==='trackers.getSession')result={accountId:account,email:'synthetic@example.invalid'};
   else if(method==='inbox.readOnlySnapshot')result={format:'eo-inbox-readonly-v1',accountId:account,capturedAt:new Date().toISOString(),items:window.nativeInbox};
   else if(method==='health.readOnlySnapshot')result=health;
+  else if(method==='memo.readOnlySnapshot'||method==='food.readOnlySnapshot')result=null;
   else if(method==='business.request'){
    if(params.path.startsWith('/api/health/weight')){if(params.method==='POST'){const input=JSON.parse(atob(params.bodyBase64)),item={...health.weights[0],...input,id:1000000};health.weights.push(item);result={status:200,body:item};}else result={status:200,body:health.weights};}
+   else if(params.path==='/api/memos/123'){
+    if(params.offline)result=JSON.parse(localStorage.getItem('mock-native-detail'));
+    else{const timestamp=new Date().toISOString();result={status:200,body:{id:123,title:'Visited Memo canary',content:'Visited Memo body',tags:[],type:'note',status:'active',confirmedAt:null,mergedIntoId:null,createdAt:timestamp,updatedAt:timestamp}};localStorage.setItem('mock-native-detail',JSON.stringify(result));}
+   }
+   else if(params.path==='/api/food/logs?date=2020-01-02'){
+    if(params.offline)result=JSON.parse(localStorage.getItem('mock-native-food'));
+    else{result={status:200,body:[{id:55,title:'Visited food day canary',description:'Older food record',occurredAt:'2020-01-02T04:00:00Z',occurredHasExplicitTime:false,mealType:'lunch',scene:'other',estimatedKcal:null,kcalMin:null,kcalMax:null,confidence:'low'}]};localStorage.setItem('mock-native-food',JSON.stringify(result));}
+   }
    else if(params.method==='POST'){const data=JSON.parse(atob(params.bodyBase64)),item={id:1,content:data.content,source:'manual',status:'inbox',processedAt:null,convertedType:null,convertedId:null,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};window.nativeInbox.push(item);result={status:200,body:item};}
    else result={status:200,body:window.nativeInbox};
   }else if(method==='appearance.setPreference'||method==='haptic.play')result={};
@@ -89,8 +99,19 @@ try{
   return{ok:true,result};
  }};},{account,health});
  const direct=[];page=await context.newPage();page.on('request',req=>{if(/\/(api|eo-api)\//.test(req.url()))direct.push(req.url());});page.on('pageerror',error=>errors.push(String(error)));await page.goto(`http://127.0.0.1:${bundlePort}`);await openInbox(page);await capture(page,'Packaged bridge capture');assert.deepEqual(direct,[]);
- await navigateLocal(page,'Home');await page.locator('.home-quick-log-trigger').click();await page.locator('.home-quick-log-grid').getByRole('button',{name:'Weight',exact:true}).click();await page.locator('#weight-entry-form').waitFor();await page.locator('button[form="weight-entry-form"]').click();await page.locator('#weight-entry-form').waitFor({state:'detached'});
+ await navigateLocal(page,'Home');await page.locator('.home-quick-log-trigger').click();await page.locator('.home-quick-log-grid').getByRole('button',{name:'Weight',exact:true}).click();await page.locator('#weight-entry-form').getByRole('slider').press('ArrowRight');await page.locator('button[form="weight-entry-form"]').click();await page.locator('#weight-entry-form').waitFor({state:'detached'});
  const nativeWrites=await page.evaluate(()=>window.nativeCalls.filter(call=>call.method==='business.request'&&call.params.method==='POST'));assert.equal(nativeWrites.length,2);assert(nativeWrites.some(call=>call.params.path==='/api/health/weight'));assert.equal(nativeWrites[0].params.accountId,account);
- assert.deepEqual(errors,[]);console.log(JSON.stringify({result:'PASS',modules:paths.length,checks:'Shared Inbox form create/update/delete; offline reload and denied writes; protocol/account barriers; lost-response no retry; legacy queue; desktop/mobile; packaged Inbox and Weight forms through bridge CSP',evidence:directory}));
+ const deepLink=path=>page.evaluate(path=>{window.__evaorbitPendingPath=path;window.dispatchEvent(new Event('evaorbit:open-path'));},path);
+ await deepLink('/memo/123');await page.getByText('Visited Memo body',{exact:true}).waitFor();
+ await deepLink('/food?date=2020-01-02');await page.getByRole('heading',{name:'Visited food day canary',exact:true}).waitFor();
+ await page.evaluate(()=>localStorage.setItem('synthetic-offline','1'));await page.reload();await page.locator('[data-local-launch-ready="true"]').waitFor();
+ await deepLink('/memo/123');await page.getByText('Visited Memo body',{exact:true}).waitFor();
+ await deepLink('/food?date=2020-01-02');await page.getByRole('heading',{name:'Visited food day canary',exact:true}).waitFor();
+ await deepLink('/health?view=training-library');await page.getByText('Downloaded exercise canary',{exact:true}).waitFor();
+ assert(await page.evaluate(()=>window.nativeCalls.some(call=>call.method==='business.request'&&call.params.path==='/api/memos/123'&&call.params.offline)));
+ assert(await page.evaluate(()=>window.nativeCalls.some(call=>call.method==='business.request'&&call.params.path==='/api/food/logs?date=2020-01-02'&&call.params.offline)));
+ assert.equal(await page.evaluate(()=>window.nativeCalls.some(call=>call.method==='business.request'&&call.params.path==='/api/health/training/library')),false);
+ assert.deepEqual(direct,[]);
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({result:'PASS',modules:paths.length,checks:'Shared Inbox form create/update/delete; offline reload and denied writes; protocol/account barriers; lost-response no retry; legacy queue; desktop/mobile; packaged bridge Inbox, Weight, offline food history, Memo detail and training library',evidence:directory}));
 }catch(error){if(context){const p=context.pages()[0];console.error((await p.locator('body').innerText()).slice(-2500));await p.screenshot({path:path.join(directory,'failure.png'),fullPage:true});}throw error;}
 finally{await context?.close();await browser?.close();await server?.close();if(packaged)await new Promise(resolve=>packaged.httpServer.close(resolve));for(const port of ports){const {createServer}=await import('node:net');await new Promise((resolve,reject)=>{const probe=createServer();probe.once('error',reject);probe.listen(port,'127.0.0.1',()=>probe.close(resolve));});console.log(JSON.stringify({closedTestPort:port}));}}

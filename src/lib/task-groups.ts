@@ -1,6 +1,17 @@
 import type { Task } from "./types.ts";
+import { dateInEvaOrbit } from "./time.ts";
 
 export type TaskGroup = "overdue" | "today" | "upcoming" | "unscheduled" | "completed";
+
+export function taskCompletionDate(task: Pick<Task, "completed" | "completedOn" | "completedAt">) {
+  if (!task.completed) return null;
+  if (task.completedOn) return task.completedOn;
+  return task.completedAt && Number.isFinite(Date.parse(task.completedAt)) ? dateInEvaOrbit(new Date(task.completedAt)) : null;
+}
+
+export function taskDisplayDate(task: Pick<Task, "completed" | "completedOn" | "completedAt" | "dueDate">) {
+  return taskCompletionDate(task) ?? task.dueDate;
+}
 
 export function taskDateOffset(date: string, days: number) {
   const value = new Date(`${date}T12:00:00`);

@@ -18,6 +18,7 @@ import "../../src/app/spectrum-theme.css";
 import {createRoot} from "react-dom/client";
 import {LocaleController} from "../../src/components/locale-controller";
 import {HealthDataProvider} from "../../src/components/health-data-context";
+import {PageHeading} from "../../src/components/page-heading";
 import {TrainingLibraryManager} from "../../src/app/health/training-library";
 import {TrainingLogEditor} from "../../src/app/health/training-log-editor";
 import {TrainingPlanEditor} from "../../src/app/health/training-plan-editor";
@@ -28,8 +29,8 @@ function App(){
  const [view,setView]=useState("");
  const close=()=>setView("");
  return <LocaleController localOnly><HealthDataProvider read={fetch} Link={props=><a {...props}/>}><main className="page" style={{padding:16}}>
- <button type="button" onClick={()=>setView("library")}>打开训练库</button> <button type="button" onClick={()=>setView("log")}>临时训练</button> <button type="button" onClick={()=>setView("plan")}>查看计划</button> <button type="button" onClick={()=>setView("compact")}>预览动作卡</button>
- {view==="library"&&<TrainingLibraryManager suggestions={suggestions} history={history}/>}
+ <div id="fixture-controls"><button type="button" onClick={()=>setView("library")}>打开训练库</button> <button type="button" onClick={()=>setView("log")}>临时训练</button> <button type="button" onClick={()=>setView("plan")}>查看计划</button> <button type="button" onClick={()=>setView("compact")}>预览动作卡</button></div>
+ {view==="library"&&<div id="library-fixture"><PageHeading eyebrow="Health" title="训练库"/><TrainingLibraryManager suggestions={suggestions} history={history}/></div>}
  {view==="log"&&<TrainingLogEditor suggestions={suggestions} onClose={close} onSaved={()=>{}} initialDate="2026-12-09"/>}
  {view==="compact"&&<TrainingLogEditor compact suggestions={suggestions} onClose={close} onSaved={()=>{}} initialDate="2026-12-09"/>}
  {view==="plan"&&<TrainingPlanEditor plan={{...trainingTemplate(),version:1,updatedAt:""}} suggestions={suggestions} onClose={close} onSaved={()=>{}}/>}
@@ -101,6 +102,77 @@ try {
    }),["true","0px","0px","0px",true,true]);
  };
  const dismiss=async()=>{ await page.locator(".form-sheet-header button").first().click(); await dialog.waitFor({state:"detached"}); };
+ const previewPhotos=process.env.EVAORBIT_EXERCISE_PREVIEW_PHOTOS;
+ const placeholderFixture="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAFUlEQVQYlWNYtWgLSYhhVMOiwRBKABqhIBB0kVQ6AAAAAElFTkSuQmCC";
+ const samplePhoto=async file=>previewPhotos?`data:image/jpeg;base64,${(await fs.readFile(path.join(previewPhotos,file))).toString("base64")}`:placeholderFixture;
+ rows.push(
+   {id:801,kind:"exercise",name:"杠铃深蹲",exercise:{image:await samplePhoto("squat.jpg")}},
+   {id:802,kind:"exercise",name:"前臂平板",exercise:{phase:"training",image:await samplePhoto("plank.jpg")}},
+   {id:803,kind:"exercise",name:"侧桥热身",exercise:{phase:"warmup"}},
+ );
+ await button("打开训练库").click();
+ const mainActions=management.getByRole("region",{name:"正式动作",exact:true});
+ const phase=management.getByRole("group",{name:"动作分组"});
+ const photoButton=mainActions.getByRole("button",{name:"查看杠铃深蹲大图",exact:true});
+ await photoButton.waitFor();
+ assert.equal(await button("正式动作",phase).getAttribute("aria-pressed"),"true");
+ assert.equal(await button("侧桥热身",management).count(),0);
+ const exerciseSearch=management.getByRole("searchbox",{name:"搜索训练库"});
+ await exerciseSearch.fill("深蹲");
+ assert.equal(await mainActions.getByRole("listitem").count(),1);
+ await exerciseSearch.fill("");
+ await exerciseSearch.blur();
+ const previous=await mainActions.getByRole("listitem").nth(0).boundingBox(),next=await mainActions.getByRole("listitem").nth(1).boundingBox();
+ assert.equal(previous.x,next.x);
+ assert(next.y>=previous.y+previous.height,"horizontal reference photos each get their own row");
+ await page.locator("#fixture-controls").evaluate(node=>{node.hidden=true;});
+ for (const theme of ["vintage","spectrum"]) {
+   await page.locator("html").evaluate((node,theme)=>{node.dataset.designTheme=theme;node.dataset.mode="light";},theme);
+   await page.setViewportSize({width:320,height:874});
+   assert(await management.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+   const add=await button("新增动作",management).boundingBox(),group=await phase.boundingBox(),search=await exerciseSearch.boundingBox();
+   assert.equal(add.y,group.y,"phase filters and New exercise share the toolbar");
+   assert(search.y>=group.y+group.height,"search spans its own row below the toolbar");
+   await page.setViewportSize({width:402,height:874});
+   await mainActions.locator("img").first().evaluate(node=>node.decode());
+   const activeBackground=await button("正式动作",phase).evaluate(node=>getComputedStyle(node).backgroundColor);
+   assert.notEqual(await button("热身",phase).evaluate(node=>getComputedStyle(node).backgroundColor),activeBackground);
+   if(theme==="spectrum") assert.equal(await button("正式动作",phase).evaluate(node=>getComputedStyle(node).borderRadius),"999px");
+   await page.screenshot({path:output.replace(/\.png$/,`-exercises-${theme}.png`),animations:"disabled"});
+ }
+ await photoButton.click();
+ const imageViewer=page.getByRole("dialog",{name:"杠铃深蹲参考图",exact:true});
+ const enlarged=imageViewer.getByRole("img",{name:"杠铃深蹲",exact:true});
+ await enlarged.waitFor();
+ await page.locator('dialog[open][data-visible="true"]').waitFor();
+ assert.equal(await imageViewer.getByRole("button").count(),1,"the image itself is the only control");
+ assert.match(await imageViewer.evaluate(node=>getComputedStyle(node).transitionProperty),/opacity/);
+ const bounds=await enlarged.boundingBox();
+ assert(Math.abs(bounds.x+bounds.width/2-201)<2 && Math.abs(bounds.y+bounds.height/2-437)<2,"photo is centred in the mobile viewport");
+ if(previewPhotos) assert(bounds.width>previous.width,"preview uses more than the gallery width");
+ await page.screenshot({path:output.replace(/\.png$/,"-exercise-large.png"),animations:"disabled"});
+ await enlarged.click();
+ await imageViewer.waitFor({state:"detached"});
+ await page.emulateMedia({reducedMotion:"reduce"});
+ await photoButton.click();
+ await enlarged.waitFor();
+ assert.equal(await imageViewer.evaluate(node=>getComputedStyle(node).transitionDuration),"0s");
+ await imageViewer.click({position:{x:4,y:4}});
+ await imageViewer.waitFor({state:"detached"});
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ await button("杠铃深蹲",mainActions).click();
+ await waitForSheet();
+ assert.equal(await dialog.getByRole("textbox",{name:"名称",exact:true}).inputValue(),"杠铃深蹲");
+ await dismiss();
+ await button("热身",phase).click();
+ await button("侧桥热身",management).waitFor();
+ await management.getByText("暂无参考图",{exact:true}).waitFor();
+ assert.equal(await button("杠铃深蹲",management).count(),0);
+ await page.screenshot({path:output.replace(/\.png$/,"-exercises-warmup.png"),animations:"disabled"});
+ await button("正式动作",phase).click();
+ await photoButton.waitFor();
+ rows.splice(1);
+ await page.reload();
  await button("打开训练库").click();
  assert.equal(await button("从训练历史存入",management).count(),0);
  await button("新增动作",management).click();
@@ -108,6 +180,7 @@ try {
  await dialog.getByRole("textbox",{name:"名称",exact:true}).fill("平板支撑");
  await dialog.getByRole("button",{name:"热身",exact:true}).click();
  await button("保存模板",dialog).click();
+ await button("热身",phase).click();
  await management.getByRole("region",{name:"热身",exact:true}).getByText("平板支撑",{exact:true}).waitFor();
  assert.equal(writes,1);
  await button("旧课程",management).click();
@@ -324,7 +397,23 @@ try {
  await button("打开训练库").click(); await button("视频",management).click();
  await management.getByText("跟练视频",{exact:true}).click();
  await button("保存模板").click(); await dialog.waitFor({state:"detached"});
- await button("管理老师",management).click();
+ const manageTeachers=button("管理老师",management);
+ const teacherFilters=management.getByRole("group",{name:"按老师筛选"});
+ const videoRows=management.getByRole("group",{name:"跟练视频"});
+ await teacherFilters.waitFor();
+ for(const theme of ["vintage","spectrum"])for(const mode of ["light","dark"])for(const width of [320,402]) {
+   await page.setViewportSize({width,height:874});
+   await page.locator("html").evaluate((node,[theme,mode])=>{node.dataset.designTheme=theme;node.dataset.mode=mode;},[theme,mode]);
+   const tags=await teacherFilters.boundingBox(),icon=await manageTeachers.boundingBox(),first=await videoRows.locator("button").first().boundingBox();
+   assert(Math.abs(tags.y+tags.height/2-icon.y-icon.height/2)<1,"teacher tags and management icon share a centerline");
+   assert(icon.x>=tags.x+tags.width+7&&icon.width>=44&&icon.height>=44,"fixed management target neither overlaps nor shrinks");
+   assert(Math.abs(first.y-icon.y-icon.height-8)<1,"first video has an 8 px gap below the toolbar");
+   assert(await management.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+   if(width===402) await management.screenshot({path:output.replace(/\.png$/,"-video-toolbar-"+theme+"-"+mode+".png"),animations:"disabled"});
+ }
+ assert.equal(await manageTeachers.locator('svg[data-reicon="people"]').count(),1);
+ assert.equal(await manageTeachers.textContent(),"");
+ await manageTeachers.click();
  await button("其他老师",dialog).click();
  await button("移动 Anna · 常用老师",dialog).click();
  await button("常用老师",dialog).click();

@@ -9,7 +9,7 @@ import {trainingTemplate,parseTrainingPlanWrite,parseTrainingPlanCompletion} fro
 import {dateInEvaOrbit,dateRange,shiftDate} from '../src/lib/time.ts';
 import {parseNewTrainingLog,parseTrainingLogPatch} from '../src/lib/validation.ts';
 
-const {chromium}=await import(process.env.EVAORBIT_PLAYWRIGHT_MODULE || 'playwright');
+const {chromium,webkit}=await import(process.env.EVAORBIT_PLAYWRIGHT_MODULE || 'playwright');
 await fs.mkdir('tmp',{recursive:true});
 const directory=await fs.mkdtemp(path.resolve('tmp/workout-browser-'));
 const databasePath=path.join(directory,'qa.db');
@@ -95,7 +95,7 @@ try {
     }
   } finally {database.close();}
 
-  browser=await chromium.launch({channel:'chrome',headless:true});
+  browser=await (process.env.EO_TRAINING_BROWSER==='webkit'?webkit.launch():chromium.launch({channel:'chrome',headless:true}));
   const context=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true,deviceScaleFactor:2});
   await context.addInitScript(()=>localStorage.setItem('evaorbit.uiLanguage','en'));
   const page=await context.newPage();
@@ -190,27 +190,50 @@ try {
   await dialog.waitFor({state:'detached'});
   await page.getByRole('button',{name:'Log training',exact:true}).first().click();
   await showPicker();
-  const transition=dialog.locator('[data-linked]');
   const manual=dialog.getByLabel(/Duration \(min\)/);
-  await manual.fill('25');
-  const measure = toggleLocator => toggleLocator.evaluate(async node=>{
-    const panel=document.querySelector('[data-linked]');
-    const initial=panel.getBoundingClientRect().height;
+  await manual.fill("25");
+  const measure = click => click.evaluate(async node=> {
+    const panel=node.closest("form").querySelector("[data-linked]");
+    const manual=panel.querySelector('[data-workout-track="manual"]');
+    const linked=panel.querySelector('[data-workout-track="linked"]');
+    const height=el=>el.getBoundingClientRect().height;
+    const initial=height(panel);
     node.click();
     await new Promise(requestAnimationFrame);
-    const motion=panel.getAnimations().find(animation=>animation.transitionProperty==='grid-template-rows');
-    await motion?.finished;
-    return {initial,final:panel.getBoundingClientRect().height,animated:Boolean(motion)};
+    const motions=panel.getAnimations({subtree:true}).filter(animation=>animation.transitionProperty==="grid-template-rows");
+    for(const animation of motions)animation.pause();
+    const samples=[];
+    if(motions.length)for(const fraction of [0,.25,.5,.75,1]) {
+      for(const animation of motions)animation.currentTime=Number(animation.effect.getTiming().duration)*fraction;
+      samples.push(height(panel));
+    }
+    for(const animation of motions)animation.finish();
+    await new Promise(requestAnimationFrame);
+    const gap=panel.nextElementSibling.getBoundingClientRect().top-panel.getBoundingClientRect().bottom;
+    return {initial,final:height(panel),manual:height(manual),linked:height(linked),linkedText:height(linked.firstElementChild.firstElementChild),gap,formGap:parseFloat(getComputedStyle(panel.parentElement).rowGap),samples,animated:motions.length};
   });
-  const linked=await measure(choices.first());
-  assert(linked.animated&&linked.final<linked.initial,'manual fields collapse smoothly when linking');
-  assert(await manual.isDisabled());
-  const unlinked=await measure(dialog.getByRole('button',{name:'Clear selection'}));
-  assert(unlinked.animated&&unlinked.final>unlinked.initial,'manual fields expand smoothly when clearing');
-  assert.equal(await manual.inputValue(),'25');
-  await page.emulateMedia({reducedMotion:'reduce'});
-  assert.equal(await transition.evaluate(node=>getComputedStyle(node).transitionDuration),'0s');
-  await page.emulateMedia({reducedMotion:'no-preference'});
+  function assertCollapse(result,label) {
+    assert.equal(result.animated,2,label+" animates both independent heights");
+    assert(result.samples.every((height,i,all)=>i===0||height<=all[i-1]+1),label+" shrinks monotonically: "+JSON.stringify(result));
+    assert(result.samples[2]<result.initial-2&&result.samples[2]>result.final+1,label+" shows a real intermediate size");
+    assert(result.final<result.initial&&result.manual<1,label+" manual track releases its full height");
+    assert(Math.abs(result.final-result.linkedText)<1,label+" reserves only the summary height");
+    assert(Math.abs(result.gap-result.formGap)<1,label+" following controls keep their normal spacing");
+  }
+  for(const [theme,mode,width] of [["vintage","light",402],["vintage","dark",320],["spectrum","light",320],["spectrum","dark",402]]) {
+    await page.setViewportSize({width,height:874});
+    await page.evaluate(([theme,mode])=>{document.documentElement.dataset.designTheme=theme;document.documentElement.dataset.mode=mode;},[theme,mode]);
+    assertCollapse(await measure(choices.first()),theme+" "+mode);
+    assert(await manual.isDisabled());
+    const unlinked=await measure(dialog.getByRole("button",{name:"Clear selection"}));
+    assert(unlinked.animated===2&&unlinked.final>unlinked.initial&&unlinked.linked<1,"clearing smoothly restores the manual track");
+    assert.equal(await manual.inputValue(),"25");
+  }
+  await page.emulateMedia({reducedMotion:"reduce"});
+  const reduced=await measure(choices.first());
+  assert.equal(reduced.animated,0);assert(reduced.manual<1&&Math.abs(reduced.final-reduced.linkedText)<1);
+  await measure(dialog.getByRole("button",{name:"Clear selection"}));
+  await page.emulateMedia({reducedMotion:"no-preference"});
   await showPicker();
   await selectBoth();
   await dialog.getByRole('button',{name:'Core',exact:true}).click();
@@ -292,7 +315,9 @@ try {
   await checkExerciseFields(dialog.getByRole('group',{name:'Exercise 3',exact:true}),'Complete plan');
   await dialog.getByRole('button',{name:'Mark all done',exact:true}).click();
   await dialog.getByRole('checkbox',{name:'Complete Planned hold',exact:true}).uncheck();
-  await selectBoth();
+  await showPicker();
+  assertCollapse(await measure(choices.first()),'plan completion');
+  await choices.nth(1).check();
   await dialog.getByRole('textbox',{name:'Notes',exact:true}).fill('Shared plan notes');
   await checkTheme('vintage','light',1440);
   await checkTheme('spectrum','light',1440);

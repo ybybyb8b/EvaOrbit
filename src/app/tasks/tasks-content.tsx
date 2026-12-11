@@ -21,7 +21,7 @@ import { PageHeading as PageHeader } from "@/components/page-heading";
 import { PageLoading } from "@/components/page-loading";
 import { playNativeHaptic } from "@/lib/native-haptics";
 import { reconcileNativeNotifications } from "@/lib/native-bridge";
-import { groupTasks, taskCalendarDates, taskDateOffset, type TaskGroup } from "@/lib/task-groups";
+import { groupTasks, taskCalendarDates, taskCompletionDate, taskDateOffset, taskDisplayDate, type TaskGroup } from "@/lib/task-groups";
 import { dateInEvaOrbit } from "@/lib/time";
 import type { ApiError, Task } from "@/lib/types";
 import styles from "./task-editor.module.css";
@@ -70,7 +70,7 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
   const startEdit = useCallback((task: Task) => {
     const reminder=task.reminders?.[0];
     setEditing(task.id);
-    setDraft({title:task.title,notes:task.notes,dueDate:task.dueDate??"",dueTime:task.dueTime??"",completedOn:task.completed?(task.completedOn??(task.completedAt?dateInEvaOrbit(new Date(task.completedAt)):"")):undefined,reminderMode:reminder?(reminder.triggerType==="absolute"?"custom":"at_due"):"none",reminderDate:reminder?.absoluteDate??"",reminderTime:reminder?.absoluteTime??"",repeatWhileOverdue:reminder?.repeatWhileOverdue??false,priority:task.priority,tags:task.tags.join(", ")});
+    setDraft({title:task.title,notes:task.notes,dueDate:task.dueDate??"",dueTime:task.dueTime??"",completedOn:task.completed ? taskCompletionDate(task) ?? "" : undefined,reminderMode:reminder?(reminder.triggerType==="absolute"?"custom":"at_due"):"none",reminderDate:reminder?.absoluteDate??"",reminderTime:reminder?.absoluteTime??"",repeatWhileOverdue:reminder?.repeatWhileOverdue??false,priority:task.priority,tags:task.tags.join(", ")});
     setError(""); setShowForm(true);
   }, []);
 
@@ -165,7 +165,7 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
   const selectedDueDate = dateScope === "today" ? "" : activeDate ?? "";
   useSectionSwipe({active:view,sections,rootRef:swipeRoot,feedbackRef:swipeNav,onChange:mode=>{setView(mode);setPeriod(activeDate??today);},enabled:!showForm,ignoreSelector:".task-calendar-controls, .task-filter-bar, .task-status-tabs, .task-week-strip",interactiveSurfaceSelector:".task-month-day"});
   const taggedTasks = tasks.filter(task => !activeTag || task.tags.includes(activeTag));
-  const scopeTasks = taggedTasks.filter(task => dateScope === "all" || (dateScope === "undated" ? !task.dueDate : task.dueDate === activeDate || (activeDate === today && !task.completed && task.dueDate && task.dueDate < today)));
+  const scopeTasks = taggedTasks.filter(task => dateScope === "all" || (dateScope === "undated" ? !task.dueDate : taskDisplayDate(task) === activeDate || (activeDate === today && !task.completed && task.dueDate && task.dueDate < today)));
   const visibleTasks = scopeTasks.filter(task => status === "all" || task.completed === (status === "done"));
   const calendarTasks = taggedTasks.filter(task => status === "all" || task.completed === (status === "done"));
   const anchor = period === "today" ? today : period;
@@ -192,7 +192,7 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
 
   function renderTask(task: Task) {
     const due = dueLabel(task, english), reminder = task.reminders?.[0];
-    const completedOn = task.completed ? task.completedOn ?? (task.completedAt ? dateInEvaOrbit(new Date(task.completedAt)) : null) : null;
+    const completedOn = taskCompletionDate(task);
     return <article className={`task-row ${task.completed ? "completed" : ""}`} key={task.id}>
       <button type="button" className="task-check" disabled={preview||busyTaskId !== null} aria-pressed={task.completed} aria-busy={busyTaskId === task.id} onClick={() => void toggle(task)} aria-label={task.completed ? (english ? `Reopen ${task.title}` : `重新打开：${task.title}`) : (english ? `Complete ${task.title}` : `完成：${task.title}`)}><Icon name="check" /></button>
       <button type="button" className="task-body task-open" onClick={() => startEdit(task)} aria-label={english ? `Edit ${task.title}` : `编辑：${task.title}`}>
@@ -216,13 +216,13 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
         <div className="task-calendar-actions"><button type="button" className="task-today-button" onClick={() => { setPeriod("today"); setDateScope("today"); }}>{english ? "Today" : "今天"}</button><div ref={swipeNav} className="task-view-switch" aria-label={english ? "Task view" : "任务视图"}>{sections.map(mode => <button type="button" key={mode} aria-pressed={view === mode} onClick={() => { setView(mode); setPeriod(activeDate ?? today); }}><Icon name={mode === "list" ? "tasks" : "calendar"} variant="stroke" />{mode === "list" ? (english ? "List" : "列表") : (english ? "Month" : "月历")}</button>)}</div></div>
       </header>
       {clock && view === "list" && <nav className="task-week-strip" aria-label={english ? "Choose a due date" : "选择截止日期"}>{dates.map(date => {
-        const value = new Date(`${date}T12:00:00`), count = calendarTasks.filter(task => task.dueDate === date).length;
+        const value = new Date(`${date}T12:00:00`), count = calendarTasks.filter(task => taskDisplayDate(task) === date).length;
         return <button type="button" key={date} aria-pressed={activeDate === date} aria-current={date === today ? "date" : undefined} onClick={() => setDateScope(date)} aria-label={`${value.toLocaleDateString(locale, { month: "long", day: "numeric", weekday: "long" })}${english ? `, ${count} tasks` : `，${count} 项任务`}`}><span>{value.toLocaleDateString(locale, { weekday: "short" })}</span><strong>{value.getDate()}</strong><span className="task-day-count">{count ? (english ? `${count} tasks` : `${count} 项`) : "·"}</span></button>;
       })}</nav>}
       <div className="task-filter-bar"><div className="task-date-scopes"><button type="button" aria-pressed={dateScope === "all"} onClick={() => setDateScope("all")}>{english ? "All dates" : "全部日期"}</button><button type="button" aria-pressed={dateScope === "undated"} onClick={() => setDateScope("undated")}>{english ? "No date" : "未设日期"}<span>{taggedTasks.filter(task => !task.dueDate).length}</span></button></div>{tags.length > 0 && <nav className="task-tag-filters" aria-label={english ? "Filter by tag" : "按标签筛选"}><div><button type="button" aria-pressed={!activeTag} onClick={() => setSelectedTag(null)}>{english ? "All tags" : "全部标签"}</button>{tags.map(tag => <button type="button" key={tag} aria-pressed={activeTag === tag} onClick={() => setSelectedTag(activeTag === tag ? null : tag)}><i aria-hidden="true" /><span className="task-tag-name">{tag}</span></button>)}</div></nav>}</div>
       <div className={`task-workspace ${view === "month" ? "task-workspace-month" : ""}`}>
       {clock && view === "month" && <div className="task-month"><div className="task-month-weekdays">{dates.slice(0, 7).map(date => <span key={date}>{new Date(`${date}T12:00:00`).toLocaleDateString(locale, { weekday: "short" })}</span>)}</div><div className="task-month-grid">{dates.map(date => {
-        const dayTasks = calendarTasks.filter(task => task.dueDate === date), value = new Date(`${date}T12:00:00`);
+        const dayTasks = calendarTasks.filter(task => taskDisplayDate(task) === date), value = new Date(`${date}T12:00:00`);
         return <button type="button" className={`task-month-day ${date.slice(0, 7) !== anchor.slice(0, 7) ? "outside-month" : ""}`} key={date} aria-pressed={activeDate === date} aria-current={date === today ? "date" : undefined} onClick={() => setDateScope(date)} aria-label={`${value.toLocaleDateString(locale, { month: "long", day: "numeric", weekday: "long" })}${english ? `, ${dayTasks.length} tasks` : `，${dayTasks.length} 项任务`}`}><span className="task-month-number">{value.getDate()}</span><span className="task-month-tasks">{dayTasks.slice(0, 2).map(task => <span className={`${task.completed ? "completed" : ""} ${task.priority === "high" ? "high" : ""}`} key={task.id}>{task.title}</span>)}{dayTasks.length > 2 && <span className="task-month-more">+{dayTasks.length - 2}</span>}</span>{dayTasks.length > 0 && <span className="task-month-count">{dayTasks.length}</span>}</button>;
       })}</div><p className="task-calendar-caption">{english ? "Tasks appear on their due date." : "按截止日期显示任务"}</p></div>}
       <div className="task-agenda">

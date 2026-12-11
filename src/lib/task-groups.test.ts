@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupTasks, taskCalendarDates, taskDateOffset } from "./task-groups.ts";
+import { groupTasks, taskCalendarDates, taskCompletionDate, taskDateOffset, taskDisplayDate } from "./task-groups.ts";
 import type { Task } from "./types.ts";
 
 test("task groups preserve date-only deadlines, explicit time and completion without mutating input", () => {
@@ -28,4 +28,15 @@ test("task calendar uses Monday-first dates across year, leap-month and DST boun
   assert.equal(taskCalendarDates("2026-03-12", "month").length, 42);
   assert.equal(taskDateOffset("2026-12-31", 1), "2027-01-01");
   assert.equal(taskDateOffset("2026-03-08", 1), "2026-03-09");
+});
+
+test("a completed task belongs to its actual completion day regardless of deadline", () => {
+  const done = {completed: true, completedOn: "2026-12-11", completedAt: "2026-12-11T18:00:00Z"};
+  for (const dueDate of [null, "2026-12-09", "2026-12-11", "2026-12-15"]) {
+    const task = {...done, dueDate};
+    assert.equal(taskDisplayDate(task), "2026-12-11");
+    assert.equal(taskDisplayDate({...task, completed: false}), dueDate);
+  }
+  assert.equal(taskCompletionDate({...done, completedOn: null}), "2026-12-12");
+  assert.equal(taskCompletionDate({...done, completedOn: null, completedAt: null}), null);
 });

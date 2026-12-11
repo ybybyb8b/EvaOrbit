@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { ReiconGlyph } from "./reicon-icons";
 import { Checklist, CheckCircle } from "reicon-react";
 import type { HomeLinkProps } from "./home-calendar-timeline";
@@ -40,6 +40,8 @@ export function HomeTasksSummary({tasks,completedItems=[],reminders,remindersAva
   const [rowOrder,setRowOrder]=useState<string[]|null>(null);
   const writeLock=useRef(false);
   const listRef=useRef<HTMLUListElement>(null);
+  const beforeReorder=useRef<Map<string,number>|null>(null);
+  const rowAnimations=useRef(new WeakMap<HTMLElement,Animation>());
   const [rowHeights,setRowHeights]=useState<Record<string,number>>({});
   useEffect(()=>{const reset=()=>setRowHeights({});window.addEventListener("resize",reset);return()=>window.removeEventListener("resize",reset);},[]);
   const [openActions,setOpenActions]=useState<string|null>(null);
@@ -78,6 +80,29 @@ export function HomeTasksSummary({tasks,completedItems=[],reminders,remindersAva
   const history=completedItems.filter(item=>completionVisible(item)&&!remembered.some(saved=>homeReminderCompletionMatches(saved.item,item)));
   const entries=[...rows.map(row=>({key:row.key,row,completion:null})),...history.map(completion=>({key:"completed:"+completion.key,row:null,completion}))];
   if(rowOrder){const positions=new Map(rowOrder.map((key,index)=>[key,index]));entries.sort((a,b)=>(positions.get(a.key)??Infinity)-(positions.get(b.key)??Infinity));}
+  // Keep the old group while a change is pending; completed items follow all open rows.
+  const settledDone=(row:typeof rows[number])=>pending(row)?Boolean(row.task&&!complete(row)):complete(row);
+  entries.sort((a,b)=>Number(a.row?settledDone(a.row):true)-Number(b.row?settledDone(b.row):true));
+  const measureReorder=()=>{
+    const list=listRef.current;
+    if(!list||window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    const top=list.getBoundingClientRect().top;
+    beforeReorder.current=new Map(Array.from(list.querySelectorAll<HTMLElement>(":scope > li[data-row-key]"),node=>[node.dataset.rowKey!,node.getBoundingClientRect().top-top]));
+  };
+  useLayoutEffect(()=>{
+    const previous=beforeReorder.current,list=listRef.current;
+    beforeReorder.current=null;
+    if(!previous||!list||window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    const top=list.getBoundingClientRect().top;
+    for(const node of list.querySelectorAll<HTMLElement>(":scope > li[data-row-key]")){
+      const old=previous.get(node.dataset.rowKey!);
+      if(old===undefined)continue;
+      rowAnimations.current.get(node)?.cancel();
+      const delta=old-(node.getBoundingClientRect().top-top);
+      if(Math.abs(delta)<1||typeof node.animate!=="function")continue;
+      rowAnimations.current.set(node,node.animate([{transform:"translateY("+delta+"px)"},{transform:"translateY(0)"}],{duration:240,easing:"cubic-bezier(.2,.8,.2,1)"}));
+    }
+  });
   const pinOrder=()=>{
     setRowOrder(current=>current?[...current,...entries.map(item=>item.key).filter(key=>!current.includes(key))]:entries.map(item=>item.key));
     const heights=Object.fromEntries(Array.from(listRef.current?.querySelectorAll<HTMLElement>("li[data-row-key]")??[]).filter(row=>!row.querySelector(".vintage-reminder-actions,.vintage-snooze")).map(row=>[row.dataset.rowKey!,row.getBoundingClientRect().height]));
@@ -96,6 +121,7 @@ export function HomeTasksSummary({tasks,completedItems=[],reminders,remindersAva
       const response=await request(`/api/tasks/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({completed})});
       if(!response.ok)throw new Error(await responseError(response,english?"Could not update task.":"任务更新失败。"));
       const saved=await response.json().catch(()=>null) as Task|null;
+      measureReorder();
       setLocalTasks(current=>({...current,[id]:{...changed,completedAt:saved?.completedAt??null,completedOn:saved?.completedOn??changed.completedOn,saving:false}}));
       onChanged(completed?(saved?.completedOn??changed.completedOn??undefined):undefined);playNativeHaptic(completed?"success":"selection");
       void reconcileNativeNotifications().catch(()=>{});
@@ -118,6 +144,7 @@ export function HomeTasksSummary({tasks,completedItems=[],reminders,remindersAva
     setLocalReminders(current=>({...current,[id]:saved}));
     const success=await action(id,name,body);
     if(success&&(success.completedOn??today)===date){
+      measureReorder();
       setLocalReminders(current=>({...current,[id]:{...saved,saving:false}}));
     }else{
       setLocalReminders(current=>{const next={...current};delete next[id];return next;});
@@ -192,7 +219,7 @@ export function HomeTasksSummary({tasks,completedItems=[],reminders,remindersAva
     {!remindersAvailable&&<p className="vintage-live-label">{english?"Reminder snapshot unavailable. Connect to refresh.":"提醒快照不可用，请联网刷新。"}</p>}
     <ErrorNotice>{error||taskError}</ErrorNotice>
     {entries.length===0?<p className="home-pane-empty">{english?"No tasks or reminders due":"没有待处理任务或提醒"}</p>:<ul ref={listRef} className="vintage-task-list">{entries.map(({key,row,completion})=>{
-      if(completion)return <li key={key} data-completed="true"><div className="vintage-task-title"><CheckCircle className="vintage-completed-check" size={20} weight="Outline" aria-hidden="true"/><strong><Link href={completion.href}>{completion.title}</Link></strong>{completion.correction&&!readOnly?completionMenu(key,completion.title):<Link className="vintage-more" href={completion.href}><ReiconGlyph name="more" className="icon"/><span className="sr-only">{english?"View record":"查看记录"}</span></Link>}</div><div className="vintage-task-meta"><span>{completion.handled?(english?"Handled":"已处理"):(english?"Completed":"已完成")}</span>{completion.hasExplicitTime&&<time>{completionTime(completion.completedAt)}</time>}</div>{completionForm(key,undefined,completion)}</li>;
+      if(completion)return <li key={key} data-row-key={key} data-completed="true"><div className="vintage-task-title"><CheckCircle className="vintage-completed-check" size={20} weight="Outline" aria-hidden="true"/><strong><Link href={completion.href}>{completion.title}</Link></strong>{completion.correction&&!readOnly?completionMenu(key,completion.title):<Link className="vintage-more" href={completion.href}><ReiconGlyph name="more" className="icon"/><span className="sr-only">{english?"View record":"查看记录"}</span></Link>}</div><div className="vintage-task-meta"><span>{completion.handled?(english?"Handled":"已处理"):(english?"Completed":"已完成")}</span>{completion.hasExplicitTime&&<time>{completionTime(completion.completedAt)}</time>}</div>{completionForm(key,undefined,completion)}</li>;
       if(!row)return null;
       const done=complete(row),saving=pending(row);
       const task=row.task, title=task?.title??homeReminderTitle(row.reminders[0]), due=!done&&row.due;

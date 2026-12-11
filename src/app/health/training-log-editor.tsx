@@ -186,18 +186,24 @@ export function TrainingLogEditor({ compact = false, record, initialDate, initia
   }
   const workoutPicker = !record && <TrainingWorkoutPicker initialDate={date} initialLogs={initialWorkouts} selected={selectedWorkouts} onChange={changeWorkouts} completingPlan={Boolean(planCompletion)} compact={compact} disabled={saving || preview} />;
 
+  const workoutDetails = <div className={styles.workoutDetailsTransition} data-linked={Boolean(workoutFacts)}>
+    <div className={styles.workoutDetailsTrack} data-workout-track="manual" inert={Boolean(workoutFacts)} aria-hidden={Boolean(workoutFacts)}>
+      <div className={styles.workoutDetailsClip} ref={datePanel}>
+        <fieldset className={styles.manualWorkoutFields} disabled={Boolean(workoutFacts)}><div className={planCompletion ? [styles.basicFields, styles.planBasicFields, "vintage-recessed-fields"].join(" ") : styles.basicFields}>{dateField}{typeField}{durationField}</div></fieldset>
+      </div>
+    </div>
+    <div className={styles.workoutDetailsTrack} data-workout-track="linked" inert={!workoutFacts} aria-hidden={!workoutFacts}>
+      <div className={styles.workoutDetailsClip}>
+        {lastWorkoutFacts && <div className={styles.workoutFacts}><span>{compactDateTimeValue(lastWorkoutFacts.occurredAt, lastWorkoutFacts.occurredHasExplicitTime).replace("T", " · ")}</span><span>{typeLabel(lastWorkoutFacts.trainingType)}</span><strong>{lastWorkoutFacts.durationMinutes !== null ? t(`${lastWorkoutFacts.durationMinutes} min`,`${lastWorkoutFacts.durationMinutes} 分钟`) : t("No duration","暂无时长")}</strong></div>}
+      </div>
+    </div>
+  </div>;
+
   if (compact) return <FormSheet className={styles.temporarySheet} title={t("Log temporary training","记录临时训练")} onClose={onClose} formId="training-log-form" submitLabel={t("Save training","保存训练")} busy={saving} dirty={dirty} submitDisabled={preview}>
     <form id="training-log-form" className={`training-form vintage-recessed-fields ${styles.compact}`} onSubmit={event => void submit(event)}>
       {preview&&<FormPreviewNotice/>}
       {workoutPicker}
-      <div className={styles.workoutDetailsTransition} data-linked={Boolean(workoutFacts)}>
-        <div className={styles.workoutDetailsClip} inert={Boolean(workoutFacts)} aria-hidden={Boolean(workoutFacts)} ref={datePanel}>
-          <fieldset className={styles.manualWorkoutFields} disabled={Boolean(workoutFacts)}><div className={styles.basicFields}>{dateField}{typeField}{durationField}</div></fieldset>
-        </div>
-        <div className={styles.workoutDetailsClip} inert={!workoutFacts} aria-hidden={!workoutFacts}>
-          {lastWorkoutFacts && <div className={styles.workoutFacts}><span>{compactDateTimeValue(lastWorkoutFacts.occurredAt, lastWorkoutFacts.occurredHasExplicitTime).replace("T", " · ")}</span><span>{typeLabel(lastWorkoutFacts.trainingType)}</span><strong>{lastWorkoutFacts.durationMinutes !== null ? t(`${lastWorkoutFacts.durationMinutes} min`,`${lastWorkoutFacts.durationMinutes} 分钟`) : t("No duration","暂无时长")}</strong></div>}
-        </div>
-      </div>
+      {workoutDetails}
       {bodyFields}
       <div className={styles.exerciseGroup}>
         <TrainingLibraryPicker onSelect={applyTemplate} exercises={draft.sessionDetails.exercises} onExercises={addLibraryExercises} videos={draft.sessionDetails.videos} onVideos={addVideos} />
@@ -219,7 +225,7 @@ export function TrainingLogEditor({ compact = false, record, initialDate, initia
         <p className="training-plan-hint">{draft.occurredAt.replace("T", " · ")}{draft.durationMinutes ? ` · ${draft.durationMinutes} ${t("min", "分钟")}` : ""}</p>
         <TrainingWorkoutLinks ids={savedWorkoutIds} initialLogs={initialWorkouts} />
       </>}
-      {!hasSource && (planCompletion ? <div className={`${styles.basicFields} ${styles.planBasicFields} vintage-recessed-fields`}>{dateField}{typeField}{durationField}</div> : <>{dateField}{typeField}{durationField}</>)}
+      {planCompletion ? workoutDetails : !hasSource && <>{dateField}{typeField}{durationField}</>}
       {planCompletion ? <div className="training-session-metadata-fields">{bodyFields}{templateFields}</div> : <Disclosure className="training-session-metadata" defaultOpen title={t("Training details","训练信息")} description={[typeLabel(workoutFacts?.trainingType ?? draft.trainingType), draft.bodyParts.map(bodyPartLabel).join(" · "), draft.teacher, draft.course].filter(Boolean).join(" · ")}><div className="training-session-metadata-fields">{bodyFields}{templateFields}</div></Disclosure>}
       <TrainingLibraryPicker hideLegacy={Boolean(record?.workout)} onSelect={applyTemplate} exercises={draft.sessionDetails.exercises} onExercises={addLibraryExercises} videos={draft.sessionDetails.videos} onVideos={addVideos} />
       {exerciseFields}

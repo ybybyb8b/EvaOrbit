@@ -6,12 +6,27 @@ import type {TrackerPlatform} from "../local-trackers/platform";
 
 test("sync overview inspects caches without requesting a network refresh",async()=>{
  const account={accountId:"account-a",email:"a@example.invalid"},calls:unknown[][]=[],stamp="2026-10-22T00:00:00Z";
- const platform=new Proxy({},{get:(_target,key)=>(...args:unknown[])=>{calls.push([key,...args]);return Promise.resolve({capturedAt:stamp,complete:false});}}) as TrackerPlatform;
+ const platform=new Proxy({},{get:(_target,key)=>(...args:unknown[])=>{
+  calls.push([key,...args]);
+  return Promise.resolve({capturedAt:stamp,complete:false,...(key==="foodSnapshot"?{window:{foodComplete:false,drinkComplete:false}}:{})});
+ }}) as TrackerPlatform;
  for(const selectedModule of syncModules.filter(row=>!(["trackers","days","graph"] as string[]).includes(row.id)))assert.equal((await readModuleSyncStatus(platform,account,selectedModule.id)).capturedAt,stamp);
- assert.equal(calls.length,12);
+ assert.equal(calls.length,13);
  assert(calls.every(call=>call[1]===account));
  assert(calls.every(call=>call[0]==="homeResource"?call[2]==="day"&&call[3]==="latest":call.at(-1)===false));
  assert.equal(calls.filter(call=>call[0]==="workspaceSnapshot").length,2);
+});
+
+test("Food update downloads the records and catalog, and reports a missing catalog as partial",async()=>{
+ const account={accountId:"food-a",email:"a@example.invalid"},calls:unknown[][]=[];
+ const capturedAt="2026-10-22T00:00:00Z";
+ const platform={
+  foodSnapshot:async()=>({capturedAt,window:{foodComplete:true,drinkComplete:true}}),
+  foodResource:async(...args:unknown[])=>{calls.push(args);return args[3]?{capturedAt,data:{placesComplete:true,libraryComplete:true}}:null;},
+ } as unknown as TrackerPlatform;
+ assert.deepEqual(await readModuleSyncStatus(platform,account,"food"),{capturedAt,hasLocalData:true,complete:false});
+ assert.deepEqual(await readModuleSyncStatus(platform,account,"food",true),{capturedAt,hasLocalData:true,complete:true});
+ assert.deepEqual(calls,[[account,"catalog","current",false],[account,"catalog","current",true]]);
 });
 
 test("Days update includes categories and versioned photos; inspection stays offline and detects eviction",async()=>{

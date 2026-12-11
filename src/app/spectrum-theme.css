@@ -11,7 +11,7 @@ html[data-design-theme="spectrum"][data-mode] {
  --accent-primary:#4c5768;--text-action:var(--text-secondary);
  --sp-control-solid:#303030;--sp-control-ink:#f5f5f5;
  --sp-indigo:#dde1f3;--sp-rose:#eed8e4;--sp-sage:#dce6d3;
- --sp-key:#d9d2a6;
+ --sp-key:#d9d2a6;--sp-nav-surface:#e8ebe9;
 }
 html[data-design-theme="spectrum"][data-mode="dark"] {
  --surface-canvas:#191919;--surface-card:#282828;--surface-raised:#343434;
@@ -23,7 +23,7 @@ html[data-design-theme="spectrum"][data-mode="dark"] {
  --sp-control-solid:#d5d8dc;--sp-control-ink:#222529;
  --accent-primary:var(--sp-control-solid);--accent-on:var(--sp-control-ink);--accent-strong:#dfe2e6;
  --accent-rgb:213 216 220;--toggle-track-off:#484b50;--toggle-track-on:#6b737d;--toggle-thumb:#f0f2f4;
- --sp-indigo:#424374;--sp-rose:#77566d;--sp-sage:#485d4c;--sp-key:#bdbb92;
+ --sp-indigo:#424374;--sp-rose:#77566d;--sp-sage:#485d4c;--sp-key:#bdbb92;--sp-nav-surface:var(--surface-card);
 }
 html[data-design-theme="spectrum"] .app-shell {
  --colorway-log-disc:var(--surface-soft);--colorway-nav-accent:var(--text-primary);
@@ -175,9 +175,14 @@ html[data-design-theme="spectrum"] .home-page .home-day-heading h2 {font:600 20p
 
 html[data-design-theme="spectrum"] .home-page .home-day-grid > .home-tasks-pane {box-shadow:none!important;border-radius:22px;}
 
-@media not all and (prefers-reduced-transparency:reduce) {
+/* Render by default in engines that do not expose this media preference. */
+html[data-design-theme="spectrum"][data-mode="light"] .home-page .home-day-grid > .home-tasks-pane {
+ background-image:radial-gradient(ellipse 50% 50% at center,rgb(250 220 122 / .26),rgb(250 220 122 / .12) 45%,transparent 100%);
+}
+
+@media (prefers-reduced-transparency:reduce) {
  html[data-design-theme="spectrum"][data-mode="light"] .home-page .home-day-grid > .home-tasks-pane {
-  background-image:radial-gradient(ellipse 50% 50% at center,rgb(250 220 122 / .26),rgb(250 220 122 / .12) 45%,transparent 100%);
+  background-image:none;
  }
 }
 

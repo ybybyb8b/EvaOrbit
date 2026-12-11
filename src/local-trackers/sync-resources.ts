@@ -4,6 +4,7 @@ import type {LocalAccount,TrackerPlatform} from "./platform";
 import {graphOfflinePath,type GraphOfflineSnapshot} from "../lib/memory-graph-offline.ts";
 import type {ImportantDate} from "../lib/important-dates.ts";
 import {responseError} from "../lib/response-error.ts";
+import type {FoodCatalogSnapshot} from "../lib/food-readonly-resource.ts";
 
 async function businessJson<T>(platform:TrackerPlatform,account:LocalAccount,path:string,refresh:boolean):Promise<T|null>{
  try{
@@ -39,6 +40,15 @@ export async function readModuleSyncStatus(platform:TrackerPlatform,account:Loca
   if(!Array.isArray(graph.entities)||!Array.isArray(graph.facts)||!Array.isArray(graph.sources)||typeof graph.complete!=="boolean"||!Number.isFinite(Date.parse(graph.capturedAt)))throw new Error("Invalid graph download.");
   return {hasLocalData:true,capturedAt:graph.capturedAt,complete:graph.complete};
  }
- const value=id==="home"?refresh?(await Promise.all([platform.homeResource(account,"day",dateInEvaOrbit(),true),platform.homeResource(account,"month",dateInEvaOrbit().slice(0,7),true),platform.homeResource(account,"due","current",true)]))[0]:await platform.homeResource(account,"day","latest"):id==="food"?await platform.foodSnapshot(account,refresh):id==="health"?await platform.healthSnapshot(account,refresh):id==="cats"?await platform.catsSnapshot(account,refresh):id==="subscriptions"?await platform.subscriptionsSnapshot(account,refresh):id==="relations"?await platform.relationsSnapshot(account,refresh):id==="media"?await platform.mediaSnapshot(account,refresh):id==="memo"?await platform.memoSnapshot(account,refresh):id==="chronicle"?await platform.chronicleSnapshot(account,refresh):id==="inbox"?await platform.inboxSnapshot(account,refresh):await platform.workspaceSnapshot(account,id,refresh);
+ if(id==="food"){
+  const [snapshot,resource]=await Promise.all([platform.foodSnapshot(account,refresh),platform.foodResource(account,"catalog","current",refresh)]);
+  const catalog=resource?.data as FoodCatalogSnapshot|null|undefined;
+  return {hasLocalData:Boolean(snapshot||catalog),capturedAt:snapshot?.capturedAt??resource?.capturedAt,complete:Boolean(snapshot?.window.foodComplete&&snapshot.window.drinkComplete&&catalog?.placesComplete&&catalog.libraryComplete)};
+ }
+ if(id==="health"){
+  const snapshot=await platform.healthSnapshot(account,refresh);
+  return {capturedAt:snapshot?.capturedAt,complete:snapshot?Boolean(snapshot.trainingLibrary):undefined};
+ }
+ const value=id==="home"?refresh?(await Promise.all([platform.homeResource(account,"day",dateInEvaOrbit(),true),platform.homeResource(account,"month",dateInEvaOrbit().slice(0,7),true),platform.homeResource(account,"due","current",true)]))[0]:await platform.homeResource(account,"day","latest"):id==="cats"?await platform.catsSnapshot(account,refresh):id==="subscriptions"?await platform.subscriptionsSnapshot(account,refresh):id==="relations"?await platform.relationsSnapshot(account,refresh):id==="media"?await platform.mediaSnapshot(account,refresh):id==="memo"?await platform.memoSnapshot(account,refresh):id==="chronicle"?await platform.chronicleSnapshot(account,refresh):id==="inbox"?await platform.inboxSnapshot(account,refresh):await platform.workspaceSnapshot(account,id,refresh);
  return {capturedAt:value?.capturedAt,complete:value&&"complete" in value?Boolean(value.complete):value&&"data" in value&&value.data&&"complete" in value.data?Boolean(value.data.complete):undefined};
 }

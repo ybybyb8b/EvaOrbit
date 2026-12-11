@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Disclosure } from "@/components/disclosure";
 import { FormSheet } from "@/components/form-sheet";
 import { useFormPreview } from "@/components/form-preview";
@@ -22,6 +22,8 @@ import styles from "./training-library.module.css";
 
 const endpoint = "/api/health/training/library";
 type LibraryKind = TrainingLibraryInput["kind"] | "video";
+type ExercisePhase = "training" | "warmup";
+type SavedExercise = Extract<TrainingLibraryItem, { kind: "exercise" }>;
 function actionChoice(item:Extract<TrainingLibraryItem,{kind:"exercise"}>) {
   return {name:item.name,sets:null,target:"",phase:item.exercise.phase,image:item.exercise.image,libraryId:item.id};
 }
@@ -44,7 +46,7 @@ async function readExerciseImage(file:File) {
     throw Error("Image too large");
   } finally { image.close(); }
 }
-const emptyExercise = (): TrainingLibraryInput => ({ kind:"exercise",name:"",exercise:{sets:null,target:"",phase:"training"} });
+const emptyExercise = (phase: ExercisePhase): TrainingLibraryInput => ({ kind:"exercise",name:"",exercise:{sets:null,target:"",phase} });
 const emptyCourse = (): Extract<TrainingLibraryInput,{kind:"course"}> => ({ kind:"course",name:"",course:{trainingType:null,bodyParts:[],durationMinutes:null,teacher:"",notes:"",exercises:[],videos:[]} });
 function videoEntry(video?:LibraryVideo):Extract<TrainingLibraryInput,{kind:"course"}> {
   const item=emptyCourse();
@@ -93,14 +95,60 @@ function useLibrary(enabled: boolean) {
   return { items:state?.items ?? [], loading:!state, error:state?.error, retry:()=>{setState(null);setRetry(n=>n+1);} };
 }
 
-function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch, hideLegacy = false, existingVideos, onVideos, onVideoEdit, onManageTeachers }: {
+function ExercisePhotoViewer({ name, image, onClose }: { name: string; image: string; onClose: () => void }) {
+  const { english } = useLocale();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closeTimer = useRef<number>(undefined);
+  const [visible, setVisible] = useState(false);
+
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    if (!node.open) node.showModal();
+    let reveal = 0;
+    const prepare = window.requestAnimationFrame(() => {
+      reveal = window.requestAnimationFrame(() => setVisible(true));
+    });
+    return () => {
+      window.cancelAnimationFrame(prepare);
+      window.cancelAnimationFrame(reveal);
+      window.clearTimeout(closeTimer.current);
+    };
+  }, []);
+
+  function dismiss() {
+    const node = dialog.current;
+    if (!node?.open || closeTimer.current !== undefined) return;
+    if (!visible || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      node.close();
+      return;
+    }
+    setVisible(false);
+    closeTimer.current = window.setTimeout(() => node.close(), 240);
+  }
+
+  return <dialog ref={dialog} className={styles.exerciseViewer} role="dialog" aria-modal="true" aria-label={english ? `${name} reference photo` : `${name}参考图`} data-visible={visible}
+    onCancel={event => { event.preventDefault(); dismiss(); }} onClose={onClose}
+    onClick={event => { if (event.target === event.currentTarget) dismiss(); }}
+    onTransitionEnd={event => { if (event.target === event.currentTarget && event.propertyName === "opacity" && closeTimer.current !== undefined) event.currentTarget.close(); }}>
+    <button type="button" aria-label={english ? "Close photo" : "关闭大图"} onClick={dismiss}>
+      <img src={image} alt={name} />
+    </button>
+  </dialog>;
+}
+
+function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch, hideLegacy = false, existingVideos, onVideos, onVideoEdit, onManageTeachers, onExerciseImage }: {
   data:ReturnType<typeof useLibrary>; kind:LibraryKind; setKind:(kind:LibraryKind)=>void;
-  onSelect:(item:TrainingLibraryItem)=>void; onAdd?:()=>void; addDisabled?:boolean;
+  onSelect:(item:TrainingLibraryItem)=>void; onAdd?:(phase:ExercisePhase)=>void; addDisabled?:boolean; onExerciseImage?:(item:SavedExercise)=>void;
   batch?: { existing: TrainingExerciseLog[]; onAdd: (items: TrainingExercisePreset[])=>void }; hideLegacy?:boolean; existingVideos?:TrainingVideoRef[]; onVideos?:(items:TrainingVideoRef[])=>void; onVideoEdit?:(video:LibraryVideo)=>void; onManageTeachers?:()=>void;
 }) {
   const {english} = useLocale();
   const [query,setQuery] = useState("");
+  const [phase,setPhase] = useState<ExercisePhase>("training");
   const list = kind==="video" ? [] : searchTrainingLibrary(data.items,kind,query).filter(item=>item.kind!=="course"||isLegacyCourse(item));
+  const exerciseGrid = kind === "exercise" && Boolean(onExerciseImage);
+  const phaseLabel = (value: ExercisePhase) => value === "training" ? (english ? "Main exercises" : "正式动作") : (english ? "Warm-up" : "热身");
+  const exercises = exerciseGrid ? list.filter((item): item is SavedExercise => item.kind === "exercise" && (item.exercise.phase ?? "training") === phase) : [];
   const hasLegacy = !hideLegacy && (kind==="course" || data.items.some(isLegacyCourse));
   return <div className={`training-workout-picker vintage-recessed-fields ${styles.picker} ${batch?styles.boundedPicker:""}`}>
     <div role="group" aria-label={english ? "Template type" : "模板类型"} className={`segmented segmented-control ${styles.categoryTabs}`}>
@@ -108,26 +156,31 @@ function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch,
       <button type="button" className={kind==="video"?"active":""} aria-pressed={kind==="video"} onClick={()=>{setKind("video");setQuery("");}}>{english?"Videos":"视频"}</button>
       {hasLegacy&&<button type="button" className={kind==="course"?"active":""} aria-pressed={kind==="course"} onClick={()=>{setKind("course");setQuery("");}}>{english?"Legacy courses":"旧课程"}</button>}
     </div>
+    {exerciseGrid && <div className={styles.exerciseToolbar}>
+      <div className={styles.exercisePhases} role="group" aria-label={english ? "Exercise phase" : "动作分组"}>
+        {(["training", "warmup"] as const).map(value => <button key={value} type="button" aria-pressed={phase === value} onClick={() => setPhase(value)}>{phaseLabel(value)}</button>)}
+      </div>
+      {onAdd && <button type="button" className={`text-button ${styles.exerciseAdd}`} disabled={addDisabled} onClick={() => onAdd(phase)}><Icon name="plus" />{english ? "New exercise" : "新增动作"}</button>}
+    </div>}
     <div className={styles.controls}>
-      <label className="field"><span>{english?"Search training library":"搜索训练库"}</span><input type="search" placeholder={kind==="exercise"?(english?"Exercise name":"动作名"):kind==="video"?(english?"Video or teacher":"视频名或老师"):(english?"Course or teacher":"课程名或教练")} value={query} onChange={event=>setQuery(event.target.value)} /></label>
-      {onAdd&&<button type="button" className="button primary" disabled={addDisabled} onClick={onAdd}>{kind==="exercise"?(english?"New exercise":"新增动作"):kind==="video"?(english?"New video":"新增视频"):(english?"New course":"新增课程")}</button>}
+      <label className="field"><span className={exerciseGrid ? "sr-only" : undefined}>{english?"Search training library":"搜索训练库"}</span><input type="search" placeholder={exerciseGrid?(english?"Search exercises":"搜索动作"):kind==="exercise"?(english?"Exercise name":"动作名"):kind==="video"?(english?"Video or teacher":"视频名或老师"):(english?"Course or teacher":"课程名或教练")} value={query} onChange={event=>setQuery(event.target.value)} /></label>
+      {!exerciseGrid&&onAdd&&<button type="button" className="button primary" disabled={addDisabled} onClick={()=>onAdd(phase)}>{kind==="exercise"?(english?"New exercise":"新增动作"):kind==="video"?(english?"New video":"新增视频"):(english?"New course":"新增课程")}</button>}
     </div>
-    {kind==="video"&&onManageTeachers&&<button type="button" className={`text-button ${styles.teacherManagerTrigger}`} onClick={onManageTeachers}>{english?"Manage teachers":"管理老师"}</button>}
     <div className={batch?styles.pickerResults:undefined} tabIndex={batch?0:undefined} role={batch?"region":undefined} aria-label={batch?(english?"Library results":"训练库结果"):undefined}>
     {data.loading ? <p role="status">{english?"Loading…":"正在加载…"}</p>
       : data.error ? <><ErrorNotice>{data.error}</ErrorNotice><button type="button" className="text-button" onClick={data.retry}>{english?"Retry":"重试"}</button></>
-      : kind==="video" ? <TrainingVideoList videos={libraryVideos(data.items)} query={query} existing={existingVideos} onAdd={onVideos} onEdit={onVideoEdit} />
+      : kind==="video" ? <TrainingVideoList videos={libraryVideos(data.items)} query={query} existing={existingVideos} onAdd={onVideos} onEdit={onVideoEdit} onManageTeachers={onManageTeachers} />
       : batch && kind === "exercise" ? <ExerciseBatchChoices presets={data.items.flatMap(item=>item.kind === "exercise" ? [actionChoice(item)] : [])} existing={batch.existing} query={query} onAdd={batch.onAdd} emptyText={query.trim()?undefined:english?"Nothing saved here yet.":"这里还没有模板。"} />
-      : kind==="exercise" && list.length ? (["warmup","training"] as const).map(phase=>{
-        const actions=list.filter(item=>item.kind==="exercise"&&(item.exercise.phase??"training")===phase);
-        return actions.length>0&&<section className={styles.exerciseCategory} key={phase} aria-label={phase==="warmup"?(english?"Warm-up":"热身"):(english?"Main training":"正式训练")}>
-          <h3>{phase==="warmup"?(english?"Warm-up":"热身"):(english?"Main training":"正式训练")}</h3>
-          <div className="training-workout-options">{actions.map(item=><button className="training-log-main" key={item.id} type="button" onClick={()=>onSelect(item)}>
-            {item.kind==="exercise"&&item.exercise.image&&<img className={styles.thumbnail} src={item.exercise.image} alt=""/>}
-            <span className={styles.itemCopy}><strong>{item.name}</strong></span>
-          </button>)}</div>
-        </section>;
-      }) : list.length ? <div className="training-workout-options">{list.map(item=>{
+      : exerciseGrid ? <section aria-label={phaseLabel(phase)}>
+        {exercises.length > 0 ? <ul className={styles.exerciseGrid}>
+          {exercises.map(item => <li key={item.id} className={styles.exerciseCard}>
+            {item.exercise.image ? <button type="button" className={styles.exerciseImage} aria-label={english ? `View photo for ${item.name}` : `查看${item.name}大图`} onClick={() => onExerciseImage?.(item)}>
+              <img src={item.exercise.image} alt="" loading="lazy" decoding="async" />
+            </button> : <div className={styles.exerciseImage}>{english ? "No reference photo" : "暂无参考图"}</div>}
+            <button type="button" className={styles.exerciseTitle} onClick={() => onSelect(item)}>{item.name}</button>
+          </li>)}
+        </ul> : <p className="training-plan-hint">{query.trim() ? (english ? "No matching exercises in this group." : "当前分组没有匹配的动作。") : (english ? "No exercises in this group yet." : "当前分组还没有动作。")}</p>}
+      </section> : list.length ? <div className="training-workout-options">{list.map(item=>{
         const summary = item.kind==="exercise"
           ? []
           : [item.course.teacher,item.course.durationMinutes ? item.course.durationMinutes+(english?" min":" 分钟") : "",item.course.exercises.length ? item.course.exercises.length+(english?" exercises":" 个动作") : "",item.course.videos.length ? item.course.videos.length+(english?" videos":" 个视频") : ""];
@@ -159,6 +212,7 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
   const t=(en:string,zh:string)=>english?en:zh;
   const [kind,setKind] = useState<LibraryKind>("exercise");
   const [editing,setEditing] = useState<{ id:number|null; input:TrainingLibraryInput }|null>(null);
+  const [viewingExercise,setViewingExercise] = useState<SavedExercise | null>(null);
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
   const [imageBusy,setImageBusy] = useState(false);
@@ -253,7 +307,7 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
     } finally {lock.current=false;setBusy(false);}
   }
   const management = <section className={`health-section vintage-recessed-fields ${styles.management}`} aria-label={t("Training library templates","训练库模板")}>
-    <LibraryList data={library} kind={kind} setKind={setKind} onSelect={item=>open(item,item.id)} onVideoEdit={openVideo} onManageTeachers={!preview&&!library.loading&&!library.error?()=>{setError("");savedTeacherIds.current.clear();setTeacherGroup(true);setTeacherDraft(teachers);}:undefined} addDisabled={preview} onAdd={kind==="course"?undefined:()=>open(kind==="exercise"?emptyExercise():videoEntry())} />
+    <LibraryList data={library} kind={kind} setKind={setKind} onSelect={item=>open(item,item.id)} onExerciseImage={setViewingExercise} onVideoEdit={openVideo} onManageTeachers={!preview&&!library.loading&&!library.error?()=>{setError("");savedTeacherIds.current.clear();setTeacherGroup(true);setTeacherDraft(teachers);}:undefined} addDisabled={preview} onAdd={kind==="course"?undefined:phase=>open(kind==="exercise"?emptyExercise(phase):videoEntry())} />
     {!preview && !library.loading && !library.error && kind==="course"&&historicalCourses.length>0 && <Disclosure className="training-flat-picker" title={t("Save from training history","从训练历史存入")}>
       <div className="training-workout-options">
         {historicalCourses.map(item=><button key={item.id} type="button" className="training-picker-row" onClick={()=>open(trainingCourseFromLog(item))}><span className={styles.itemCopy}><strong>{item.course}</strong><small>{[dateInEvaOrbit(new Date(item.occurredAt)),item.teacher,item.durationMinutes ? t(`${item.durationMinutes} min`,`${item.durationMinutes} 分钟`) : ""].filter(Boolean).join(" · ")}</small></span></button>)}
@@ -281,7 +335,7 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
       </form>
     </FormSheet></>;
   }
-  if (!editing || !draft) return <>{management}</>;
+  if (!editing || !draft) return <>{management}{viewingExercise?.exercise.image && <ExercisePhotoViewer name={viewingExercise.name} image={viewingExercise.exercise.image} onClose={() => setViewingExercise(null)} />}</>;
 
   const exercise=draft.kind==="exercise"?draft.exercise:null;
   const course=draft.kind==="course"?draft.course:null;

@@ -17,10 +17,10 @@ test("navigation API persists through two repository readers, preserves other pr
       const {getRepository}=await import('./src/lib/repositories/index.ts'),{normalizeNavigationOrder}=await import('./src/lib/navigation-order.ts'),{ValidationError}=await import('./src/lib/validation.ts');
       const route={},imports={'next/server':{NextResponse:Response},'@/lib/api':{apiError:error=>Response.json({error:error.message},{status:error instanceof ValidationError?400:500})},'@/lib/repositories':{getRepository},'@/lib/navigation-order':{normalizeNavigationOrder},'@/lib/validation':{ValidationError}};
       new Function('require','exports',ts.transpileModule(readFileSync('src/app/api/preferences/navigation/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(name=>imports[name],route);
-      const initial=await (await route.GET()).json();assert.equal(initial.order[1],'/inbox');
+      const initial=await (await route.GET(new Request('http://localhost/api/preferences/navigation'))).json();assert.equal(initial.order[1],'/inbox');
       const saved=await route.PATCH(new Request('http://localhost/api/preferences/navigation',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({order:['/media','/inbox','/future']})}));
       assert.equal(saved.status,200);
-      const second=await (await route.GET()).json();assert.deepEqual(second.order.slice(0,3),['/media','/inbox','/future']);
+      const second=await (await route.GET(new Request('http://localhost/api/preferences/navigation'))).json();assert.deepEqual(second.order.slice(0,3),['/media','/inbox','/future']);
       assert.equal(db.getUiPreferences().appearanceMode,'dark');
       for(const order of [null,{},['https://invalid'],['/tasks?account=other'],Array(257).fill('/media')]) {
         const response=await route.PATCH(new Request('http://localhost/api/preferences/navigation',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({order})}));assert.equal(response.status,400);

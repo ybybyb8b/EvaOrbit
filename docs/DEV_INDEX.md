@@ -102,7 +102,7 @@
 
 ## Health
 
-- **本地只读阶段**：[HealthWorkspace](../src/local-trackers/health-workspace.tsx) 复用原 Health 内容、各分区及表单；[HealthDataProvider](../src/components/health-data-context.tsx) 注入快照读取与导航。新增 `/api/native/health-readonly` 经 Repository 白名单跳过补账/提醒校准；独立 SQLite/IndexedDB 缓存8 MiB，不修改旧队列。范围、验收和发布边界见 [Health 本地阶段](HEALTH_LOCAL_READONLY_POC.md)。
+- **本地只读阶段**：[HealthWorkspace](../src/local-trackers/health-workspace.tsx) 复用原 Health 内容、各分区及表单；[HealthDataProvider](../src/components/health-data-context.tsx) 注入快照读取与导航。`/api/native/health-readonly` 经 Repository 白名单跳过补账/提醒校准，快照含训练库及其内嵌参考图。独立 SQLite/IndexedDB 缓存上限 8 MiB，超出训练库预算时仍可下载其余健康数据。范围、验收和发布边界见 [Health 本地阶段](HEALTH_LOCAL_READONLY_POC.md)。
 
 - **职责与入口**：[health/](../src/app/health/)、[health-dashboard.ts](../src/lib/health-dashboard.ts)；服务为 [health.ts](../src/lib/services/health.ts)、[sleep.ts](../src/lib/services/sleep.ts)、[weight.ts](../src/lib/services/weight.ts)、[nutrition.ts](../src/lib/services/nutrition.ts)、[period-medication.ts](../src/lib/services/period-medication.ts)。
 - **数据与接口**：`health_records`、`weight_records`、`weight_settings`、`menstrual_periods`、`menstrual_flow_records`、`medication_presets`、`medication_dose_events`、`daily_nutrition_summaries`、`healthkit_daily_energy`、`healthkit_read_samples`；`/api/health/*`、`/api/nutrition/daily` 及其 history。MCP：`health_record`、`nutrition_daily`、`daily_energy`；不据页面功能推定其他资源已开放。

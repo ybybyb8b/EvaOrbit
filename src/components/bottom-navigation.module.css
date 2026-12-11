@@ -184,10 +184,9 @@
 @media(max-width:720px) {
  :global(html[data-design-theme="spectrum"][data-mode]) .shell:global(.app-shell) :global(.mobile-nav) {
   --spectrum-nav-selection-width:calc((min(400px,calc(100vw - 2 * max(14px,env(safe-area-inset-left),env(safe-area-inset-right)))) - 8px - 64px) / 2 - 8px);
-  height:var(--mobile-bottom-bar-height);padding:4px;border-radius:999px;background:#e8ebe9;
+  height:var(--mobile-bottom-bar-height);padding:4px;border-radius:999px;background:var(--sp-nav-surface);
   grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);box-shadow:none;backdrop-filter:none;
  }
- :global(html[data-design-theme="spectrum"][data-mode="dark"]) .shell:global(.app-shell) :global(.mobile-nav) {background:var(--surface-card);}
  :global(html[data-design-theme="spectrum"][data-mode]) .shell:global(.app-shell) :global(.mobile-nav :is(.vintage-nav-material,.vintage-nav-shadow,.vintage-nav-outline)) {display:none;}
  :global(html[data-design-theme="spectrum"][data-mode]) .shell:global(.app-shell) :global(.mobile-nav a) {
   justify-self:center;width:96px;max-width:100%;min-height:44px;height:calc(var(--mobile-bottom-bar-height) - 8px);padding:4px;gap:2px;border-radius:999px;

@@ -200,7 +200,8 @@ try {
   const writing = timeline.locator('[data-timeline-card="calendar:2:'+date+'"] > button');
   await writing.click();
   const expanded = timeline.locator('[data-expanded="true"]');
-  await expanded.getByRole('button',{name:'解读规则',exact:true}).waitFor();
+  await expanded.waitFor();
+  await expanded.getByRole('button',{name:'定义解读规则',exact:true}).waitFor();
   assert.equal(await expanded.locator('[class*="listDetails"] [class*="detailTime"]').count(),0,'expanded details do not repeat the summary time');
   assert.equal(await expanded.locator('[class*="listDetails"] [class*="detailSource"]').count(),0,'expanded details do not repeat the source');
   await checkBandGeometry();
@@ -236,6 +237,10 @@ try {
   assert.equal(await compact.locator('[data-overlap-row=member] time').count(),4);
   assert.equal(await compact.locator('button[aria-expanded=false]').count(),2);
   assert.equal(await band.count(),0,'Spectrum drops floating overlap marks');
+  const backgroundOf = locator => locator.evaluate(el => getComputedStyle(el).backgroundColor);
+  const assertOverlapSurface = async () => {
+    assert.equal(await backgroundOf(compact), await backgroundOf(page.locator('.mobile-nav')), 'Spectrum overlap wrapper matches bottom navigation');
+  };
   const featureSummary=compact.locator('[data-overlap-row=member] [data-feature-surface] [data-timeline-card] > button').first();
   const summaryGeometry=()=>featureSummary.evaluate(button=>{
     const record=button.closest('[data-timeline-row]');
@@ -246,7 +251,9 @@ try {
     await page.setViewportSize({width,height:874});
     await featureSummary.evaluate(button=>button.scrollIntoView({block:"center",behavior:"instant"}));
     const before=await summaryGeometry();
+    await assertOverlapSurface();
     await featureSummary.click();
+    await assertOverlapSurface();
     const after=await summaryGeometry();
     assert(Math.abs(after.titleLeft-before.titleLeft)<1,'expanding a feature card preserves the title column: '+JSON.stringify({before,after}));
     assert(after.titleLeft>after.timeRight,'title never overlaps start/end times');
@@ -261,6 +268,7 @@ try {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.setViewportSize({width:402,height:874});
     await page.evaluate(()=>document.fonts.ready);
+    await assertOverlapSurface();
     await timeline.locator('[class*="chronology"]').first().screenshot({path:output.replace(/\.png$/,'-spectrum-'+mode+'.png'),animations:'disabled'});
   }
   await page.getByRole('button',{name:new RegExp('^'+previous)}).click();

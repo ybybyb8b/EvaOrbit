@@ -6,25 +6,37 @@ import {ProjectsView} from "@/app/projects/projects-view";
 import {ProjectDetailView} from "@/app/projects/[id]/project-detail-view";
 import {ProjectItemDetailView} from "@/app/projects/[id]/items/[itemId]/project-item-detail-view";
 import {WorkspaceDataProvider,type WorkspaceRead} from "@/components/workspace-data-context";
-import {OnlineForms as FormPreview,useOnlineReader,onlineBusinessChanged} from "./online-business";
+import {OnlineForms as FormPreview,useOnlineReader,useVisitedDetail,onlineBusinessChanged} from "./online-business";
 import {LocalDownloadStatus} from "./download-status";
 import {ErrorNotice} from "@/components/error-notice";
 import {PageLoading} from "@/components/page-loading";
 import {readWorkspaceSnapshot,type WorkspaceKind,type WorkspaceReadonlySnapshot} from "@/lib/workspace-readonly";
 import {LocalBackAction} from "./navigation-header";
 import type {LocalAccount,TrackerPlatform} from "./platform";
+import type {Project,ProjectItem} from "@/lib/types";
 const Navigate=createContext<(path:string)=>void>(()=>{});
 function LocalLink({href,onClick,children,...props}:ComponentProps<"a">&{href:string}){const navigate=useContext(Navigate);return <a {...props} href={href} onClick={e=>{onClick?.(e);if(!e.defaultPrevented){e.preventDefault();navigate(href);}}}>{children}</a>;}
-function Screen({snapshot,path}:{snapshot:WorkspaceReadonlySnapshot;path:string}){
+function Screen({snapshot,kind,path}:{snapshot:WorkspaceReadonlySnapshot|null;kind:WorkspaceKind;path:string}){
  const url=useMemo(()=>new URL(path,"https://offline.invalid"),[path]);
  const id=Number(url.pathname.split("/")[2]),itemId=Number(url.pathname.split("/")[4]);
- const items=useMemo(()=>snapshot.kind==="projects"?snapshot.data.items.filter(item=>item.projectId===id):[],[snapshot,id]);
- if(snapshot.kind==="tasks")return <TasksContent params={url.searchParams}/>;
- if(snapshot.kind==="projects"){
-  const project=snapshot.data.projects.find(p=>p.id===id),item=items.find(i=>i.id===itemId);
-  return url.pathname==="/projects"?<ProjectsView initial={snapshot.data.projects}/>:project?itemId?item?<ProjectItemDetailView key={item.id} project={project} initial={item} modules={items.map(i=>i.module)}/>:<p>Item not downloaded.</p>:<ProjectDetailView key={project.id} initialProject={project} initialItems={items}/>:<p>Project not downloaded.</p>;
+ const data=snapshot?.kind==="projects"?snapshot.data:undefined;
+ const cachedProject=data?.projects.find(project=>project.id===id);
+ const cachedItems=useMemo(()=>data?.items.filter(item=>item.projectId===id)??[],[data,id]);
+ const cachedItem=cachedItems.find(item=>item.id===itemId);
+ const partial=kind==="projects"&&!data?.complete&&Number.isSafeInteger(id)&&id>0;
+ const projectRead=useVisitedDetail<Project>(partial&&!cachedProject?`/api/projects/${id}`:null,snapshot?.capturedAt);
+ const project=cachedProject??projectRead.data;
+ const itemsRead=useVisitedDetail<ProjectItem[]>(partial&&project&&!itemId&&!cachedProject?`/api/project-items?projectId=${id}`:null,snapshot?.capturedAt);
+ const itemRead=useVisitedDetail<ProjectItem>(partial&&project&&Number.isSafeInteger(itemId)&&itemId>0&&!cachedItem?`/api/project-items/${itemId}`:null,snapshot?.capturedAt);
+ if(kind==="tasks")return <TasksContent params={url.searchParams}/>;
+ if(url.pathname==="/projects"&&data)return <ProjectsView initial={data.projects}/>;
+ if(projectRead.busy||itemRead.busy||itemsRead.busy&&!cachedProject)return <PageLoading/>;
+ if(!project)return <div className="page"><p>{projectRead.error??"Project not downloaded."}</p></div>;
+ if(itemId){
+  const item=cachedItem??itemRead.data;
+  return item?.projectId===project.id?<ProjectItemDetailView key={item.id} project={project} initial={item} modules={cachedItems.map(row=>row.module)}/>:<div className="page"><p>{itemRead.error??"Item not downloaded."}</p></div>;
  }
-
+ return <>{itemsRead.error&&<div className="page"><ErrorNotice>{itemsRead.error}</ErrorNotice></div>}<ProjectDetailView key={project.id} initialProject={project} initialItems={itemsRead.data??cachedItems}/></>;
 }
 export function ReadOnlyWorkspace({kind,account,platform}:{kind:WorkspaceKind;account:LocalAccount;platform:TrackerPlatform}){
  const [snapshot,setSnapshot]=useState<WorkspaceReadonlySnapshot|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(true),[path,setPath]=useState(useLocalInitialPath("/"+kind)),[attempt,setAttempt]=useState(0);
@@ -40,7 +52,7 @@ export function ReadOnlyWorkspace({kind,account,platform}:{kind:WorkspaceKind;ac
  const back=pathname===`/${kind}`?undefined:()=>navigate(pathname.includes("/items/")?pathname.split("/items/")[0]:"/projects");
  const title=kind[0].toUpperCase()+kind.slice(1);
  return <><LocalBackAction onBack={back}/>{error&&<ErrorNotice>{error}</ErrorNotice>}
-  {!snapshot?busy?<PageLoading title={title} englishTitle={title}/>:<div className="page"><p>{title} has not been downloaded. Connect and refresh to make it available offline.</p></div>:<Navigate.Provider value={navigate}><WorkspaceDataProvider read={read} Link={LocalLink}><FormPreview><Screen snapshot={snapshot} path={path}/></FormPreview></WorkspaceDataProvider></Navigate.Provider>}
+  {!snapshot&&busy?<PageLoading title={title} englishTitle={title}/>:!snapshot&&pathname===`/${kind}`?<div className="page"><p>{title} has not been downloaded. Connect and refresh to make it available offline.</p></div>:<Navigate.Provider value={navigate}><WorkspaceDataProvider read={read} Link={LocalLink}><FormPreview><Screen snapshot={snapshot} kind={kind} path={path}/></FormPreview></WorkspaceDataProvider></Navigate.Provider>}
   <div className="page local-workspace-status"><LocalDownloadStatus module={title} capturedAt={snapshot?.capturedAt} busy={busy} error={error} complete={snapshot?.data.complete} refresh={()=>setAttempt(n=>n+1)}/></div>
  </>;
 }

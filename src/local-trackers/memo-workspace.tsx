@@ -7,11 +7,12 @@ import {MemoView} from "@/app/memo/memo-view";
 import {EchoView} from "@/app/memo/echo-view";
 import {MemoDetailContent} from "@/app/memo/[id]/memo-detail-view";
 import {MemoDataProvider,type MemoRead} from "@/components/memo-data-context";
-import {OnlineForms as FormPreview,useOnlineReader,onlineBusinessChanged} from "./online-business";
+import {OnlineForms as FormPreview,useOnlineReader,useVisitedDetail,onlineBusinessChanged} from "./online-business";
 import {LocalDownloadStatus} from "./download-status";
 import {ErrorNotice} from "@/components/error-notice";
 import {PageLoading} from "@/components/page-loading";
 import {readMemoSnapshot,type MemoReadonlySnapshot} from "@/lib/memo-readonly";
+import type {Memo} from "@/lib/types";
 import type {LocalAccount,TrackerPlatform} from "./platform";
 
 const Navigate=createContext<(path:string)=>void>(()=>{});
@@ -44,17 +45,18 @@ export function MemoWorkspace({account,platform}:{account:LocalAccount;platform:
     }
     window.scrollTo(0, 0);
   }
-  const item=snapshot?.items.find(item=>item.id===id);
+  const cachedItem=snapshot?.items.find(item=>item.id===id);
+  const visited=useVisitedDetail<Memo>(id!==null&&!cachedItem&&!snapshot?.complete&&(snapshot||!busy)?`/api/memos/${id}`:null,snapshot?.capturedAt);
+  const item=cachedItem??visited.data;
   const goBack = () => navigate(id !== null && library ? "/memo/memos" : "/memo");
   if (graph) return <><LocalBackAction onBack={goBack}/><GraphWorkspace account={account} platform={platform}
     factId={initialUrl.searchParams.get("fact") ?? undefined}/></>;
   return <><LocalBackAction onBack={id!==null||library?goBack:undefined}/><div className="page local-memo-status"><LocalDownloadStatus module="Memo" capturedAt={snapshot?.capturedAt} busy={busy} error={error} complete={snapshot?.complete} refresh={()=>window.dispatchEvent(new Event("eo:memo-refresh"))}/>{error&&<ErrorNotice>{error}</ErrorNotice>}</div>
     {!snapshot && busy ? <PageLoading title="Echo" englishTitle="Echo"/> : <Navigate.Provider value={navigate}><MemoDataProvider read={read} Link={LocalMemoLink} complete={snapshot?.complete ?? false}><FormPreview>
       {id === null && !library ? <EchoView memos={snapshot?.items} />
-        : !snapshot ? <div className="page"><p>Memo has not been downloaded. Connect and refresh to make it available offline.</p></div>
-        : id === null ? <MemoView initial={snapshot.items} />
+        : id === null ? snapshot?<MemoView initial={snapshot.items} />:<div className="page"><p>Memo has not been downloaded. Connect and refresh to make it available offline.</p></div>
         : item ? <MemoDetailContent key={item.id} initial={item} onDeleted={goBack} />
-        : <div className="page"><p>This entry is not in the downloaded snapshot.</p></div>}
+        : visited.busy?<PageLoading/>:<div className="page"><p>{visited.error??"This entry is not in the downloaded snapshot."}</p></div>}
     </FormPreview></MemoDataProvider></Navigate.Provider>}
   </>;
 }
