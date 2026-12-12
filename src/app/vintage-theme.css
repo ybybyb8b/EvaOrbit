@@ -1,5 +1,6 @@
 /* EvaOrbit Vintage theme. */
 html[data-design-theme="vintage"][data-theme][data-mode] {
+  --browser-theme-color:var(--surface-canvas);
   --surface-canvas:#f2f3f5;--surface-card:#fcfcfd;--surface-raised:#fff;
   --surface-soft:#e9e9ee;--surface-tint:#e6e1e7;--surface-warm:#e9e3e9;
   --surface-accent-soft:#eae0e8;--text-primary:#29252b;--text-secondary:#625b66;
@@ -56,7 +57,14 @@ html[data-design-theme="vintage"][data-theme][data-mode="dark"] {
   --action-primary:#69465e;--action-primary-hover:#80536f;--action-primary-ink:#fff6fc;
 }
 /* Colorways remap pigment; Vintage retains its shared material and geometry. */
+[data-launch-sample="vintage"],
 html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway="oat-plum"] {
+  /* The four Health shortcuts retain their original tints. */
+  --health-shortcut-raised:#fff;
+  --health-sleep-surface:#dfe8f0;
+  --health-weight-surface:#ede9f1;
+  --health-training-surface:#e0ebe4;
+  --health-cycle-surface:#f0e0e7;
   --surface-canvas:#f1eee6;--surface-card:#faf8f3;--surface-raised:#fffdf8;
   --surface-soft:#e6e1e9;--surface-tint:#bdcfe2;--surface-warm:#e6e1e9;
   --surface-accent-soft:#e6e1e9;--surface-lavender:#e6e1e9;
@@ -86,7 +94,17 @@ html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway="
   --colorway-preview-light:#f1eee6;--colorway-preview-dark:#222222;
 }
 /* Neutral charcoal owns large surfaces; Plum and Mist Blue remain visible accents. */
+[data-launch-sample="vintage"][data-mode="dark"],
 html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-colorway="oat-plum"] {
+  --health-shortcut-base:#2c2d32;
+  --health-shortcut-raised:#37383f;
+  --health-shortcut-canvas:#202124;
+  --health-shortcut-accent:#dcc3d5;
+  --health-shortcut-mix:18%;
+  --health-sleep-tone:#adc6d8;
+  --health-weight-tone:#d7bc85;
+  --health-training-tone:#a4c3b1;
+  --health-cycle-tone:#e3a1ae;
   --surface-canvas:#222222;--surface-card:#2c2c2c;--surface-raised:#363636;
   --surface-soft:#333333;--surface-tint:#3a3a3a;--surface-warm:#333333;
   --surface-accent-soft:#3b373d;--surface-lavender:#353535;
@@ -149,13 +167,11 @@ html[data-design-theme="vintage"][data-theme][data-mode]:lang(zh) :is(.home-sele
   font-size:18px;
 }
 /* Flat editorial content; translucent material is reserved for floating chrome. */
-html[data-design-theme="vintage"][data-theme][data-mode] :is(.editor-card,.provider-card,.ai-providers-panel,.tracker-card,.tracker-insight-card,.module-intro-card,.module-preview-card,.health-detail-card,.daily-energy-card,.health-record-card,.capture-card,.inbox-row,.settings-directory-item,.notification-rules > article,.notification-history > article,.pet-profile-view,.apple-health-section,.subscription-card,.subscription-summary) {
+html[data-design-theme="vintage"][data-theme][data-mode] :is(.editor-card,.provider-card,.ai-providers-panel,.tracker-card,.tracker-insight-card,.health-detail-card,.daily-energy-card,.health-record-card,.capture-card,.inbox-row,.settings-directory-item,.notification-rules > article,.notification-history > article,.pet-profile-view,.apple-health-section,.subscription-card,.subscription-summary) {
   background:var(--surface-card);box-shadow:none;
 }
 html[data-design-theme="vintage"][data-theme][data-mode] .appearance-option-grid button { background:var(--surface-soft);box-shadow:none; }
 html[data-design-theme="vintage"][data-theme][data-mode] .appearance-option-grid button.active { background:var(--surface-accent-soft);color:var(--accent-primary);box-shadow:inset 0 0 0 1px rgb(var(--accent-rgb) / .32); }
-html[data-design-theme="vintage"] :is(.appearance-mode-preview.light i,.appearance-mode-preview.system i:first-child) { background:var(--colorway-preview-light,#f2f3f5); }
-html[data-design-theme="vintage"] :is(.appearance-mode-preview.dark i,.appearance-mode-preview.system i:last-child) { background:var(--colorway-preview-dark,#202124); }
 html[data-design-theme="vintage"] .sidebar :is(.main-nav,.sidebar-bottom) .vintage-reicon { width:16px;height:16px; }
 html[data-design-theme="vintage"] .space-drawer section a .vintage-reicon { width:26px;height:26px; }
 

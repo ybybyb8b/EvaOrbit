@@ -1,4 +1,4 @@
-const CACHE = "eva-orbit-static-v13";
+const CACHE = "eva-orbit-static-v14";
 const ICON_NAMES = [
   "food-drink", "food-library", "food-places", "tasks", "insights", "calendar", "cats", "chronicle", "drinks", "eva", "food", "health", "home", "inbox", "media", "memo", "more", "notifications", "people", "projects", "settings", "trackers",
 ];

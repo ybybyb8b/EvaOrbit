@@ -5,6 +5,7 @@ import {parseTrainingPlanWrite} from "./training-plan.ts";
 import { parseHealthKitReadChanges } from "./healthkit-read.ts";
 import {parseTrainingSessionDetails,parseTrainingExercises} from "./validation.ts";
 import {parseTrainingLibraryItem,type TrainingLibraryItem} from "./training-library.ts";
+import {trainingRecordsWithoutSources,trainingWorkoutSession} from "./training-workout.ts";
 
 export type HealthReadonlySnapshot={format:"eo-health-readonly-v1";accountId:string;capturedAt:string;today:string;sleep:DailySleepSummary;sleepHistory?:MeasuredSleepNight[];records:HealthRecord[];energy:DailyNutritionSummary;energyHistory:DailyNutritionSummary[];training:TrainingLog[];recentTraining:TrainingLog[];pendingTraining?:TrainingLog[];trainingLibrary?:TrainingLibraryItem[];suggestions:TrainingInputSuggestions;plan:TrainingPlan|null;weights:WeightRecord[];weightSettings:WeightSettings;periods:MenstrualPeriod[];flows:MenstrualFlowRecord[];presets:MedicationPreset[];doses:MedicationDoseEvent[];reminders:ScheduledNotification[]};
 const day=(v:unknown):v is string=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
@@ -93,13 +94,17 @@ export function readHealthSnapshot(value:HealthReadonlySnapshot,path:string,init
     data=value.trainingLibrary;
   }
   else if(p==="/api/health/training/suggestions")data=value.suggestions;
-  else if(/^\/api\/health\/training\/[1-9][0-9]*$/.test(p))data=[...value.training,...value.recentTraining,...value.pendingTraining??[]].find(row=>row.id===Number(p.split("/").at(-1)));
-  else if(p==="/api/health/training"&&q.get("pendingDetails")==="true")data=limit(value.pendingTraining??value.recentTraining.filter(row=>row.workout&&!row.workoutDeleted&&!row.detailsCompletedAt));
+  else if(/^\/api\/health\/training\/[1-9][0-9]*$/.test(p)){
+    const rows=[...value.training,...value.recentTraining,...value.pendingTraining??[]], id=Number(p.split("/").at(-1));
+    const source=rows.find(row=>row.id===id);
+    data=q.get("view")==="session"?trainingWorkoutSession(rows,id)??source:source;
+  }
+  else if(p==="/api/health/training"&&q.get("pendingDetails")==="true")data=limit(trainingRecordsWithoutSources((value.pendingTraining??value.recentTraining).filter(row=>row.workout&&!row.workoutDeleted&&!row.planCompleted&&!row.detailsCompletedAt),[...value.training,...value.recentTraining]));
   else if(p==="/api/health/training"){
     const date=q.get("date"), first=shiftDate(value.today,-6);
     if(date){
-      if(date===value.today)data=limit(value.training);
-      else if(day(date)&&date>=first&&date<value.today&&value.recentTraining.length<100)data=limit(value.recentTraining.filter(row=>dateInEvaOrbit(new Date(row.occurredAt))===date));
+      const rows=date===value.today?value.training:day(date)&&date>=first&&date<value.today&&value.recentTraining.length<100?value.recentTraining.filter(row=>dateInEvaOrbit(new Date(row.occurredAt))===date):null;
+      if(rows)data=limit(q.get("unlinkedWorkouts")==="true"?trainingRecordsWithoutSources(rows.filter(row=>row.workout&&!row.workoutDeleted&&!row.planCompleted),[...value.training,...value.recentTraining]):rows);
       else throw new Error("This training date has not been downloaded.");
     }else if(q.has("month")||from!==null&&from<Date.parse(dateRange(first).from)||to!==null&&to>Date.parse(dateRange(value.today).to))throw new Error("This training range has not been downloaded.");
     else data=limit(value.recentTraining.filter(row=>inRange(row.occurredAt)));

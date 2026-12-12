@@ -27,7 +27,7 @@ export function loadCachedJson<T>(url: string, ttl = 5 * 60_000): Promise<T> {
     return Promise.resolve(entry.data as T);
   }
   return refresh<T>(url, ttl, entry).catch((error) => {
-    if (entry.data === undefined) entries.delete(url);
+    if (entries.get(url) === entry && entry.data === undefined) entries.delete(url);
     throw error;
   });
 }

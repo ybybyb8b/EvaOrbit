@@ -16,14 +16,10 @@ export function applyAppearance(appearanceMode: AppearanceMode, vintageColorway?
   root.dataset.theme = root.dataset.designTheme;
   root.dataset.vintageColorway = normalizeVintageColorway(vintageColorway ?? root.dataset.vintageColorway);
   root.style.colorScheme = resolvedMode;
-  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", root.dataset.designTheme === "spectrum" ? (resolvedMode === "dark" ? "#101215" : "#f7f8f6") : (resolvedMode === "dark" ? "#222222" : "#f1eee6"));
+  window.evaPalette?.apply();
+  const color = getComputedStyle(root).getPropertyValue("--browser-theme-color").trim();
+  if (color) document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", color);
   window.dispatchEvent(new CustomEvent("evaorbit:appearance-applied", { detail: { appearanceMode, resolvedMode } }));
-}
-
-export function syncAppearanceToNative(appearanceMode: AppearanceMode) {
-  const bridge = window.EvaOrbitNative;
-  if (!bridge) return;
-  void bridge.call("appearance.setPreference", { appearanceMode }).catch(() => undefined);
 }
 
 export type DesignTheme = "vintage" | "spectrum";

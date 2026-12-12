@@ -42,7 +42,7 @@ const expected = {
   energy: ['getDailyNutritionSummary', 'listDailyNutritionHistory'],
   cycle: ['listMenstrualPeriods', 'listMenstrualFlowRecords', 'listMedicationPresets', 'listMedicationDoseEvents', 'listScheduledNotifications', 'listMenstrualPeriods'],
 };
-const queried = call => /^(getDailySleepSummary|getMeasuredSleepHistory|listHealthRecords|getDailyNutritionSummary|listDailyNutritionHistory|listTrainingLogs|getTrainingInputSuggestions|getTrainingLog|getTrainingPlan|listWeightRecords|getWeightSettings|getWeightRecord|listMenstrualPeriods|listMenstrualFlowRecords|listMedicationPresets|listMedicationDoseEvents|listScheduledNotifications)$/.test(call.name);
+const queried = call => /^(getDailySleepSummary|getMeasuredSleepHistory|listHealthRecords|getDailyNutritionSummary|listDailyNutritionHistory|listTrainingLogs|getTrainingInputSuggestions|getTrainingDetailsRecord|getTrainingPlan|listWeightRecords|getWeightSettings|getWeightRecord|listMenstrualPeriods|listMenstrualFlowRecords|listMedicationPresets|listMedicationDoseEvents|listScheduledNotifications)$/.test(call.name);
 
 test('Health routes query only their displayed data; sleep does not serialize overview queries', async () => {
   for (const [view, names] of Object.entries(expected)) {
@@ -65,10 +65,10 @@ test('Health routes query only their displayed data; sleep does not serialize ov
 });
 
 test('Legacy editor IDs retain precedence without querying the other editor', async () => {
-  for (const [params, view, focused] of [[{ view: 'sleep', weight: '7', training: '9' }, 'weight', 'getWeightRecord'], [{ view: 'energy', training: '9' }, 'training', 'getTrainingLog']]) {
+  for (const [params, view, focused] of [[{ view: 'sleep', weight: '7', training: '9' }, 'weight', 'getWeightRecord'], [{ view: 'energy', training: '9' }, 'training', 'getTrainingDetailsRecord']]) {
     const fixture = pageFixture();fixture.releaseSleep({});
     assert.equal((await fixture.run(params)).view, view);
-    assert.deepEqual(fixture.calls.filter(call => /^(getWeightRecord|getTrainingLog)$/.test(call.name)).map(call => call.name), [focused]);
+    assert.deepEqual(fixture.calls.filter(call => /^(getWeightRecord|getTrainingDetailsRecord)$/.test(call.name)).map(call => call.name), [focused]);
   }
 });
 

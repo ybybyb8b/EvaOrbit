@@ -5,6 +5,7 @@ import {AccountSettings} from "@/components/account-settings";
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { SettingsDirectory } from "@/app/settings/settings-directory";
 import { AppearanceSettings } from "@/components/appearance-settings";
+import { PaletteEditor } from "@/components/palette-settings";
 import {ParlorSettings} from "@/components/parlor-settings";
 import { LifeDaySettings } from "@/app/settings/life-day-settings";
 import { CalendarInterpretationView } from "@/app/settings/calendar-interpretation/view";
@@ -54,13 +55,14 @@ export function SettingsWorkspace({ account, platform, onSignIn, onSignOut }: { 
     const link = document.createElement("a"); link.href = url; link.download = "evaorbit-trackers-local.json"; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  const back = <LocalBackAction onBack={section ? () => navigate("") : undefined} />;
+  const back = <LocalBackAction onBack={section ? () => navigate(section === "/settings/app-appearance/colors" ? "/settings/app-appearance" : "") : undefined} />;
   const web = (path: string) => <a className="button secondary" href={`https://eva-orbit.vercel.app${path}`} target="_blank" rel="noreferrer">{english ? "Manage on Web" : "在网页版管理"}</a>;
   const detail = (title: string, children: ReactNode) => <>{back}<SettingsDetail embedded title={title} className="local-settings">{children}</SettingsDetail></>;
   const nativeNote = !nativeEnabled&&<p className="muted">{english ? "Connect with the primary account to edit these settings. Test accounts can view device status." : "请联网并使用主账号编辑这些设置。测试账号可查看设备状态。"}</p>;
 
   if (section === "/settings/data-sync") return <>{back}<LocalSyncManager key={account.accountId} account={account} platform={platform}/></>;
-  if (section === "/settings/app-appearance") return detail(english ? "App & Appearance" : "应用与外观", <AppearanceSettings localOnly />);
+  if (section === "/settings/app-appearance/colors") return detail(english ? "Custom colors" : "自定义配色", <PaletteEditor />);
+  if (section === "/settings/app-appearance") return detail(english ? "App & Appearance" : "应用与外观", <AppearanceSettings localOnly onColors={() => navigate("/settings/app-appearance/colors")} />);
   if (section === "/settings/life-day") return <>{back}<LifeDaySettings request={request} embedded /></>;
   if (section === "/settings/ai-connection") return <ParlorSettings accountId={account.accountId} back={back} providerRequest={aiRequest}/>;
   if (section === "/settings/calendar-interpretation") return <>{back}<LocalCalendarSettings request={request} onAppleIntegration={() => navigate("/settings/apple-integration")} /></>;

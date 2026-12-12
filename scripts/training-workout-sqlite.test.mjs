@@ -13,7 +13,7 @@ test('SQLite workout details preserve identity and facts; pending query, Timelin
       import assert from 'node:assert/strict';
       import {DatabaseSync} from 'node:sqlite';
       import {getRepository} from './src/lib/repositories/index.ts';
-      import {updateTrainingLog,deleteTrainingLog} from './src/lib/services/training.ts';
+      import {updateTrainingLog,deleteTrainingLog,getTrainingDetailsRecord,listTrainingLogs} from './src/lib/services/training.ts';
       import {buildTrainingTimelineEvents} from './src/lib/timeline.ts';
       import {readHealthSnapshot} from './src/lib/health-readonly.ts';
       const r=await getRepository(),db=new DatabaseSync(process.env.EVAORBIT_SQLITE_PATH);
@@ -32,8 +32,15 @@ test('SQLite workout details preserve identity and facts; pending query, Timelin
       const events=buildTrainingTimelineEvents(await r.listTrainingLogs());
       assert.equal(events.length,1);assert.equal(events[0].endAt,workout.endAt);assert.equal(events[0].occurredAt,workout.startAt);assert.equal(events[0].href,'/health?training='+manual.id);
       const snapshot={training:[],recentTraining:[],pendingTraining:[log]};
-      assert.equal((await readHealthSnapshot(snapshot,'/api/health/training?pendingDetails=true').json())[0].id,manual.id);
+      assert.deepEqual(await readHealthSnapshot(snapshot,'/api/health/training?pendingDetails=true').json(),[]);
       assert.equal((await readHealthSnapshot(snapshot,'/api/health/training/'+manual.id).json()).id,manual.id);
+      const combined=await r.createTrainingLog({...manual,notes:'Shared session',sessionDetails:{plan:null,exercises:[],videos:[],workoutLogIds:[manual.id]}});
+      snapshot.recentTraining=[combined];
+      assert.equal((await getTrainingDetailsRecord(manual.id)).id,combined.id);
+      assert.equal((await readHealthSnapshot(snapshot,'/api/health/training/'+manual.id+'?view=session').json()).id,combined.id);
+      assert.deepEqual(await listTrainingLogs({unlinkedWorkouts:true}),[]);
+      assert.equal((await r.getTrainingLog(manual.id)).trainingContent,'Rows 4 × 12');
+      await r.deleteTrainingLog(combined.id);
       db.prepare('update training_logs set workout_deleted=1 where id=?').run(manual.id);
       assert.equal((await r.listTrainingLogs()).length,0);await assert.rejects(updateTrainingLog(manual.id,{notes:'late edit'}),/deleted/);
       assert.equal(buildTrainingTimelineEvents([await r.getTrainingLog(manual.id)]).length,0);

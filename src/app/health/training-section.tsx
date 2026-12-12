@@ -6,7 +6,7 @@ import { ErrorNotice } from "@/components/error-notice";
 import { useServerDataState, useDataRefresh } from "@/components/use-data-refresh";
 import { PageLogAction } from "@/components/bottom-log-core";
 
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
 import { compactDateTimeValue } from "@/components/date-time-field";
@@ -14,43 +14,31 @@ import { type TrainingBodyPart, type TrainingInputSuggestions, type TrainingLog,
 import { dateInEvaOrbit, shiftDate } from "@/lib/time";
 import { TrainingLogEditor, trainingBodyPartLabels, trainingTypeLabels } from "./training-log-editor";
 import type { TrainingPlan } from "@/lib/types";
-import { workoutActivityLabel, workoutStatus } from "@/lib/training-workout";
-import { exerciseTargetParts, trainingSessionTitle } from "@/lib/training-session";
+import { trainingRecordsWithoutSources, trainingWorkoutSession, workoutActivityLabel, workoutStatus } from "@/lib/training-workout";
+import { trainingSessionTitle } from "@/lib/training-session";
 import { TrainingPlanEditor } from "./training-plan-editor";
+import { TrainingWorkoutSegments } from "./training-workout-picker";
+import { TrainingRecordDetails, hasTrainingDetails } from "./training-record-details";
+import { TrainingWorkoutSummary } from "./training-workout-summary";
+import { FormSheet } from "@/components/form-sheet";
 import styles from "./training-section.module.css";
 
-function TrainingRecordRow({ log, english, dateLabel, onEdit }: { log: TrainingLog; english: boolean; dateLabel?: string; onEdit: () => void }) {
+function TrainingRecordRow({ log, english, dateLabel, onEdit, sourceRows }: { log: TrainingLog; english: boolean; dateLabel?: string; onEdit: () => void; sourceRows: TrainingLog[] }) {
   const session = log.sessionDetails;
-  const exercises = session?.exercises ?? [];
-  const videos = session?.videos ?? [];
-  const notes = [...new Set([log.notes, log.trainingContent].map(value => value?.trim()).filter(Boolean))];
+  const segments = session?.workoutLogIds;
+  const grouped = Boolean(segments?.length);
   const type = workoutActivityLabel(log, english) || trainingTypeLabels[log.trainingType][english ? "en" : "zh"];
   const day = session?.plan ? trainingSessionTitle(session) : "";
-  const subtitle = [dateLabel, day && log.course, log.bodyParts.map(part => trainingBodyPartLabels[part][english ? "en" : "zh"]).join(" · "), workoutStatus(log, english)].filter(Boolean).join(" · ");
-  const meta = [log.occurredHasExplicitTime ? compactDateTimeValue(log.occurredAt, true).slice(11) : "", log.teacher, log.durationMinutes ? english ? `${log.durationMinutes} min` : `${log.durationMinutes} 分钟` : ""].filter(Boolean).join(" · ");
-  const hasDetails = exercises.length > 0 || videos.length > 0 || notes.length > 0;
-  const unmarked = english ? "Not marked done" : "未标记完成";
-  return <article className={`training-log-row ${styles.logRow} ${hasDetails ? styles.detailedLog : ""}`} aria-label={english ? `Training record: ${day || log.course || type}` : `训练记录：${day || log.course || type}`}>
-    <button type="button" className="training-log-main" onClick={onEdit}><span><strong>{day || log.course || type}</strong>{(subtitle || day || log.course) && <small>{[day || log.course ? type : "", subtitle].filter(Boolean).join(" · ")}</small>}</span>{meta && <span className="training-log-meta">{meta}</span>}</button>
-    <button type="button" className="icon-button subtle" aria-label={`${english ? "Edit" : "编辑"} ${type}`} onClick={onEdit}><Icon name="edit" /></button>
-    {hasDetails && <div className={styles.logDetails}>
-      {(["warmup", "training"] as const).map(phase => {
-        const list = exercises.filter(item => (item.phase ?? "training") === phase);
-        if (!list.length) return null;
-        const label = phase === "warmup" ? (english ? "Warm-up" : "热身") : (english ? "Exercises" : "动作");
-        return <section key={phase}><h3>{label}</h3><ul>{list.map(item => {
-          const partial = item.completedSets > 0 && item.sets !== null && item.completedSets < item.sets;
-          const sets = partial ? `${item.completedSets}/${item.sets}` : session?.plan && !item.completed ? "" : item.sets || "";
-          const { side, reps } = exerciseTargetParts(item.target);
-          const sideLabel = side === "single" ? (english ? "Single side" : "单侧") : side === "both" ? (english ? "Both sides" : "双侧") : "";
-          const amounts = [sets ? `${sets} ${english ? "sets" : "组"}` : "", session?.plan && !item.completed && !partial ? "" : reps].filter(Boolean).join(" × ");
-          const detail = [sideLabel, amounts, session?.plan && !item.completed && !partial ? unmarked : ""].filter(Boolean).join(" · ");
-          return <li key={item.id}><strong>{item.name}</strong>{detail && <span>{detail}</span>}</li>;
-        })}</ul></section>;
-      })}
-      {videos.length > 0 && <section><h3>{english ? "Follow-along videos" : "跟练视频"}</h3><ul>{videos.map((video, index) => <li key={`${index}:${video.url}`}><strong title={video.url}>{video.title || video.url}</strong>{(video.teacher || !video.completed) && <span>{[video.teacher, !video.completed && unmarked].filter(Boolean).join(" · ")}</span>}</li>)}</ul></section>}
-      {notes.length > 0 && <section><h3>{english ? "Notes" : "备注"}</h3>{notes.map(note => <p key={note}>{note}</p>)}</section>}
-    </div>}
+  const title = day || log.course || (grouped ? (english ? `${type} training` : `${type}训练`) : type);
+  const subtitle = [dateLabel, day && log.course, log.bodyParts.map(part => trainingBodyPartLabels[part][english ? "en" : "zh"]).join(" · "), grouped ? log.teacher : workoutStatus(log, english)].filter(Boolean).join(" · ");
+  const meta = [!grouped && log.occurredHasExplicitTime ? compactDateTimeValue(log.occurredAt, true).slice(11) : "", !grouped && log.teacher, log.durationMinutes ? english ? `${log.durationMinutes} min` : `${log.durationMinutes} 分钟` : ""].filter(Boolean).join(" · ");
+  const opensLegacy = log.workout && (log.planCompleted || log.workoutDeleted);
+  const action = log.workout ? opensLegacy ? (english ? "View training" : "查看训练") : (english ? "Add training details" : "补充训练") : (english ? "Edit training" : "编辑训练");
+  return <article className={`training-log-row ${styles.logRow} ${hasTrainingDetails(log) || grouped ? styles.detailedLog : ""} ${grouped ? styles.groupedLog : ""}`} aria-label={english ? `Training record: ${title}` : `训练记录：${title}`}>
+    <button type="button" className="training-log-main" onClick={onEdit}><span><strong>{title}</strong>{(subtitle || day || log.course) && <small>{[!grouped && (day || log.course) ? type : "", subtitle].filter(Boolean).join(" · ")}</small>}</span>{meta && <span className="training-log-meta">{meta}</span>}</button>
+    <button type="button" className="icon-button subtle" aria-label={action} title={action} onClick={onEdit}><Icon name={opensLegacy ? "arrow" : log.workout ? "plus" : "edit"} /></button>
+    {segments && segments.length > 0 && <TrainingWorkoutSegments ids={segments} initialLogs={sourceRows} occurredAt={log.occurredAt} onOpen={onEdit} />}
+    <TrainingRecordDetails log={log} english={english} />
   </article>;
 }
 
@@ -83,6 +71,9 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
   const [suggestions, setSuggestions] = useServerDataState(initialSuggestions);
   const [editing, setEditing] = useState<TrainingLog | undefined>(initialFocused);
   const [open, setOpen] = useState(Boolean(initialFocused));
+  const [recordError, setRecordError] = useState("");
+  const recordRequest = useRef<AbortController>(null);
+  useEffect(() => () => recordRequest.current?.abort(), []);
 
   const [plan, setPlan] = useServerDataState(initialPlan);
   const savedPlanOpen = useSyncExternalStore(subscribePlanOpen, readPlanOpen, () => true);
@@ -135,13 +126,37 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
     finally { switchLock.current = false; setSwitching(false); }
   }
   const pastLogs = recent.filter((log) => dateInEvaOrbit(new Date(log.occurredAt)) !== today);
+  const sourceRows = useMemo(() => [...new Map([...recent, ...logs].map(log => [log.id, log])).values()], [logs, recent]);
+  const todayRecords = trainingRecordsWithoutSources(logs, sourceRows);
+  const pastRecords = trainingRecordsWithoutSources(pastLogs, sourceRows);
+  const sourceWorkout = editing?.workout && !editing.planCompleted && !editing.workoutDeleted ? editing : undefined;
+  const legacyWorkout = editing?.workout && !sourceWorkout ? editing : undefined;
   const typeLabel = (type: TrainingType) => trainingTypeLabels[type][english ? "en" : "zh"];
   const bodyPartLabel = (part: TrainingBodyPart) => trainingBodyPartLabels[part][english ? "en" : "zh"];
 
-  function openCreate() { setPlanCompletion(undefined); setEditing(undefined); setOpen(true); }
-  function openEdit(log: TrainingLog) { setPlanCompletion(undefined); setEditing(log); setOpen(true); }
+  function openRecord(log?: TrainingLog) {
+    recordRequest.current?.abort();
+    setRecordError(""); setPlanCompletion(undefined); setEditing(log); setOpen(true);
+  }
+  async function openEdit(log: TrainingLog) {
+    const linked = log.workout ? trainingWorkoutSession(sourceRows, log.id) : undefined;
+    if (linked || !log.workout || log.planCompleted) { openRecord(linked ?? log); return; }
+    recordRequest.current?.abort();
+    setRecordError("");
+    const controller = new AbortController();
+    recordRequest.current = controller;
+    try {
+      const response = await read(`/api/health/training/${log.id}?view=session`, { signal: controller.signal });
+      if (!response.ok) throw new Error();
+      const record: TrainingLog = await response.json();
+      if (!controller.signal.aborted) openRecord(record);
+    } catch {
+      if (!controller.signal.aborted) setRecordError(english ? "Could not open training. Try again." : "未能打开训练，请重试。");
+    }
+  }
   function completeAndLog() {
     if (!plan) return;
+    recordRequest.current?.abort();
     setPlanError("");
     setPlanCompletion({ plan, requestKey: crypto.randomUUID() });
     setEditing(undefined);
@@ -168,7 +183,10 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
   }
 
   return <section className="health-section training-section">
-    {open && <TrainingLogEditor compact={!editing && !planCompletion} record={editing} initialDate={today} initialWorkouts={[...logs, ...pastLogs]} planCompletion={planCompletion} suggestions={suggestions} onSuggestionsChanged={setSuggestions} onClose={close} onSaved={reload} onDeleted={reload} />}
+    {open && (legacyWorkout ? <FormSheet title={workoutActivityLabel(legacyWorkout, english)} onClose={close}>
+      <TrainingWorkoutSummary record={legacyWorkout} />
+      <TrainingRecordDetails log={legacyWorkout} english={english} />
+    </FormSheet> : <TrainingLogEditor compact={Boolean(sourceWorkout) || (!editing && !planCompletion)} record={sourceWorkout ? undefined : editing} sourceWorkout={sourceWorkout} initialDate={today} initialWorkouts={sourceRows} planCompletion={planCompletion} suggestions={suggestions} onSuggestionsChanged={setSuggestions} onClose={close} onSaved={reload} onDeleted={reload} />)}
     {planEditing && <TrainingPlanEditor plan={plan} exerciseSuggestions={suggestions.exercises ?? []} suggestions={suggestions} onSuggestionsChanged={setSuggestions} onSaved={acceptPlan} onClose={() => setPlanEditing(false)} />}
     <article className="training-plan-card" aria-label={english ? "Current training plan" : "当前训练计划"}>
       {plan ? <Disclosure className={styles.planDisclosure} title={plan.name} description={planOpen ? undefined : upNext} open={planOpen} onOpenChange={changePlanOpen} action={<button type="button" className={styles.planEdit} aria-label={english ? "Edit plan" : "编辑计划"} title={english ? "Edit plan" : "编辑计划"} disabled={switching} onClick={() => setPlanEditing(true)}><Icon name="edit" /></button>}>
@@ -195,10 +213,11 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
         {planError && <ErrorNotice role="alert">{planError}</ErrorNotice>}
       </>}
     </article>
-    <div className="section-heading"><div><h2>{english ? "Today's training" : "今日训练"}</h2></div><div className="training-heading-actions"><HealthLink className={`text-button ${styles.libraryLink}`} href="/health?view=training-library">{english ? "Training library" : "训练库"}</HealthLink><PageLogAction label={english ? "Log training" : "记录训练"} className="text-button training-add" onClick={openCreate}><Icon name="plus" />{english ? "Log training" : "记录训练"}</PageLogAction></div></div>
-    {logs.length ? <div className="training-log-list">{logs.map((log) => <TrainingRecordRow key={log.id} log={log} english={english} onEdit={() => openEdit(log)} />)}</div> : <p className="health-inline-empty">{english ? "No training logged today." : "今日还没有训练记录。"}</p>}
-    <Disclosure className="training-history" title={english ? "Training history" : "训练记录"} description={english ? "Last 7 days" : "最近 7 天"} trailing={pastLogs.length}>
-      {pastLogs.length ? <div className="training-log-list training-recent-list">{pastLogs.map((log) => <TrainingRecordRow key={log.id} log={log} english={english} dateLabel={new Intl.DateTimeFormat(english ? "en" : "zh-CN", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${dateInEvaOrbit(new Date(log.occurredAt))}T12:00:00Z`))} onEdit={() => openEdit(log)} />)}</div> : <p className="health-inline-empty">{english ? "No earlier training in the last 7 days." : "最近 7 天没有更早的训练记录。"}</p>}
+    <div className="section-heading"><div><h2>{english ? "Today's training" : "今日训练"}</h2></div><div className="training-heading-actions"><HealthLink className={`text-button ${styles.libraryLink}`} href="/health?view=training-library">{english ? "Training library" : "训练库"}</HealthLink><PageLogAction label={english ? "Log training" : "记录训练"} className="text-button training-add" onClick={() => openRecord()}><Icon name="plus" />{english ? "Log training" : "记录训练"}</PageLogAction></div></div>
+    {recordError && <ErrorNotice>{recordError}</ErrorNotice>}
+    {todayRecords.length ? <div className="training-log-list">{todayRecords.map((log) => <TrainingRecordRow key={log.id} log={log} sourceRows={sourceRows} english={english} onEdit={() => void openEdit(log)} />)}</div> : <p className="health-inline-empty">{english ? "No training logged today." : "今日还没有训练记录。"}</p>}
+    <Disclosure className="training-history" title={english ? "Training history" : "训练记录"} description={english ? "Last 7 days" : "最近 7 天"} trailing={pastRecords.length}>
+      {pastRecords.length ? <div className="training-log-list training-recent-list">{pastRecords.map((log) => <TrainingRecordRow key={log.id} log={log} sourceRows={sourceRows} english={english} dateLabel={new Intl.DateTimeFormat(english ? "en" : "zh-CN", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${dateInEvaOrbit(new Date(log.occurredAt))}T12:00:00Z`))} onEdit={() => void openEdit(log)} />)}</div> : <p className="health-inline-empty">{english ? "No earlier training in the last 7 days." : "最近 7 天没有更早的训练记录。"}</p>}
       <p className="training-history-note">{english ? "Earlier training stays available in Home Calendar + Timeline." : "更早训练请通过首页 Calendar + Timeline 查看。"}</p>
     </Disclosure>
   </section>;

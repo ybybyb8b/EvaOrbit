@@ -34,6 +34,16 @@ export function linkedTrainingWorkoutFacts(workouts: TrainingLog[]) {
   };
 }
 
+export function trainingWorkoutSession(logs: TrainingLog[], workoutId: number) {
+  const matches = logs.filter(log => !log.workout && log.sessionDetails?.workoutLogIds?.includes(workoutId));
+  return matches.find(log => log.planCompleted) ?? matches[0];
+}
+
+export function trainingRecordsWithoutSources(logs: TrainingLog[], sessions = logs) {
+  const linked = new Set(sessions.flatMap(log => log.sessionDetails?.workoutLogIds ?? []));
+  return logs.filter(log => !log.workout || !linked.has(log.id));
+}
+
 /** Prefer a saved session in summaries; its original Workout rows remain editable in Health. */
 export function trainingSessionsForSummary(logs: TrainingLog[]) {
   const linkedIds = new Set(logs.flatMap(log => log.sessionDetails?.workoutLogIds ?? []));

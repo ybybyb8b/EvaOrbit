@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import { trainingTemplate } from "../src/lib/training-plan.ts";
 import { trainingSessionTitle } from "../src/lib/training-session.ts";
-import { workoutActivityLabel, workoutStatus } from "../src/lib/training-workout.ts";
+import { trainingRecordsWithoutSources, trainingWorkoutSession, workoutActivityLabel, workoutStatus } from "../src/lib/training-workout.ts";
 
 test("Day capsules only preview; switching requires an explicit action and confirmation", async () => {
   const slots = [], requests = [], confirmations = [];
@@ -20,6 +20,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
     },
     useRef: initial => slots[cursor++] ??= { current: initial },
     useEffect: () => { cursor++; },
+    useMemo: create => create(),
     useSyncExternalStore: (_subscribe, _getSnapshot, getServerSnapshot) => getServerSnapshot(),
   };
   const code = ts.transpileModule(readFileSync("src/app/health/training-section.tsx", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
@@ -29,7 +30,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
   new Function("require", "exports", "window", "fetch", code)(name => {
     if (name === "react") return react;
     if(name.endsWith("form-preview"))return {useFormPreview:()=>false};
-    if(name.endsWith("health-data-context"))return {useHealthData:()=>({read:request})};
+    if(name.endsWith("health-data-context"))return {useHealthData:()=>({read:request}),HealthLink:"health-link"};
     if (name.endsWith("error-notice")) return { ErrorNotice: "error-notice" };
     if (name.endsWith("use-data-refresh")) return { useServerDataState: react.useState, useDataRefresh: () => {} };
     if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
@@ -43,7 +44,10 @@ test("Day capsules only preview; switching requires an explicit action and confi
     if (name.endsWith("training-library")) return { TrainingLibraryManager: "training-library" };
     if (name.endsWith("training-plan-editor")) return { TrainingPlanEditor: "plan-editor" };
     if (name.endsWith("training-session")) return { trainingSessionTitle };
-    if (name.endsWith("training-workout")) return { workoutActivityLabel, workoutStatus };
+    if (name.endsWith("training-workout")) return { trainingRecordsWithoutSources, trainingWorkoutSession, workoutActivityLabel, workoutStatus };
+    if (name.endsWith("training-workout-picker")) return { TrainingWorkoutSegments:"workout-segments" };
+    if (name.endsWith("training-workout-summary")) return { TrainingWorkoutSummary:"workout-summary" };
+    if (name.endsWith("training-record-details")) return { TrainingRecordDetails:"training-details",hasTrainingDetails:()=>false };
     if (name.endsWith("training-section.module.css")) return { default: {} };
     if (name.endsWith("training-log-editor")) return {
       TrainingLogEditor: editor,

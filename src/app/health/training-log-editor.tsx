@@ -39,7 +39,7 @@ function emptyDraft(initialDate?: string): Draft { return { occurredAt: initialD
 function draftFromLog(log: TrainingLog): Draft { return { occurredAt: compactDateTimeValue(log.occurredAt, log.occurredHasExplicitTime), trainingType: log.trainingType, bodyParts: log.bodyParts, teacher: log.teacher, course: log.course, durationMinutes: log.durationMinutes === null ? "" : String(log.durationMinutes), notes: log.notes, trainingContent: log.trainingContent ?? "", sessionDetails: structuredClone(log.sessionDetails ?? { plan: null, exercises: [], videos: [] }) }; }
 function getError(result: unknown, fallback: string) { return result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : fallback; }
 
-export function TrainingLogEditor({ compact = false, record, initialDate, initialWorkouts = noWorkouts, suggestions: initialSuggestions, onSuggestionsChanged, planCompletion, onClose, onSaved, onDeleted }: { compact?: boolean; record?: TrainingLog; initialDate?: string; initialWorkouts?: TrainingLog[]; suggestions: TrainingInputSuggestions; onSuggestionsChanged?: (data: TrainingInputSuggestions) => void; planCompletion?: { plan: TrainingPlan; requestKey: string }; onClose: () => void; onSaved: (plan?: TrainingPlan) => Promise<void> | void; onDeleted?: () => Promise<void> | void }) {
+export function TrainingLogEditor({ compact = false, record, sourceWorkout, initialDate, initialWorkouts = noWorkouts, suggestions: initialSuggestions, onSuggestionsChanged, planCompletion, onClose, onSaved, onDeleted }: { compact?: boolean; record?: TrainingLog; sourceWorkout?: TrainingLog; initialDate?: string; initialWorkouts?: TrainingLog[]; suggestions: TrainingInputSuggestions; onSuggestionsChanged?: (data: TrainingInputSuggestions) => void; planCompletion?: { plan: TrainingPlan; requestKey: string }; onClose: () => void; onSaved: (plan?: TrainingPlan) => Promise<void> | void; onDeleted?: () => Promise<void> | void }) {
   const preview=useFormPreview();
 
   const {read}=useHealthData();
@@ -49,6 +49,10 @@ export function TrainingLogEditor({ compact = false, record, initialDate, initia
   const suggestions = candidates.data;
   const [draft, setDraft] = useState<Draft>(() => {
     if (record) return draftFromLog(record);
+    if (sourceWorkout) {
+      const source = draftFromLog(sourceWorkout);
+      return { ...source, sessionDetails: { ...source.sessionDetails, plan:null } };
+    }
     const empty = emptyDraft(initialDate);
     if (!planCompletion) return empty;
     const fields = trainingDayDraft(planCompletion.plan);
@@ -60,8 +64,8 @@ export function TrainingLogEditor({ compact = false, record, initialDate, initia
   const explicitType = useRef(Boolean(record || planCompletion));
 
   const [saving, setSaving] = useState(false);
-  const [selectedWorkouts, setSelectedWorkouts] = useState<TrainingLog[]>([]);
-  const [lastWorkoutFacts, setLastWorkoutFacts] = useState<ReturnType<typeof linkedTrainingWorkoutFacts>>(null);
+  const [selectedWorkouts, setSelectedWorkouts] = useState<TrainingLog[]>(() => sourceWorkout ? [sourceWorkout] : []);
+  const [lastWorkoutFacts, setLastWorkoutFacts] = useState(() => linkedTrainingWorkoutFacts(selectedWorkouts));
   const [error, setError] = useState("");
   const [areasInvalid, setAreasInvalid] = useState(false);
   const [typeNeedsChoice, setTypeNeedsChoice] = useState(false);
@@ -75,7 +79,7 @@ export function TrainingLogEditor({ compact = false, record, initialDate, initia
   const workoutFacts = linkedTrainingWorkoutFacts(selectedWorkouts);
   const savedWorkoutIds = record?.sessionDetails?.workoutLogIds;
   const hasSource = Boolean(record?.workout || savedWorkoutIds?.length || workoutFacts);
-  const dirty = selectedWorkouts.length > 0 || JSON.stringify(draft) !== JSON.stringify(initialDraft);
+  const dirty = (sourceWorkout ? selectedWorkouts.length !== 1 || selectedWorkouts[0].id !== sourceWorkout.id : selectedWorkouts.length > 0) || JSON.stringify(draft) !== JSON.stringify(initialDraft);
   const areaError = t("Choose at least one training area", "至少选一个训练部位");
   function showDate() {
     requestAnimationFrame(() => {
@@ -137,7 +141,7 @@ export function TrainingLogEditor({ compact = false, record, initialDate, initia
         ...draft.sessionDetails,
         ...(selectedWorkouts.length ? {workoutLogIds:selectedWorkouts.map(item=>item.id)} : {}),
         // A new ad-hoc log records actual work; keep historical and planned progress separate.
-        ...(compact && !record && !planCompletion ? {exercises:draft.sessionDetails.exercises.map(item=>({...item,completed:true,completedSets:item.sets??0}))} : {}),
+        ...(compact && !record && !planCompletion ? {exercises:draft.sessionDetails.exercises.map(item=>sourceWorkout?.sessionDetails?.exercises.some(source=>source.id===item.id)?item:{...item,completed:true,completedSets:item.sets??0})} : {}),
       };
       const log = { occurredAt: occurred?.value, occurredHasExplicitTime: occurred?.hasExplicitTime, trainingType: draft.trainingType, bodyParts: draft.bodyParts, teacher: draft.teacher, course: draft.course, durationMinutes: draft.durationMinutes ? Number(draft.durationMinutes) : null, notes: draft.notes, trainingContent: draft.trainingContent, sessionDetails: sessionDetails.plan || sessionDetails.exercises.length || sessionDetails.videos.length || sessionDetails.workoutLogIds?.length ? sessionDetails : null, ...workoutFacts };
       if (record?.workout || savedWorkoutIds?.length) {
@@ -146,10 +150,10 @@ export function TrainingLogEditor({ compact = false, record, initialDate, initia
       const payload = planCompletion ? { expectedVersion: planCompletion.plan.version, dayId: planCompletion.plan.currentDayId, requestKey: planCompletion.requestKey, log } : log;
       const response = await read(planCompletion ? "/api/health/training/plan/complete" : record ? `/api/health/training/${record.id}` : "/api/health/training", { method: planCompletion || !record ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const result = await response.json().catch(() => null); if (!response.ok) { setError(getError(result, "Could not save training")); return; }
-      invalidateCachedJson("/api/health/training/suggestions"); await onSaved(planCompletion ? result.plan : undefined); onClose();
+      invalidateCachedJson("/api/health/training/suggestions"); invalidateCachedJson("/api/health/training?pendingDetails=true"); await onSaved(planCompletion ? result.plan : undefined); onClose();
     } catch { setError("Could not save training"); } finally { savingRef.current = false; setSaving(false); }
   }
-  async function remove() { if(preview)return; if (!record || !onDeleted || !confirm("Delete this training log?")) return; setSaving(true); setError(""); try { const response = await read(`/api/health/training/${record.id}`, { method: "DELETE" }); if (!response.ok) { setError("Could not delete training"); return; } invalidateCachedJson("/api/health/training/suggestions"); await onDeleted(); showActionToast(english ? "Training log deleted" : "训练记录已删除", "deleted"); onClose(); } catch { setError("Could not delete training"); } finally { setSaving(false); } }
+  async function remove() { if(preview)return; if (!record || !onDeleted || !confirm("Delete this training log?")) return; setSaving(true); setError(""); try { const response = await read(`/api/health/training/${record.id}`, { method: "DELETE" }); if (!response.ok) { setError("Could not delete training"); return; } invalidateCachedJson("/api/health/training/suggestions"); if (record.sessionDetails?.workoutLogIds?.length) invalidateCachedJson("/api/health/training?pendingDetails=true"); await onDeleted(); showActionToast(english ? "Training log deleted" : "训练记录已删除", "deleted"); onClose(); } catch { setError("Could not delete training"); } finally { setSaving(false); } }
   const dateField = (<DateTimeField label={english ? "Date" : "日期"} value={{ date: draft.occurredAt.slice(0, 10), time: draft.occurredAt.length > 10 ? draft.occurredAt.slice(11, 16) : "" }} onChange={(value) => setDraft({ ...draft, occurredAt: value.date + (value.time ? `T${value.time}` : "") })} />);
   const typeField = (<div className="field" ref={typeControl}><span>{english ? "Training type" : "训练类型"}</span><ChoiceSelect value={typeNeedsChoice?"":draft.trainingType} onChange={(event) => { if (!event.target.value) return; explicitType.current=true; setTypeNeedsChoice(false); setDraft({ ...draft, trainingType: event.target.value as TrainingType }); }}>{typeNeedsChoice&&<option value="">{t("Choose type","选择类型")}</option>}{Object.keys(trainingTypeLabels).map((value) => <option value={value} key={value}>{typeLabel(value as TrainingType)}</option>)}</ChoiceSelect></div>);
   const durationField = (<label className="field"><span>{english ? "Duration (min)" : "时长（分钟）"} <small>{english ? "Optional" : "可选"}</small></span><input type="number" min="1" max="1440" step="1" placeholder={compact ? t("e.g. 30", "\u5982 30") : undefined} value={draft.durationMinutes} onChange={(event) => setDraft({ ...draft, durationMinutes: event.target.value })} /></label>);

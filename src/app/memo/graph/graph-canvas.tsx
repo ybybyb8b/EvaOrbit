@@ -43,17 +43,23 @@ function graphStyle(element: HTMLElement): StylesheetJson {
   const surface = theme.getPropertyValue("--surface-raised").trim();
   const accent = theme.getPropertyValue("--accent-primary").trim();
   const thread = theme.getPropertyValue("--text-tertiary").trim();
+  const nodes = Object.entries(materials).map(([kind, fallback]) => {
+    const color = theme.getPropertyValue("--graph-" + kind).trim();
+    const material = /^#[0-9a-f]{6}$/i.test(color) ? nodeMaterial(surface, color, ink) : fallback;
+    return { selector: "node." + kind, style: { "background-image": material } };
+  });
   const hubMaterial = nodeMaterial(theme.getPropertyValue("--surface-accent-soft").trim(), accent, theme.getPropertyValue("--accent-strong").trim());
   return [
     { selector: "node", style: {
       label: "data(name)", width: 25, height: 25, "background-color": accent, "background-opacity": .07,
-      "background-image": "data(material)", "background-width": "144%", "background-height": "144%",
+      "background-width": "144%", "background-height": "144%",
       "background-clip": "none", "bounds-expansion": 6, "font-family": "system-ui, sans-serif",
       "font-size": 14, "font-weight": 500, color: ink, "text-valign": "bottom", "text-margin-y": 6,
       "text-wrap": "ellipsis", "text-max-width": "125px", "text-background-color": surface,
       "text-background-opacity": .84, "text-background-padding": "5px", "text-background-shape": "roundrectangle",
       "min-zoomed-font-size": 8,
     } },
+    ...nodes,
     { selector: "node.hub", style: { width: 46, height: 46, "background-image": hubMaterial, "font-size": 15 } },
     { selector: "node.focused", style: {
       "outline-width": 1.5, "outline-offset": 3, "outline-color": accent, "outline-opacity": .82,
@@ -100,7 +106,7 @@ export function GraphCanvas({ graph, focused, selectedFact, ego, english, resetV
     const resize = new ResizeObserver(() => cy.resize());
     resize.observe(element);
     const theme = new MutationObserver(() => cy.style(graphStyle(element)));
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode", "data-design-theme", "data-vintage-colorway"] });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode", "data-design-theme", "data-vintage-colorway", "style"] });
     return () => {
       resize.disconnect();
       theme.disconnect();
@@ -115,8 +121,8 @@ export function GraphCanvas({ graph, focused, selectedFact, ego, english, resetV
     const elements: ElementDefinition[] = graph.nodes.map((entity, index) => {
       const [x, y] = index === 0 ? [0, 0] : orbit[index - 1];
       return {
-        data: { id: entity.id, name: entity.canonicalName, material: materials[entity.entityType] ?? materials.other },
-        position: { x: x * (cy.width() > 600 ? 1.65 : 1), y }, classes: index === 0 ? "hub" : "",
+        data: { id: entity.id, name: entity.canonicalName },
+        position: { x: x * (cy.width() > 600 ? 1.65 : 1), y }, classes: index === 0 ? "hub" : Object.hasOwn(materials, entity.entityType) ? entity.entityType : "other",
       };
     });
     elements.push(...graph.edges.map((fact, index) => ({

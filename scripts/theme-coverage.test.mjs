@@ -25,7 +25,7 @@ test("Memory Graph reads theme tokens and updates its canvas when only the color
   const code = ts.transpileModule(readFileSync("src/app/memo/graph/graph-canvas.tsx", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   new Function("require", "exports", "getComputedStyle", "document", "MutationObserver", "ResizeObserver", code)(
     name => { assert(name in imports, name); return imports[name]; }, loaded,
-    () => ({ getPropertyValue: name => tokens[name] }), { documentElement: {} }, Observer, Observer,
+    () => ({ getPropertyValue: name => tokens[name] ?? "" }), { documentElement: {} }, Observer, Observer,
   );
   loaded.GraphCanvas({ graph: { nodes: [], edges: [] }, resetVersion: 0 });
   const cleanup = effects[0]();
@@ -33,8 +33,17 @@ test("Memory Graph reads theme tokens and updates its canvas when only the color
   assert.equal(nodeStyle().color, "#47394b");
   assert.equal(nodeStyle()["text-background-color"], "#fffdf8");
   const oldHub = styles.find(item => item.selector === "node.hub").style["background-image"];
+  const person = () => styles.find(item => item.selector === "node.person").style["background-image"];
+  const initial = person();
   const themeObserver = observers.find(observer => observer.options?.attributeFilter);
   assert(themeObserver.options.attributeFilter.includes("data-vintage-colorway"));
+  assert(themeObserver.options.attributeFilter.includes("style"));
+  tokens["--graph-person"] = "#112233";
+  themeObserver.callback();
+  assert.notEqual(person(), initial);
+  delete tokens["--graph-person"];
+  themeObserver.callback();
+  assert.equal(person(), initial);
   Object.assign(tokens, { "--text-primary": "#29252b", "--surface-raised": "#ffffff", "--accent-primary": "#5f3e54" });
   themeObserver.callback();
   assert.equal(nodeStyle().color, "#29252b");

@@ -27,3 +27,30 @@ test("deduplicates in-flight JSON requests and invalidates cached data", async (
     clearClientJsonCache();
   }
 });
+
+test("keeps replacement data when an invalidated request fails", async (t) => {
+  t.after(clearClientJsonCache);
+  const previousRequest = Promise.withResolvers<Response>();
+  const fetchMock = t.mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({ value: "replacement" })));
+  fetchMock.mock.mockImplementationOnce(() => previousRequest.promise);
+
+  const previous = loadCachedJson("/resource");
+  invalidateCachedJson("/resource");
+  const replacement = await loadCachedJson("/resource");
+  assert.deepEqual(replacement, { value: "replacement" });
+
+  previousRequest.resolve(new Response(null, { status: 500 }));
+  await assert.rejects(previous, /Could not load/);
+  assert.deepEqual(await loadCachedJson("/resource"), replacement);
+  assert.equal(fetchMock.mock.callCount(), 2);
+});
+
+test("can retry a failed initial request", async (t) => {
+  t.after(clearClientJsonCache);
+  const fetchMock = t.mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({ value: "retried" })));
+  fetchMock.mock.mockImplementationOnce(() => Promise.resolve(new Response(null, { status: 500 })));
+
+  await assert.rejects(loadCachedJson("/resource"), /Could not load/);
+  assert.deepEqual(await loadCachedJson("/resource"), { value: "retried" });
+  assert.equal(fetchMock.mock.callCount(), 2);
+});

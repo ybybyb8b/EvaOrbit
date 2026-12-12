@@ -76,7 +76,7 @@
   --limit-panel-tint:#b9abd0;
   --limit-panel-amount:27%;
   padding:5px 12px 9px;
-  background:linear-gradient(105deg,color-mix(in srgb,var(--limit-panel-tint) var(--limit-panel-amount),var(--surface-card)),var(--surface-card) 97%);
+  background:linear-gradient(105deg,color-mix(in srgb,var(--palette-limit,var(--limit-panel-tint)) var(--limit-panel-amount),var(--surface-card)),var(--surface-card) 97%);
 }
 :global(html[data-design-theme="spectrum"][data-mode="dark"]) .limits {
   --limit-panel-tint:#8b769e;

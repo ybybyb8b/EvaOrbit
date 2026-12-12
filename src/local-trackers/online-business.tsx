@@ -1,19 +1,53 @@
-import {useContext,useEffect,useLayoutEffect,useMemo,type ReactNode} from "react";
+import {useContext,useEffect,useLayoutEffect,useMemo,useSyncExternalStore,type ReactNode} from "react";
 import {BusinessRequestContext} from "@/components/business-request-context";
 import {FormPreviewContext} from "@/components/form-preview";
 import {installBusinessRequest,readLocalBusiness,type BusinessRequest} from "@/lib/business-request";
 import {clearClientJsonCache} from "@/lib/client-json-cache";
 import {ErrorNotice} from "@/components/error-notice";
 import {useState} from "react";
+import {beginOfflineCopyUpdate,getOfflineCopyWarnings,subscribeOfflineCopyWarnings} from "./offline-copy-warnings";
+import {useLocale} from "@/components/locale-controller";
 import {dateInEvaOrbit} from "@/lib/time";
 import {isPreviewAccount,type LocalAccount,type TrackerPlatform} from "./platform";
 import {requestFailure} from "@/lib/request-diagnostics";
 import {responseError} from "@/lib/response-error";
+import {syncModules} from "@/lib/sync-modules";
 
 export const onlineBusinessChanged = "eo:online-business-changed";
 const Context=BusinessRequestContext;
+function copyLabel(resource:string, english:boolean) {
+  const [key,,day]=resource.split("/");
+  const id=key==="memos"?"memo":key==="important-dates"?"days":key;
+  const label=syncModules.find(module=>module.id===id)?.[english?"en":"zh"]??key;
+  return day ? `${label} · ${day}` : label;
+}
+function offlineCopy(platform:TrackerPlatform,account:LocalAccount,resource:string):{key:string;refresh:()=>Promise<unknown>} {
+  switch(resource){
+    case "important-dates":return {key:resource,refresh:async()=>{
+      if(!navigator.onLine)throw new Error("Offline");
+      const response=await platform.businessRequest(account,"/api/important-dates",{cache:"no-store"});
+      if(!response.ok)throw new Error("Could not refresh important dates");
+    }};
+    case "trackers":return {key:resource,refresh:async()=>{}};
+    case "food":return {key:resource,refresh:()=>platform.foodSnapshot(account,true)};
+    case "tasks":case "projects":return {key:resource,refresh:()=>platform.workspaceSnapshot(account,resource,true)};
+    case "health":return {key:resource,refresh:()=>platform.healthSnapshot(account,true)};
+    case "cats":return {key:resource,refresh:()=>platform.catsSnapshot(account,true)};
+    case "relations":return {key:resource,refresh:()=>platform.relationsSnapshot(account,true)};
+    case "media":return {key:resource,refresh:()=>platform.mediaSnapshot(account,true)};
+    case "subscriptions":return {key:resource,refresh:()=>platform.subscriptionsSnapshot(account,true)};
+    case "chronicle":return {key:resource,refresh:()=>platform.chronicleSnapshot(account,true)};
+    case "memos":return {key:resource,refresh:()=>platform.memoSnapshot(account,true)};
+    case "inbox":return {key:resource,refresh:()=>platform.inboxSnapshot(account,true)};
+    default:{
+      const day=dateInEvaOrbit();
+      return {key:`home/day/${day}`,refresh:()=>platform.homeResource(account,"day",day,true)};
+    }
+  }
+}
 export function OnlineBusinessProvider({account,platform,children}:{account:LocalAccount|null;platform:TrackerPlatform;children:ReactNode}){
-  const [warning,setWarning]=useState<{accountId:string;text:string}|null>(null);
+  const warnings=useSyncExternalStore(subscribeOfflineCopyWarnings,getOfflineCopyWarnings);
+  const {english}=useLocale();
   const session=useMemo(()=>{
     if(!account||isPreviewAccount(account))return null;
     let alive=true;
@@ -25,11 +59,21 @@ export function OnlineBusinessProvider({account,platform,children}:{account:Loca
         const domain=path.split("/")[2];
         clearClientJsonCache();
         const resource=domain==="food"||domain==="drinks"?"food":domain==="project-items"?"projects":domain==="nutrition"||domain==="preferences"?"health":domain;
+        const copy=offlineCopy(platform,account,resource);
+        const update=beginOfflineCopyUpdate(account.accountId,copy.key);
         let snapshotUpdated=false;
-        const refresh=domain==="important-dates"?async()=>{const result=await platform.businessRequest(account,"/api/important-dates",{cache:"no-store"});if(!result.ok)throw new Error("Could not refresh important dates");}:domain==="trackers"?async()=>{}:domain==="food"||domain==="drinks"?()=>platform.foodSnapshot(account,true):domain==="tasks"||domain==="projects"||domain==="project-items"?()=>platform.workspaceSnapshot(account,domain==="project-items"?"projects":domain,true):domain==="health"||domain==="nutrition"||domain==="preferences"?()=>platform.healthSnapshot(account,true):domain==="cats"?()=>platform.catsSnapshot(account,true):domain==="relations"?()=>platform.relationsSnapshot(account,true):domain==="media"?()=>platform.mediaSnapshot(account,true):domain==="subscriptions"?()=>platform.subscriptionsSnapshot(account,true):domain==="chronicle"?()=>platform.chronicleSnapshot(account,true):domain==="memos"?()=>platform.memoSnapshot(account,true):domain==="inbox"?()=>platform.inboxSnapshot(account,true):()=>platform.homeResource(account,"day",dateInEvaOrbit(),true);
         // Acknowledged writes are final. Cache work must not keep the form submitting
         // or turn an acknowledged save into an apparent failure/retry.
-        void refresh().then(()=>{snapshotUpdated=true;if(alive)setWarning(null);},reason=>{if(alive)setWarning({accountId:account.accountId,text:`Saved online. The offline copy could not be refreshed; connect again before relying on it. ${requestFailure(reason,`${resource} · refresh offline copy`).message}`});}).finally(()=>{if(alive)window.dispatchEvent(new CustomEvent(onlineBusinessChanged,{detail:{accountId:account.accountId,path,resource,snapshotUpdated}}));});
+        void (async()=>{
+          const result=await copy.refresh();
+          if(result===null)throw new Error("Offline copy unavailable");
+          snapshotUpdated=true;
+          update.success();
+        })().catch(reason=>{
+          update.failure(requestFailure(reason,`${resource} · refresh offline copy`).message);
+        }).finally(()=>{
+          if(alive)window.dispatchEvent(new CustomEvent(onlineBusinessChanged,{detail:{accountId:account.accountId,path,resource,snapshotUpdated}}));
+        });
 
       }
       return response;
@@ -43,7 +87,11 @@ export function OnlineBusinessProvider({account,platform,children}:{account:Loca
     const uninstall=installBusinessRequest(session.request);
     return()=>{session.dispose();uninstall();clearClientJsonCache();};
   },[session]);
-  return <Context.Provider value={session?.request??null}>{children}{warning&&warning.accountId===account?.accountId&&<ErrorNotice>{warning.text}</ErrorNotice>}</Context.Provider>;
+  return <Context.Provider value={session?.request??null}>{children}{warnings.filter(w=>w.accountId===account?.accountId).map(w=>
+    <ErrorNotice key={JSON.stringify([w.accountId,w.resource])} details={w.details}>{english
+      ?`Saved online. The offline copy (${copyLabel(w.resource,english)}) could not be refreshed.`
+      :`已在线保存，但离线副本（${copyLabel(w.resource,english)}）刷新失败。`}</ErrorNotice>
+  )}</Context.Provider>;
 }
 export function useOnlineBusiness(){return Boolean(useContext(Context));}
 export function OnlineForms({children}:{children:ReactNode}){

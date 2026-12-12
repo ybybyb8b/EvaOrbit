@@ -287,7 +287,9 @@ final class OrbitArtworkView: UIView {
         let accent = resolvedAccent.cgColor
         orbitLayers.forEach { $0.strokeColor = primary }
         planetLayer.fillColor = accent
-        for (index, star) in starLayers.enumerated() { star.fillColor = (index == 0 ? accent : primary) }
+        for (index, star) in starLayers.enumerated() {
+            star.fillColor = (index == 0 ? palette.brightStar : palette.stars).resolvedColor(with: traitCollection).cgColor
+        }
         let coreImage = UIImage(named: "LoadingCore", in: .main, compatibleWith: traitCollection)
         coreImageLayer.contents = coreImage?.cgImage
         coreImageLayer.contentsScale = traitCollection.displayScale

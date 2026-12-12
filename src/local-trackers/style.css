@@ -7,8 +7,9 @@ html[data-local-appearance="true"],html[data-local-appearance="true"] body { ove
 .local-home { padding:24px env(safe-area-inset-right) max(32px,env(safe-area-inset-bottom)) env(safe-area-inset-left); }
 .local-home-loading { display:grid; place-items:center; min-block-size:calc(100svh - var(--local-header-top) - var(--local-header-control-size) - var(--mobile-bottom-bar-height,0px) - env(safe-area-inset-bottom)); padding-block:24px; }
 .local-home-loading-art { position:relative; width:min(260px,68vw); aspect-ratio:260 / 177; }
-.local-home-loading-art svg { display:block; width:100%; height:100%; stroke:var(--text-primary); stroke-width:.8; }
-.local-home-loading-planet { fill:var(--accent-primary); stroke:none; }
+.local-home-loading { background:var(--launch-background,var(--surface-canvas)); }
+.local-home-loading-art svg { display:block; width:100%; height:100%; stroke:var(--local-loading-orbit,var(--accent-primary)); stroke-width:.8; }
+.local-home-loading-planet { fill:var(--local-loading-planet,var(--accent-primary)); stroke:none; }
 .local-home-loading-core { position:absolute; inset:50% auto auto 50%; width:25.38%; aspect-ratio:1; transform:translate(-50%,-50%); background:url("../../ios/EvaOrbitHost/Resources/Assets.xcassets/LoadingCore.imageset/LoadingCoreLight.png") center / contain no-repeat; }
 html[data-mode="dark"] .local-home-loading-core { background-image:url("../../ios/EvaOrbitHost/Resources/Assets.xcassets/LoadingCore.imageset/LoadingCoreDark.png"); }
 .local-home .home-page { padding:0; }

@@ -1,4 +1,14 @@
 .settings-appearance { display:grid;gap:16px; }
+.appearance-themes,.appearance-modes {display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.appearance-themes button,.appearance-modes button {border:0;color:var(--text-primary);font:inherit;cursor:pointer;position:relative}
+.appearance-themes button {display:grid;gap:10px;padding:17px 4px 12px;background:var(--surface-soft);border-radius:16px;font-size:16px}
+.appearance-themes button[aria-pressed=true] {background:var(--surface-tint);font-weight:650}
+.appearance-themes button[aria-pressed=true]::after {content:"✓";position:absolute;right:8px;top:8px;width:20px;line-height:20px;border-radius:50%;background:var(--accent-primary);color:var(--accent-on);font-size:13px}
+.appearance-modes {display:flex;gap:4px;padding:4px;background:var(--surface-soft);border-radius:16px}
+.appearance-modes button {flex:1;padding:8px 12px;min-height:42px;background:transparent;border-radius:13px;white-space:nowrap;font-size:14px}
+.appearance-modes button[aria-pressed=true] {background:var(--surface-raised);box-shadow:0 2px 8px rgb(var(--shadow-rgb)/.10);font-weight:650}
+.appearance-modes button b {font-weight:inherit}
+@media(max-width:420px){.appearance-modes button {padding-inline:7px}}
 .settings-appearance .settings-section-heading { margin-bottom:12px; }
 .settings-appearance .settings-section-heading h2 { margin:0;font:600 19px/1.4 var(--font-ui),var(--font-zh),sans-serif; }
 .settings-appearance .settings-section-heading p { margin:6px 0;color:var(--text-secondary);font-size:13px;line-height:1.6; }

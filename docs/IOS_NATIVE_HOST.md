@@ -133,7 +133,9 @@ App Icon 使用 `ios/EvaOrbitHost/Resources/AppIconSources` 中的浅色与深�
 
 Native Host 通过现有版本化 bridge 的 `haptic.play` 使用 UIKit 播放 `selection`、`light`、`medium`、`success`、`warning` 和 `error` 六种固定语义。它不使用 Web Vibration API，不需要 Core Haptics framework、权限、Info.plist 文案或 entitlement。Web 端通过 `host.getInfo().methods` 检查能力；旧 IPA 和普通浏览器会静默跳过。
 
-原生开屏保留 Vintage 底色与字标，轨道、行星及小星点使用原配色。浅深色资源跟随已保存的 `system / light / dark`，既有 `appearance.setPreference` 只同步显示模式。配色随新 IPA 生效，覆盖安装沿用现有链路。
+星球环绕动画读取本机上次保存的浅深两套颜色。设置 → 应用与外观 → 自定义配色 → iOS 开屏动画可单项覆盖或恢复跟随主题。Bridge v1 的 `appearance.setPreference` 通过 `launchPaletteVersion` 能力检测兼容旧版。系统静态启动画面继续使用 LoadingBackground。首次升级未保存配色时使用内置资源，主界面就绪后同步供下次启动使用。
+
+按原链路构建并覆盖安装新版 IPA，无需迁移或重新授权。验收时分别设置浅深模式的轨道和行星颜色，切换到跟随系统，关闭应用并改变设备外观后离线冷启动。检查轨道、行星、星色和字标，以及超时重试按钮。恢复单项和整套默认色后再次冷启动，核对原来的环绕速度、减少动态效果和内容就绪退出行为。Windows 源码与浏览器检查不能替代这些验收。
 
 本地冷启动在轨道取得有效尺寸后启动一次行星环绕，布局变化时延续环绕进度。安装新版 IPA 后可用冷启动录屏检查行星是否从第一帧连续移动。
 

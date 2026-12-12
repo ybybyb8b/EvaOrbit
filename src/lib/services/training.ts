@@ -10,6 +10,7 @@ import { buildTrainingPresets } from "../training-presets";
 import { trainingExerciseSuggestions } from "../training-session";
 import type { TrainingPlanWrite, TrainingPlanCompletion } from "../training-plan";
 import { filterTrainingSuggestions, parseTrainingSuggestionChange } from "../training-suggestions";
+import { trainingRecordsWithoutSources, trainingWorkoutSession } from "../training-workout";
 
 export async function getTrainingPlan() { return (await getRepository()).getTrainingPlan(); }
 export async function saveTrainingPlan(input: TrainingPlanWrite) { return (await getRepository()).saveTrainingPlan(input); }
@@ -21,13 +22,23 @@ function monthRange(month: string) {
   return { from: dateRange(`${month}-01`).from, to: dateRange(next.toISOString().slice(0, 7) + "-01").from };
 }
 
-export async function listTrainingLogs(input: TrainingLogListInput & { date?: string; month?: string } = {}) {
-  const { date, month, ...query } = input;
+export async function listTrainingLogs(input: TrainingLogListInput & { date?: string; month?: string; unlinkedWorkouts?: boolean } = {}) {
+  const { date, month, unlinkedWorkouts, ...query } = input;
   const range = date ? dateRange(date) : month ? monthRange(month) : null;
-  return (await getRepository()).listTrainingLogs(range ? { ...query, ...range } : query);
+  const repo = await getRepository();
+  const logs = await repo.listTrainingLogs(range ? { ...query, ...range } : query);
+  if (!query.pendingDetails && !unlinkedWorkouts) return logs;
+  const workouts = logs.filter(log => log.workout && !log.planCompleted);
+  if (!workouts.length) return [];
+  return trainingRecordsWithoutSources(workouts, await repo.listTrainingLogs({ workoutSourceIds: workouts.map(log => log.id) }));
 }
 
 export async function getTrainingLog(id: number) { return (await getRepository()).getTrainingLog(id); }
+export async function getTrainingDetailsRecord(id: number) {
+  const repo = await getRepository();
+  const source = await repo.getTrainingLog(id);
+  return source?.workout ? trainingWorkoutSession(await repo.listTrainingLogs({ workoutSourceIds: [id] }), id) ?? source : source;
+}
 export async function createTrainingLog(input: NewTrainingLog) { return (await getRepository()).createTrainingLog(input); }
 export async function updateTrainingLog(id: number, input: TrainingLogPatch) {
   const repository = await getRepository();

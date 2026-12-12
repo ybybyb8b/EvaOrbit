@@ -23,6 +23,7 @@ import { LoginSurface } from "@/components/login-surface";
 import { ThemeController } from "@/components/theme-controller";
 import { NativeHapticController } from "@/components/native-haptic-controller";
 import { AppearanceSettings } from "@/components/appearance-settings";
+import { PaletteEditor } from "@/components/palette-settings";
 import { FormSheet } from "@/components/form-sheet";
 import { useLocale } from "@/components/locale-controller";
 import { LOCAL_APPEARANCE_BASELINE, applyAppearancePreferences, storedAppearancePreferences } from "@/lib/appearance-preferences";
@@ -55,7 +56,14 @@ applyAppearancePreferences(storedAppearancePreferences(LOCAL_APPEARANCE_BASELINE
 function LocalAppearance() {
   const { english } = useLocale();
   const [open, setOpen] = useState(false);
-  return <><button className="text-button local-appearance-trigger" onClick={() => setOpen(true)}>{english ? "Language & appearance" : "语言与外观"}</button>{open && <FormSheet title={english ? "Language & appearance" : "语言与外观"} onClose={() => setOpen(false)}><AppearanceSettings localOnly /></FormSheet>}</>;
+  const [colors, setColors] = useState(false);
+  const title = english ? "Language & appearance" : "语言与外观";
+  return <><button className="text-button local-appearance-trigger" onClick={() => setOpen(true)}>{title}</button>
+    {open && <FormSheet key={String(colors)} title={colors ? english ? "Custom colors" : "自定义配色" : title}
+      onClose={() => colors ? setColors(false) : setOpen(false)}>
+      {colors ? <PaletteEditor embedded /> : <AppearanceSettings localOnly onColors={() => setColors(true)} />}
+    </FormSheet>}
+  </>;
 }
 
 type LocalModule="days"|"parlor"|"tasks"|"projects"|"media"|"relations"|"health"|"trackers"|"home"|"food"|"cats"|"subscriptions"|"chronicle"|"memo"|"inbox"|"settings";

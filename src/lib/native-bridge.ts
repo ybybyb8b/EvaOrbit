@@ -7,6 +7,7 @@ export type NativeBridgeResponse<T> = { ok: true; result: T } | { ok: false; err
 export type NativeBridge = { version: number; call<T>(method: string, params?: Record<string, unknown>): Promise<NativeBridgeResponse<T>> };
 export class NativeBridgeError extends Error {readonly code:string;constructor(message:string,code:string){super(message);this.name="NativeBridgeError";this.code=code;}}
 export type NativeHostInfo = {
+  launchPaletteVersion?: number;
   apiOrigin?: string;
   platform?: string;
   bridgeVersion?: number;

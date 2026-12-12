@@ -10,7 +10,7 @@ import { responseError } from "@/lib/response-error";
 import { useServerDataState, useDataRefresh } from "@/components/use-data-refresh";
 import { BottomLogScope, PageLogAction } from "@/components/bottom-log-core";
 import { SuggestedInput } from "@/components/suggested-input";
-import {FormEvent,useState} from "react";
+import {FormEvent,useRef,useState} from "react";
 import {FormSheet} from "@/components/form-sheet";
 import {Icon} from "@/components/icons";
 import {PageHeading as PageHeader} from "@/components/page-heading";
@@ -32,6 +32,7 @@ export function SubscriptionDetailView({initial}:{initial:SubscriptionDetail}){
   const businessFetch=useBusinessRequest();
   const previewOnly=useFormPreview();const {read,local,iconSources}=useSubscriptionsData();
   useDataRefresh("/subscriptions", () => reload());const{english}=useLocale();const[item,setItem]=useServerDataState(initial),[panel,setPanel]=useState<"edit"|"payment"|"resume"|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const writeInFlight=useRef(false);
   const [iconFile, setIconFile] = useState<File | null>(null), [removeIcon, setRemoveIcon] = useState(false);
   const [editingPaymentDate,setEditingPaymentDate]=useState<SubscriptionPayment|null>(null);
   const [editingPurchase,setEditingPurchase]=useState<SubscriptionPayment|null>(null);
@@ -40,7 +41,14 @@ export function SubscriptionDetailView({initial}:{initial:SubscriptionDetail}){
   const recent=item.latestPayment??item.payments[0];
   const[edit,setEdit]=useState<SubscriptionDraft>(()=>({mode:item.mode??"recurring",expiresOn:item.expiresOn??"",name:item.name,amount:amount(item.currentAmountMinor),currency:item.currency,billingIntervalValue:String(item.billingIntervalValue),billingIntervalUnit:item.billingIntervalUnit,startedOn:item.startedOn,nextRenewalOn:item.nextRenewalOn,autoRenew:item.autoRenew,reminderEnabled:item.reminderEnabled,reminderDaysBefore:String(item.reminderDaysBefore),reminderTime:item.reminderTime??"09:00",notes:item.notes}));
   const[payment,setPayment]=useState(()=>({scheduledFor:item.nextRenewalOn,paidOn:today(),amount:amount(item.currentAmountMinor),currency:item.currency,note:"",updateCurrentPrice:false})),[resumeDate,setResumeDate]=useState(item.nextRenewalOn<today()?today():item.nextRenewalOn);
-  async function reload(){const response=await read(`/api/subscriptions/${item.id}`,{cache:"no-store"});if(response.ok)setItem(await response.json() as SubscriptionDetail);}
+  async function reload(afterWrite=false){
+    if(afterWrite&&local&&!navigator.onLine)throw new Error("Subscription details are offline");
+    const response=await (afterWrite?businessFetch:read)(`/api/subscriptions/${item.id}`,{
+      cache:"no-store",signal:afterWrite?AbortSignal.timeout(20000):undefined,
+    });
+    if(response.ok)setItem(await response.json() as SubscriptionDetail);
+    else if(afterWrite)throw new Error("Couldn’t refresh subscription details");
+  }
   async function submitEdit(event:FormEvent){
     event.preventDefault(); if(previewOnly||busy)return; setBusy(true);setError("");
     try {
@@ -52,8 +60,29 @@ export function SubscriptionDetailView({initial}:{initial:SubscriptionDetail}){
     } catch { setError(english?"Couldn’t save. Please try again.":"保存失败，请重试。"); }
     finally {setBusy(false);}
   }
-  async function submitPayment(event:FormEvent){event.preventDefault();if(previewOnly||busy)return;setBusy(true);setError("");const response=await businessFetch(`/api/subscriptions/${item.id}/payments`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payment)});setBusy(false);if(!response.ok){setError(await responseError(response,"Request failed."));return;}setPanel(null);await reload();}
-  async function status(next:"active"|"paused"|"ended",nextRenewalOn?:string){if(previewOnly||busy)return;setBusy(true);setError("");const response=await businessFetch(`/api/subscriptions/${item.id}/status`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:next,nextRenewalOn})});setBusy(false);if(!response.ok){setError(await responseError(response,"Request failed."));return;}setPanel(null);await reload();}
+  async function submitChange(action:"payments"|"status",body:typeof payment|{status:"active"|"paused"|"ended";nextRenewalOn?:string}){
+    if(previewOnly||busy||writeInFlight.current)return;
+    writeInFlight.current=true;
+    setBusy(true);setError("");
+    let acknowledged=false;
+    try {
+      const response=await businessFetch(`/api/subscriptions/${item.id}/${action}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      if(!response.ok){setError(await responseError(response,english?"Request failed.":"请求失败。"));return;}
+      acknowledged=true;
+      setPanel(null);
+      await reload(true);
+    }catch{
+      if(acknowledged)setError(english?"Saved. Details couldn’t refresh. Refresh the page before making another change.":"已保存，但详情刷新失败。请刷新页面后再操作。");
+      else setError(action==="payments"
+        ?(english?"Couldn’t confirm the payment. Refresh and check payment history before submitting again.":"暂时无法确认扣款结果。请刷新并检查付款历史后再提交。")
+        :(english?"Couldn’t confirm the change. Refresh and check the subscription status before submitting again.":"暂时无法确认状态是否已更新。请刷新并检查订阅状态后再提交。"));
+    }finally{
+      writeInFlight.current=false;
+      setBusy(false);
+    }
+  }
+  function submitPayment(event:FormEvent){event.preventDefault();return submitChange("payments",payment);}
+  function status(next:"active"|"paused"|"ended",nextRenewalOn?:string){return submitChange("status",{status:next,nextRenewalOn});}
   function openEdit(){setIconFile(null);setRemoveIcon(false);setEdit({mode:item.mode??"recurring",expiresOn:item.expiresOn??"",name:item.name,amount:amount(item.currentAmountMinor),currency:item.currency,billingIntervalValue:String(item.billingIntervalValue),billingIntervalUnit:item.billingIntervalUnit,startedOn:item.startedOn,nextRenewalOn:item.nextRenewalOn,autoRenew:item.autoRenew,reminderEnabled:item.reminderEnabled,reminderDaysBefore:String(item.reminderDaysBefore),reminderTime:item.reminderTime??"09:00",notes:item.notes});setError("");setPanel("edit");}
   const stateLabel=english?({active:"Active",paused:"Paused",ended:"Ended",expired:"Expired"}[displayState]):({active:"有效中",paused:"已暂停",ended:"已结束",expired:"已到期"}[displayState]);
   return <div className="page subscription-detail-page"><PageHeader eyebrow="" title={item.name} description={[stateLabel,manual?`${english?"Manual renewal · valid until":"手动续期 · 有效期至"} ${date(expiry,english)}`:`${money(item.currentAmountMinor,item.currency)} · ${english?"next renewal":"下次续费"} ${date(item.nextRenewalOn,english)}`].join(" · ")} action={<button className="button secondary" onClick={openEdit}><Icon name="edit"/>{english?"Edit":"编辑"}</button>}/>

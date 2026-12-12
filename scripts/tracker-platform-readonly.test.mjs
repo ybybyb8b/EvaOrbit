@@ -21,6 +21,7 @@ import {validateSubscriptionsSnapshot} from "../src/lib/subscriptions-readonly.t
 import {foodResourceKey,validateFoodResource} from "../src/lib/food-readonly-resource.ts";
 import { homeResourceKey, validateHomeResource } from "../src/lib/home-readonly.ts";
 import {notifySessionExpired} from "../src/local-trackers/session-events.ts";
+import {observeCopyDownload} from "../src/local-trackers/offline-copy-warnings.ts";
 import {diagnosticFetch,requestOperation} from "../src/lib/request-diagnostics.ts";
 
 function fixture(native, methods=[]) {
@@ -39,6 +40,7 @@ function fixture(native, methods=[]) {
   imports["../lib/relations-readonly"]={validateRelationsSnapshot};
   imports["../lib/settings-configuration-request"]={allowsSettingsConfiguration};
   imports["./session-events"]={notifySessionExpired};
+  imports["./offline-copy-warnings"]={observeCopyDownload};
   imports["../lib/request-diagnostics"]={diagnosticFetch,requestOperation};
   imports["../lib/tracker-backup"]={trackerBackup};
   const loaded={};new Function("require","exports","window",code)(name=>{if(!(name in imports))throw Error(name);return imports[name];},loaded,{EvaOrbitNative:native?{}:undefined});

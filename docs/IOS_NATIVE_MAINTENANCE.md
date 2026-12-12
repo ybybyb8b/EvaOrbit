@@ -467,7 +467,8 @@ Swift 新方法需要按现有链路构建新 IPA，兼容 Web 可先部署并�
 - 方法必须同时加入 Swift 白名单并实现显式参数校验。
 - Web 必须先通过 `host.getInfo` 的 `methods`/capabilities 做向后兼容检测，旧 IPA 不应因 Web 更新而报错。
 - Swift 返回结构化成功/错误，不把 secret、系统原始错误体或设备标识送回 Web。
-- 原生开屏按外观模式使用浅深色资源。`LoadingBackground` 和字标沿用 Vintage，`LoadingPrimary` 和 `LoadingAccent` 为轨道、行星及共用颜色的小星点提供原配色。Bridge v1 的 `appearance.setPreference` 只读取并返回 `appearanceMode`。配色随新版 IPA 生效。
+- 原生开屏沿用 Bridge v1。核心 `host.getInfo` 在允许 `appearance.setPreference` 时声明 `launchPaletteVersion: 1`。主界面直接查询核心能力，避免受登录后 Apple 集成会话的方法清单影响。旧 Host 只接收 `appearanceMode`，新版同时接受可选 `palettes`。React 从当前主题的浅深两套 CSS 及本机覆盖项解析最终颜色，应用配色、更换主题、外观变更或原生就绪时同步。普通浏览器不调用桥接。
+- `NativeLoadingTheme` 校验 light 和 dark 两组，每组须完整提供 launchBackground、launchOrbit、launchPlanet、launchStars、launchBrightStar、launchText、launchMuted、launchButton、launchInk，值均为六位 HEX。首颗星默认跟随行星，其他星跟随轨道，手动调整星色时一起改变。整组通过后写入本机 UserDefaults，下一次冷启动按窗口外观取色。缺失或损坏时使用内置资源。系统静态启动画面、核心图、动画时序、WebView 底色和签名链保持原样。无新增权限、framework、entitlement 或 API 迁移。需重建 IPA，Windows 未运行 Xcode 和真机验收。
 - HealthKit credential 配置继续限制 credential 最短长度、同源 HTTPS ingest URL 和固定 API path。
 - Native 权限调用必须由可见的用户操作触发；bridge ready 或 App launch 只允许读状态、恢复已有后台能力或 reconcile 已获授权的项目。
 

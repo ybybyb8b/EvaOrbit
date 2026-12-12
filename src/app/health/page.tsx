@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { listHealthRecords } from "../../lib/services/health";
 import { buildHealthDashboard } from "../../lib/health-dashboard";
 import { getDailyNutritionSummary, listDailyNutritionHistory } from "../../lib/services/nutrition";
-import { getTrainingInputSuggestions, getTrainingLog, listTrainingLogs, getTrainingPlan } from "../../lib/services/training";
+import { getTrainingInputSuggestions, getTrainingDetailsRecord, listTrainingLogs, getTrainingPlan } from "../../lib/services/training";
 import { dateInEvaOrbit, dateRange, shiftDate } from "../../lib/time";
 import { getWeightRecord, getWeightSettings, listWeightRecords } from "../../lib/services/weight";
 import { listMedicationDoseEvents,listMedicationPresets,listMenstrualFlowRecords,listMenstrualPeriods } from "../../lib/services/period-medication";
@@ -46,7 +46,7 @@ export default async function HealthPage({ searchParams }: { searchParams: Promi
     overview || view === "training" ? listTrainingLogs({ date: today, limit: 100 }) : [],
     view === "training" ? listTrainingLogs({ from: dateRange(shiftDate(today, -6)).from, to: dateRange(shiftDate(today, 1)).from, limit: 100 }) : libraryHistory ?? [],
     (view === "training" || view === "training-library") ? getTrainingInputSuggestions(libraryHistory) : { teachers: [], courses: [], presets: [] },
-    view === "training" && trainingId ? getTrainingLog(trainingId) : null,
+    view === "training" && trainingId ? getTrainingDetailsRecord(trainingId) : null,
     overview || view === "weight" ? listWeightRecords({ limit: overview ? 7 : 1000 }) : [],
     view === "weight" ? getWeightSettings() : { targetWeightKg: null, reminderEnabled: false, reminderTime: "08:00", updatedAt: "" },
     view === "weight" && weightId ? getWeightRecord(weightId) : null,

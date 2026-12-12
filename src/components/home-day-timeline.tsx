@@ -130,6 +130,12 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
       <span className={styles.untimedKind} data-untimed-kind={showKind || undefined}>{showKind && (isAllDay(item) ? english ? "All day" : "全天" : dateOnlyCaption)}</span>{record(item, true)}
     </li>;
   };
+  const clock = (dateTime: string, className?: string) => {
+    const text = timeLabel(dateTime);
+    return <time className={className} dateTime={dateTime}>{/^\d{2}:\d{2}$/.test(text)
+      ? <span className={styles.clockDigits}>{Array.from(text, (character, index) => <span key={index}>{character}</span>)}</span>
+      : text}</time>;
+  };
   const renderRow = (mark: Mark, index: number, inGroup = false) => {
   const next = timed[index + 1];
   const olderEnd = Math.max(...timed.slice(index + 1).map(item => item.end));
@@ -154,7 +160,7 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
   const end = mark.end > mark.start ? new Date(mark.end).toISOString() : null;
   return <div key={mark.item.id} className={styles.chronologyBlock} data-overlap-row={inGroup ? (groupedRows.has(index) ? "member" : "interleaved") : undefined} style={{ paddingBottom: spacing }}>
     <div className={styles.chronologyRow} data-timeline-row data-time={mark.start} data-beside-overlap={besideBand || undefined}>
-      {compactOverlaps ? <div className={styles.rowTime}><time dateTime={start}>{timeLabel(start)}</time>{end && <time className={styles.rowEnd} dateTime={end}>{timeLabel(end)}</time>}</div> : <time className={styles.rowTime} dateTime={start}>{timeLabel(start)}</time>}
+      {compactOverlaps ? <div className={styles.rowTime}>{clock(start)}{end && clock(end, styles.rowEnd)}</div> : clock(start, styles.rowTime)}
       <span className={styles.rowDot} data-timeline-dot data-calendar-color={color} style={dotStyle} aria-hidden="true" />
       <div className={styles.rowRecords} data-calendar-surface={surfaceColor ? true : undefined} data-linked-calendar={linkedToCalendar && mark.item.sourceType !== "calendar" ? true : undefined} data-feature-surface={!linkedToCalendar ? mark.item.sourceType : undefined} style={surfaceColor ? {"--calendar-surface-color":surfaceColor} as CSSProperties : undefined}>{record(mark.item, false, compactOverlaps ? mark : undefined, overlapDetails)}</div>
     </div>

@@ -38,3 +38,10 @@
 .logDetails li,.logDetails p { font-size:14px; line-height:1.45; }
 .logDetails p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .logDetails p + p { margin-top:4px; }
+.groupedLog :global(.training-log-main) { grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:8px; }
+.groupedLog :global(.training-log-meta) { max-width:none; color:var(--text-primary); font-weight:600; white-space:nowrap; }
+.workoutSegments { grid-column:1/-1; display:grid; gap:3px; min-width:0; margin:4px 0 10px; padding:6px 10px; list-style:none; border-radius:10px; background:var(--surface-soft); }
+.workoutSegments button { display:grid; width:100%; grid-template-columns:minmax(3em,auto) minmax(0,1fr) auto; align-items:baseline; gap:10px; min-height:32px; padding:3px 0; border:0; background:none; color:inherit; font:inherit; font-size:13px; line-height:1.5; text-align:start; cursor:pointer; }
+.workoutSegments strong { font-weight:600; overflow-wrap:anywhere; }
+.workoutSegments time,.workoutSegments span { color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
+.workoutSegments span { justify-self:end; white-space:nowrap; }

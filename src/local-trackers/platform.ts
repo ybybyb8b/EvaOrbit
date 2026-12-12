@@ -1,3 +1,4 @@
+import {observeCopyDownload} from "./offline-copy-warnings";
 import {notifySessionExpired} from "./session-events";
 import {allowsSettingsConfiguration} from "../lib/settings-configuration-request";
 import {allowsBusinessRequest} from "../lib/business-request-policy";
@@ -430,26 +431,39 @@ async function api<T>(path: "session" | "sync", method: string, body?: unknown):
 export function trackerPlatform({editableTrackers=false,editingPaused=false}:{editableTrackers?:boolean;editingPaused?:boolean}={}): TrackerPlatform {
   const native = Boolean(window.EvaOrbitNative);
   let editable=editableTrackers&&!native;
-  const shared: Pick<TrackerPlatform, "businessRequest" | "settingsConfiguration" | "aiConfiguration" | "foodSnapshot" | "catsSnapshot" | "inboxSnapshot" | "memoSnapshot" | "chronicleSnapshot" | "relationsSnapshot" | "mediaSnapshot" | "workspaceSnapshot" | "healthSnapshot" | "subscriptionsSnapshot" | "foodResource"> = {
-    businessRequest:(account,path,init)=>businessRequest(account,path,native,init),
+  function snapshotReader<T>(resource:string, load:(account:LocalAccount,native:boolean,refresh:boolean)=>Promise<T>) {
+    return (account:LocalAccount,refresh=false)=>{
+      const result=load(account,native,refresh);
+      return refresh?observeCopyDownload(account.accountId,resource,result):result;
+    };
+  }
+  const shared: Pick<TrackerPlatform, "businessRequest" | "settingsConfiguration" | "aiConfiguration" | "foodSnapshot" | "catsSnapshot" | "inboxSnapshot" | "memoSnapshot" | "chronicleSnapshot" | "relationsSnapshot" | "mediaSnapshot" | "workspaceSnapshot" | "healthSnapshot" | "subscriptionsSnapshot" | "homeResource" | "foodResource"> = {
+    businessRequest:(account,path,init)=>{
+      const result=businessRequest(account,path,native,init);
+      return path==="/api/important-dates" && (init?.method??"GET").toUpperCase()==="GET" && !init?.cacheOnly && navigator.onLine
+        ? observeCopyDownload(account.accountId,"important-dates",result) : result;
+    },
     settingsConfiguration:(account,path,init)=>aiConfiguration(account,path,native,init,true),
     aiConfiguration:(account,path,init)=>aiConfiguration(account,path,native,init),
-    foodSnapshot:(account,refresh=false)=>foodSnapshot(account,native,refresh),
-    catsSnapshot:(account,refresh=false)=>catsSnapshot(account,native,refresh),
-    inboxSnapshot:(account,refresh=false)=>inboxSnapshot(account,native,refresh),
-    memoSnapshot:(account,refresh=false)=>memoSnapshot(account,native,refresh),
-    chronicleSnapshot:(account,refresh=false)=>chronicleSnapshot(account,native,refresh),
-    relationsSnapshot:(account,refresh=false)=>relationsSnapshot(account,native,refresh),
-    mediaSnapshot:(account,refresh=false)=>mediaSnapshot(account,native,refresh),
-    workspaceSnapshot:(account,kind,refresh=false)=>workspaceSnapshot(account,kind,native,refresh),
-    healthSnapshot:(account,refresh=false)=>healthSnapshot(account,native,refresh),
-    subscriptionsSnapshot:(account,refresh=false)=>subscriptionsSnapshot(account,native,refresh),
+    foodSnapshot:snapshotReader("food",foodSnapshot),
+    catsSnapshot:snapshotReader("cats",catsSnapshot),
+    inboxSnapshot:snapshotReader("inbox",inboxSnapshot),
+    memoSnapshot:snapshotReader("memos",memoSnapshot),
+    chronicleSnapshot:snapshotReader("chronicle",chronicleSnapshot),
+    relationsSnapshot:snapshotReader("relations",relationsSnapshot),
+    mediaSnapshot:snapshotReader("media",mediaSnapshot),
+    workspaceSnapshot:(account,kind,refresh=false)=>{const result=workspaceSnapshot(account,kind,native,refresh);return refresh?observeCopyDownload(account.accountId,kind,result):result;},
+    healthSnapshot:snapshotReader("health",healthSnapshot),
+    subscriptionsSnapshot:snapshotReader("subscriptions",subscriptionsSnapshot),
+    homeResource:(account,kind,key,refresh)=>{
+      const result=homeResource(account,native,kind,key,refresh);
+      return refresh&&kind==="day"?observeCopyDownload(account.accountId,`home/day/${key}`,result):result;
+    },
     foodResource:(account,kind,key,refresh)=>foodResource(account,native,kind,key,refresh),
   };
   if (native) return {
     native,
     ...shared,
-    homeResource: (account,kind,key,refresh) => homeResource(account,true,kind,key,refresh),
     async account(){const info=await nativeCall<{methods?:string[]}>("host.getInfo");editable=editableTrackers&&["trackers.readReplica","trackers.commitReplica","trackers.syncReplica"].every(method=>info.methods?.includes(method));return nativeCall<LocalAccount|null>("trackers.getSession");},
     signIn: (email, password) => nativeCall<LocalAccount>("trackers.signIn", { email, password }),
     signOut: () => nativeCall<void>("trackers.signOut"),
@@ -465,7 +479,6 @@ export function trackerPlatform({editableTrackers=false,editingPaused=false}:{ed
   return {
     native,
     ...shared,
-    homeResource: (account,kind,key,refresh) => homeResource(account,false,kind,key,refresh),
     account: () => read<LocalAccount>("session", "current"),
     async signIn(email, password) {
       const result = await api<LocalAccount & { authenticated: boolean }>("session", "POST", { email, password });
