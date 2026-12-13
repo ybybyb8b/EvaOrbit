@@ -2,6 +2,7 @@ import "server-only";
 import { resolveAiApiKey } from "../ai-secret";
 import { sendBark } from "./bark";
 import { createDeliveryFetch } from "./delivery-fetch";
+import { deliveryErrorLog } from "./delivery-error";
 
 import { createClient } from "@supabase/supabase-js";
 import webpush from "web-push";
@@ -119,10 +120,10 @@ async function reconcilePeriodMedicationPushProjections(client: DeliveryClient, 
   return validKeys;
 }
 
-async function deliverReminderPushes(client: DeliveryClient, now: Date, validPeriodMedicationKeys: Set<string>) {
+async function deliverReminderPushes(client: DeliveryClient, now: Date, validPeriodMedicationKeys: Set<string>, importantDatesReady: boolean) {
   const { data, error } = await client.from("reminders").select("*").eq("is_active", true).in("status", ["scheduled", "failed", "sent"]);
   if (error) throw new Error("Could not read due reminders", { cause: error });
-  const due = (data as Row[]).filter((row) => reminderSourceAllows(row.source_type ? String(row.source_type) : null, "web_push") && (String(row.source_type ?? "") !== PERIOD_MEDICATION_REMINDER_SOURCE || validPeriodMedicationKeys.has(`${String(row.user_id)}:${Number(row.source_id)}`)) && notificationShouldSend({
+  const due = (data as Row[]).filter((row) => (importantDatesReady || String(row.source_type ?? "") !== "important_date") && reminderSourceAllows(row.source_type ? String(row.source_type) : null, "web_push") && (String(row.source_type ?? "") !== PERIOD_MEDICATION_REMINDER_SOURCE || validPeriodMedicationKeys.has(`${String(row.user_id)}:${Number(row.source_id)}`)) && notificationShouldSend({
     nextDueAt: row.next_due_at ? String(row.next_due_at) : null,
     snoozedUntil: row.snoozed_until ? String(row.snoozed_until) : null,
     dueHasExplicitTime: row.due_has_explicit_time === undefined ? true : Boolean(row.due_has_explicit_time),
@@ -351,9 +352,15 @@ export async function deliverDueReminderPushes(now = new Date()) {
   const { url } = supabaseConfig();
   const client = createDeliveryClient(url, secret);
   if (subject && publicKey && privateKey) webpush.setVapidDetails(subject, publicKey, privateKey);
-  const refreshDates = await client.rpc("refresh_important_date_reminders");
-  if (refreshDates.error) throw new Error("Could not refresh important date reminders", { cause: refreshDates.error });
+  let importantDatesReady = true;
+  try {
+    const refreshDates = await client.rpc("refresh_important_date_reminders");
+    if (refreshDates.error) throw new Error("Could not refresh important date reminders", { cause: refreshDates.error });
+  } catch (error) {
+    importantDatesReady = false;
+    console.error("Important date push skipped for this run", deliveryErrorLog(error));
+  }
   const validPeriodMedicationKeys = await reconcilePeriodMedicationPushProjections(client, now);
-  const [reminders, meals, weights] = await Promise.all([deliverReminderPushes(client, now, validPeriodMedicationKeys), deliverMissingMealPushes(client, now), deliverMissingWeightPushes(client,now)]);
+  const [reminders, meals, weights] = await Promise.all([deliverReminderPushes(client, now, validPeriodMedicationKeys, importantDatesReady), deliverMissingMealPushes(client, now), deliverMissingWeightPushes(client,now)]);
   return { due: reminders.due, sent: reminders.sent, mealDue: meals.due, mealSent: meals.sent, weightDue:weights.due, weightSent:weights.sent };
 }

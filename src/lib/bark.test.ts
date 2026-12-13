@@ -11,6 +11,9 @@ test("Bark carries a clickable EO link without allowing an external redirect", (
   assert.equal(barkPayload("test-key", payload).url, "https://eva-orbit.vercel.app/settings/notifications?reminderId=42");
   assert.equal(barkPayload("test-key", payload, true).url, "evaorbit-trackers-poc://open/settings/notifications?reminderId=42");
   assert.equal(barkPayload("test-key", {...payload,url:"/tasks?taskId=123"},true).url,"evaorbit-trackers-poc://open/tasks?taskId=123");
+  assert.equal(barkPayload("test-key", {...payload,url:"/days"},true).url,"evaorbit-trackers-poc://open/days");
+  assert.equal(barkPayload("test-key", {...payload,url:"/food"},true).url,"evaorbit-trackers-poc://open/food");
+  assert.equal(barkPayload("test-key", {...payload,url:"/health"},true).url,"evaorbit-trackers-poc://open/health");
   for (const url of ["https://evil.example", "//evil.example", "/\\evil.example"]) assert.throws(() => barkPayload("test-key", { ...payload, url }));
 });
 test("Bark only reports accepted delivery on a successful API response", async () => {
