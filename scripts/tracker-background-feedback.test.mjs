@@ -16,7 +16,7 @@ test("background Tracker initialization reports to sync status; explicit capture
   if(name==="react")return react;
   if(name==="react/jsx-runtime")return{jsx,jsxs:jsx};
   if(name.endsWith("tracker-session"))return{trackerSession:()=>store,trackerSyncActivity:()=>({update:value=>updates.push(value)})};
-  if(name.endsWith("online-business"))return{useOnlineBusiness:()=>true,useOnlineReader:fn=>fn};
+  if(name.endsWith("online-business"))return{useCanWriteOnline:()=>true,useOnlineReader:fn=>fn};
   if(name.endsWith("business-request-context"))return{useBusinessRequest:()=>()=>{throw Error("No business write is permitted in this fixture");}};
   if(name.endsWith("bottom-log-core"))return{useBottomLog:()=>null};
   if(name.endsWith("locale-controller"))return{useLocale:()=>({english:true})};

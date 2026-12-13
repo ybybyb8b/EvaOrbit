@@ -11,11 +11,11 @@ import { useLocale } from "@/components/locale-controller";
 import { asField, belongs } from "./tracker-records";
 import { trackerSession, saveLocalTrackerEntry, synchronizeTrackerSession } from "./tracker-session";
 import { LocalRouteLink } from "./routes";
-import { useOnlineBusiness, useOnlineReader } from "./online-business";
+import { useCanWriteOnline, useOnlineReader } from "./online-business";
 import { isPreviewAccount, type LocalAccount, type TrackerPlatform } from "./platform";
 
 export function LocalPersonalWidgetStack({ account, platform }: { account:LocalAccount; platform:TrackerPlatform }) {
-  const { english }=useLocale(), online=useOnlineBusiness();
+  const { english }=useLocale(), online=useCanWriteOnline();
   const store=useMemo(() => trackerSession(account,platform),[account,platform]);
   const state=useSyncExternalStore(store.subscribe,store.getSnapshot);
   const fallback=useCallback<BusinessRequest>(async (path,init) => {
@@ -26,7 +26,7 @@ export function LocalPersonalWidgetStack({ account, platform }: { account:LocalA
     throw new Error(english ? "Connect and open this module to download its data first." : "请先联网打开对应模块，下载数据后再查看组件。");
   },[account,platform,english]);
   const request=useOnlineReader(fallback);
-  const environment=useMemo<WidgetEnvironment>(() => ({request,daysCache:fallback,Link:LocalRouteLink,canCompleteCare:online,
+  const environment=useMemo<WidgetEnvironment>(() => ({request,readCache:fallback,Link:LocalRouteLink,canCompleteCare:online,
     trackers:{
       list:async () => {
         await store.initialize();const current=store.getSnapshot(),hidden=new Set(current.outbox.filter(item => item.operation === "delete").map(item => item.localId));

@@ -94,9 +94,18 @@ export function OnlineBusinessProvider({account,platform,children}:{account:Loca
   )}</Context.Provider>;
 }
 export function useOnlineBusiness(){return Boolean(useContext(Context));}
+function subscribeToConnection(change:()=>void){
+  window.addEventListener("online",change);window.addEventListener("offline",change);
+  return()=>{window.removeEventListener("online",change);window.removeEventListener("offline",change);};
+}
+export function useCanWriteOnline(){
+  const hasSession=useOnlineBusiness();
+  const connected=useSyncExternalStore(subscribeToConnection,()=>navigator.onLine,()=>true);
+  return hasSession&&connected;
+}
 export function OnlineForms({children}:{children:ReactNode}){
-  const request=useContext(Context);
-  return <FormPreviewContext.Provider value={!request}>{children}</FormPreviewContext.Provider>;
+  const canWrite=useCanWriteOnline();
+  return <FormPreviewContext.Provider value={!canWrite}>{children}</FormPreviewContext.Provider>;
 }
 // Existing snapshots remain the offline fallback, not a queue of writes.
 export function useOnlineReader(fallback:BusinessRequest):BusinessRequest{
@@ -115,12 +124,14 @@ export function useVisitedDetail<T>(path:string|null,revision?:string){
   useEffect(()=>{
     if(!path||!request)return;
     const controller=new AbortController(),{signal}=controller;
-    void readLocalBusiness(request,missingDetail,navigator.onLine,path,{signal}).then(async response=>{
-      if(!response.ok)throw new Error(await responseError(response,"Could not load this record."));
-      const data:T=await response.json();
-      if(!signal.aborted)setResult({path,revision,data});
+    const publish=(data:T)=>{if(!signal.aborted)setResult({path,revision,data});};
+    void readLocalBusiness<T>(request,missingDetail,navigator.onLine,path,{signal},publish).then(async response=>{
+      if(response.ok){publish(await response.json());return;}
+      const error=await responseError(response,"Could not load this record.");
+      if(!signal.aborted)setResult({path,revision,error});
     }).catch(reason=>{
-      if(!signal.aborted)setResult({path,revision,error:reason instanceof Error?reason.message:"Could not load this record."});
+      if(!signal.aborted)setResult(current=>current?.path===path&&current.revision===revision&&current.data!==undefined?current:
+        {path,revision,error:reason instanceof Error?reason.message:"Could not load this record."});
     });
     return()=>controller.abort();
   },[path,request,revision]);

@@ -11,7 +11,7 @@ import { showActionToast } from "../action-toast";
 import { useWidgetEnvironment, useWidgetResource, WidgetLink, WidgetStatus, widgetDate } from "./widget-context";
 import type { WidgetCardProps, WidgetConfigProps } from "./widget-types";
 import styles from "../personal-widget-stack.module.css";
-export function useWidgetCats() { const { json } = useWidgetEnvironment(); return useWidgetResource(useCallback(() => json<CatsDashboard>("/api/cats"),[json])); }
+export function useWidgetCats() { const { json, cachedJson } = useWidgetEnvironment(); return useWidgetResource(useCallback(() => json<CatsDashboard>("/api/cats"),[json]),useCallback(() => cachedJson<CatsDashboard>("/api/cats"),[cachedJson])); }
 export function CatCareWidget({ widget }: WidgetCardProps) {
   const { english } = useLocale(), environment = useWidgetEnvironment(), resource = useWidgetCats();
   const [busy,setBusy] = useState(false), [error,setError] = useState(""); const pending = useRef(false);

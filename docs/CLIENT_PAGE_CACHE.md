@@ -10,6 +10,10 @@ The cache improves repeat navigation and reads; it is not an offline editing or 
 - `useDataRefresh` updates mounted client-owned lists after a related write or changed background response. `useServerDataState` accepts new server props without resetting separate editor state. Filtered, API-owned lists keep ownership of their own results.
 - `useRememberedState` retains small filters, tabs and search preferences in account-, path- and query-scoped session storage. It must not hold record bodies, device permission state, credentials or editor drafts.
 
+## Installed iOS app
+
+Home Stack Days, Cats and Training can show downloaded data while a live request runs. Previously viewed details and food/drink history can likewise show an account-scoped cache hit before the live response; a definitive server reply wins, including a missing record. Other business reads retain their existing behavior. This does not expand download windows or offline write support.
+
 ## Updating data
 
 Successful writes invalidate domains defined in `cache-policy.ts`, including dependent summaries. Server pages refresh in place, never by document reload. Local client-cache updates do not turn unrelated business modules stale. Home still uses its date/month reader but shares snapshot storage.

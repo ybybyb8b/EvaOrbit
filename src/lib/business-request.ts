@@ -2,12 +2,13 @@
 // supplies one account-bound transport. Never replace global/window.fetch.
 export type BusinessRequest = (path: string, init?: RequestInit) => Promise<Response>;
 
-export async function readLocalBusiness(
+export async function readLocalBusiness<T = unknown>(
   request: BusinessRequest,
   snapshot: BusinessRequest,
   online: boolean,
   path: string,
   init?: RequestInit,
+  onCached?: (data: T) => void,
 ): Promise<Response> {
   const readCached = async () => {
     init?.signal?.throwIfAborted();
@@ -22,15 +23,30 @@ export async function readLocalBusiness(
     });
   };
   if (!online) return readCached();
+  let authoritative = false;
+  // Start both reads: the cache can render while networking, but never overwrite a fresh reply.
+  const preview = onCached && (init?.method ?? "GET").toUpperCase() === "GET"
+    ? readCached().then(async response => {
+        if (!authoritative && response.ok) {
+          const data: T = await response.clone().json();
+          if (!authoritative && !init?.signal?.aborted) onCached(data);
+        }
+        return response;
+      }).catch(() => null)
+    : undefined;
+  const recover = async () => preview ? (await preview) ?? readCached() : readCached();
   let response: Response;
   try {
     response = await request(path, init);
   } catch (error) {
     init?.signal?.throwIfAborted();
-    return readCached().catch(() => { init?.signal?.throwIfAborted(); throw error; });
+    return recover().catch(() => { init?.signal?.throwIfAborted(); throw error; });
   }
-  if (response.status < 500 && response.status !== 408 && response.status !== 429) return response;
-  const cached = await readCached().catch(() => null);
+  if (response.status < 500 && response.status !== 408 && response.status !== 429) {
+    authoritative = true;
+    return response;
+  }
+  const cached = await recover().catch(() => null);
   init?.signal?.throwIfAborted();
   return cached?.ok ? cached : response;
 }

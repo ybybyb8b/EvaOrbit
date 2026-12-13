@@ -7,8 +7,8 @@ import { useWidgetEnvironment, useWidgetResource, WidgetLink, WidgetStatus, widg
 import type { WidgetCardProps, WidgetConfigProps } from "./widget-types";
 import styles from "../personal-widget-stack.module.css";
 export function TrainingWidget({ widget }: WidgetCardProps) {
-  const { english } = useLocale(), { json, Link } = useWidgetEnvironment();
-  const resource = useWidgetResource(useCallback(() => json<TrainingLog[]>("/api/health/training"),[json]));
+  const { english } = useLocale(), { json, cachedJson, Link } = useWidgetEnvironment();
+  const resource = useWidgetResource(useCallback(() => json<TrainingLog[]>("/api/health/training"),[json]),useCallback(() => cachedJson<TrainingLog[]>("/api/health/training"),[cachedJson]));
   if (widget.type !== "training") return null;
   const summary = resource.data && trainingWidgetSummary(resource.data,widget.period), period = widget.period === "week" ? english ? "This week" : "本周" : english ? "This month" : "本月";
   const limited = (summary?.count ?? 0) >= 100;

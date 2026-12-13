@@ -1,7 +1,7 @@
 import {LocalPersonalWidgetStack} from "./personal-widget-stack";
 import {registerLocalRefresh} from "./refresh";
 import {LocalRouteLink} from "./routes";
-import {useOnlineBusiness,onlineBusinessChanged} from "./online-business";
+import {useCanWriteOnline,onlineBusinessChanged} from "./online-business";
 import {BottomLogScope} from "@/components/bottom-log-core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HomeCalendarTimeline, type HomeTimelineProps } from "@/components/home-calendar-timeline";
@@ -21,7 +21,7 @@ import { type LocalAccount, type TrackerPlatform } from "./platform";
 type Initial = {day:HomeReadonlyResource;month:HomeReadonlyResource;due:HomeReadonlyResource|null};
 export function HomeWorkspace({account,platform}:{account:LocalAccount;platform:TrackerPlatform}) {
   const {english,language}=useLocale();
-  const onlineBusiness=useOnlineBusiness();
+  const canWrite=useCanWriteOnline();
   const ruleRequest=useCallback<typeof fetch>((input,init)=>platform.settingsConfiguration(account,input instanceof Request ? input.url : String(input),init),[platform,account]);
   const RuleEditor=useCallback((props:Parameters<NonNullable<HomeTimelineProps["RuleEditor"]>>[0])=><CalendarRuleSheetContent {...props} request={ruleRequest}/>,[ruleRequest]);
   const [initial,setInitial]=useState<Initial|null>(null),[error,setError]=useState(""),[loading,setLoading]=useState(true);
@@ -89,6 +89,6 @@ export function HomeWorkspace({account,platform}:{account:LocalAccount;platform:
     <LocalDownloadStatus module="Home" capturedAt={initial?.day.capturedAt} busy={loading} error={error} refresh={()=>window.dispatchEvent(new Event("online"))}/>
     {error&&<ErrorNotice>{error}</ErrorNotice>}
     </div>
-    {initial?<ReiconAssetContext.Provider value={assets}><HomePageView language={language} cacheScope={account.accountId}><HomeCalendarTimeline key={account.accountId+":"+initial.day.key} dueItems={initial.due?.data as DueReminder[]|undefined} initialDay={initial.day.data as HomeDayOverview} initialSummary={initial.month.data as TimelineMonthSummary} cacheScope={account.accountId} widgetStack={<LocalPersonalWidgetStack account={account} platform={platform}/>} language={language} readOnly={!onlineBusiness} RuleEditor={RuleEditor} LogScope={BottomLogScope} LinkComponent={LocalRouteLink} dataSource={dataSource}/></HomePageView></ReiconAssetContext.Provider>:loading?<LocalHomeLoading/>:<div className="empty-state"><h2>{english?"Home is not downloaded yet":"尚未下载首页"}</h2><p>{english?"Connect to download Home for offline access.":"联网下载首页后即可离线查看。"}</p></div>}
+    {initial?<ReiconAssetContext.Provider value={assets}><HomePageView language={language} cacheScope={account.accountId}><HomeCalendarTimeline key={account.accountId+":"+initial.day.key} dueItems={initial.due?.data as DueReminder[]|undefined} initialDay={initial.day.data as HomeDayOverview} initialSummary={initial.month.data as TimelineMonthSummary} cacheScope={account.accountId} widgetStack={<LocalPersonalWidgetStack account={account} platform={platform}/>} language={language} readOnly={!canWrite} RuleEditor={RuleEditor} LogScope={BottomLogScope} LinkComponent={LocalRouteLink} dataSource={dataSource}/></HomePageView></ReiconAssetContext.Provider>:loading?<LocalHomeLoading/>:<div className="empty-state"><h2>{english?"Home is not downloaded yet":"尚未下载首页"}</h2><p>{english?"Connect to download Home for offline access.":"联网下载首页后即可离线查看。"}</p></div>}
   </div>;
 }

@@ -97,7 +97,7 @@ test("entry allowlist opens only the exact existing path and three required meth
  }
 });
 
-function renderQuickLog(f){
+function renderQuickLog(f,offline=false){
  let cursor=0;const state=["tracker","",null,false,"2026-12-03",null,null,null,null];
  const react={useMemo:fn=>fn(),useCallback:fn=>fn,useEffect(){},useRef:value=>({current:value}),useSyncExternalStore:(_subscribe,get)=>get(),
   useState:initial=>{const slot=cursor++;if(!(slot in state))state[slot]=typeof initial==="function"?initial():initial;return[state[slot],value=>{state[slot]=value;}];}};
@@ -105,7 +105,7 @@ function renderQuickLog(f){
  const imports={
   react,"react/jsx-runtime":{jsx,jsxs:jsx},
   "./tracker-write-mode":{TRACKER_OFFLINE_WRITES:false},
-  "./online-business":{useOnlineBusiness:()=>true,useOnlineReader:value=>value},
+  "./online-business":{useCanWriteOnline:()=>!offline,useOnlineReader:value=>value},
   "@/components/business-request-context":{useBusinessRequest:()=>()=>{}},
   "@/components/bottom-log-core":{useBottomLog:()=>null},
   "@/components/locale-controller":{useLocale:()=>({english:true})},
@@ -129,7 +129,7 @@ test("Universal Log preserves cached choices and independently handles online, o
  for(const settings of [{},{offline:true},{fail:true}]){
   const {offline=false,fail=false}=settings;
   const f=fixture(settings),before=structuredClone(f.state);
-  const rendered=renderQuickLog(f),button=nodes(rendered.tree).find(node=>node.type==="TrackerQuickLogButton");
+  const rendered=renderQuickLog(f,offline),button=nodes(rendered.tree).find(node=>node.type==="TrackerQuickLogButton");
   assert(button);
   button.props.onClick();
   await new Promise(resolve=>setImmediate(resolve));
@@ -172,7 +172,7 @@ test("Stack independently reads cached Tracker data and handles online, offline 
    "./tracker-write-mode":{TRACKER_OFFLINE_WRITES:false},
    "./tracker-session":{...f.loaded,trackerSession:()=>f.store},
    "./platform":{isPreviewAccount:()=>false},
-   "./online-business":{useOnlineBusiness:()=>true,useOnlineReader:fn=>fn},
+   "./online-business":{useCanWriteOnline:()=>!offline,useOnlineReader:fn=>fn},
    "@/components/locale-controller":{useLocale:()=>({english:true})},
    "@/components/action-toast":{showActionToast(){}},
    "@/lib/tracker-replica":{canEditTrackerRecord},
@@ -182,6 +182,7 @@ test("Stack independently reads cached Tracker data and handles online, offline 
   const code=ts.transpileModule(readFileSync("src/local-trackers/personal-widget-stack.tsx","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   const loaded={};new Function("require","exports",code)(name=>imports[name]??fallback,loaded);
   const tree=loaded.LocalPersonalWidgetStack(f.online);
+  assert.equal(tree.props.environment.canCompleteCare,!offline);
   const adapter=tree.props.environment.trackers;
   assert.equal((await adapter.list())[0].name,"Cached tracker");
   assert.equal((await adapter.detail("t")).entries[0].note,"Cached note");

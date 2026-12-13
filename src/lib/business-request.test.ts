@@ -62,6 +62,39 @@ test("local reads prefer the snapshot and recover visited data after a connectio
   assert.deepEqual(calls,[]);
 });
 
+test("visited JSON renders before a slow live read, but the live result still wins",{timeout:3000},async()=>{
+  const path="/api/memos/12";
+  const missing:BusinessRequest=async()=>{throw new Error("Outside the snapshot");};
+  const {promise:live,resolve:finish}=Promise.withResolvers<Response>();
+  const {promise:shown,resolve:publish}=Promise.withResolvers<{title:string}>();
+  const request:BusinessRequest=(_path,init)=> (init as RequestInit&{cacheOnly?:boolean})?.cacheOnly
+    ? Promise.resolve(Response.json({title:"cached"})) : live;
+  const result=readLocalBusiness(request,missing,true,path,undefined,publish);
+  assert.deepEqual(await shown,{title:"cached"});
+  finish(Response.json({title:"fresh"}));
+  assert.deepEqual(await (await result).json(),{title:"fresh"});
+});
+
+test("a delayed cache cannot overwrite a fast deletion or an abandoned request",async()=>{
+  const path="/api/memos/12";
+  const {promise:cached,resolve:release}=Promise.withResolvers<Response>();
+  let published=0;
+  const result=await readLocalBusiness(async()=>new Response(null,{status:404}),()=>cached,true,path,undefined,()=>published++);
+  assert.equal(result.status,404);
+  release(Response.json({title:"removed"}));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(published,0);
+
+  const controller=new AbortController();
+  const {promise:waiting,resolve:answer}=Promise.withResolvers<Response>();
+  const run=readLocalBusiness(()=>waiting,async()=>Response.json({title:"old route"}),true,path,{signal:controller.signal},()=>published++);
+  controller.abort();
+  answer(Response.json({title:"new route"}));
+  await run;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(published,0);
+});
+
 test("primary online access requires its own opt-in and native access never enables test accounts",()=>{
  const keys=["EVAORBIT_ALLOWED_EMAIL","EVAORBIT_TEST_EMAILS","EVAORBIT_LOCAL_ONLINE_ENABLED","EVAORBIT_LOCAL_NATIVE_ENABLED"];
  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));

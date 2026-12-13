@@ -21,8 +21,8 @@ export type TrackerWidgetAdapter = {
   detail: (id: string) => Promise<WidgetTrackerDetail>;
   save: (id: string, input: Pick<TrackerEntry, "occurredAt" | "values" | "note">) => Promise<void>;
 };
-export type WidgetEnvironment = { request: BusinessRequest; daysCache?: BusinessRequest; trackers: TrackerWidgetAdapter; canCompleteCare: boolean; Link: ComponentType<HomeLinkProps> };
-type WidgetContextValue = WidgetEnvironment & { json: <T>(path: string) => Promise<T>; refresh: () => void; revision: number; cachedDays: () => Promise<ImportantDate[]>; trackerList: () => Promise<WidgetTracker[]>; trackerDetail: TrackerWidgetAdapter["detail"] };
+export type WidgetEnvironment = { request: BusinessRequest; readCache?: BusinessRequest; trackers: TrackerWidgetAdapter; canCompleteCare: boolean; Link: ComponentType<HomeLinkProps> };
+type WidgetContextValue = WidgetEnvironment & { json: <T>(path: string) => Promise<T>; cachedJson: <T>(path: string) => Promise<T>; refresh: () => void; revision: number; cachedDays: () => Promise<ImportantDate[]>; trackerList: () => Promise<WidgetTracker[]>; trackerDetail: TrackerWidgetAdapter["detail"] };
 const Context = createContext<WidgetContextValue | null>(null);
 export function WidgetProvider({ cacheScope, environment, children }: { cacheScope: string; environment: WidgetEnvironment; children: ReactNode }) {
   const { english } = useLocale();
@@ -32,7 +32,7 @@ export function WidgetProvider({ cacheScope, environment, children }: { cacheSco
     const visible = () => { if (document.visibilityState === "visible") refresh(); };
     const daysUpdated = (event: Event) => {
       const detail = (event as CustomEvent<{ reason?: string; url?: string }>).detail;
-      if (detail?.reason === "update" && detail.url === DAYS_WIDGET_PATH) refresh();
+      if (detail?.reason === "update" && [DAYS_WIDGET_PATH, "/api/cats", "/api/health/training"].includes(detail.url ?? "")) refresh();
     };
     window.addEventListener(clientDataChanged, daysUpdated);
     let midnight: ReturnType<typeof setTimeout>;
@@ -48,9 +48,19 @@ export function WidgetProvider({ cacheScope, environment, children }: { cacheSco
       return pending.get(key) as Promise<T>;
     };
     return { ...environment, refresh, revision,
-      json: <T,>(path: string) => cached<T>(path, async () => { if (path === DAYS_WIDGET_PATH) return await loadDaysWidget(environment.request, environment.daysCache, undefined, english ? "Days took too long to load." : "如期加载超时，请重试。") as T; const response = await environment.request(path, { cache: "no-store" }); if (!response.ok) throw new Error(await responseError(response, "Could not load widget. Please try again.")); return response.json() as Promise<T>; }),
+      json: <T,>(path: string) => cached<T>(path, async () => { if (path === DAYS_WIDGET_PATH) return await loadDaysWidget(environment.request, environment.readCache, undefined, english ? "Days took too long to load." : "如期加载超时，请重试。") as T; const response = await environment.request(path, { cache: "no-store" }); if (!response.ok) throw new Error(await responseError(response, "Could not load widget. Please try again.")); return response.json() as Promise<T>; }),
+      cachedJson: <T,>(path: string) => cached<T>("cache:"+path, async () => {
+        if (environment.readCache) {
+          const response = await environment.readCache(path);
+          if (!response.ok) throw new Error("No downloaded widget data");
+          return response.json() as Promise<T>;
+        }
+        const snapshot = await getClientSnapshot<T>(cacheScope,path);
+        if (!snapshot || snapshot.savedAt < Date.now() - 7 * 86400000) throw new Error("No cached widget data");
+        return snapshot.data;
+      }),
       cachedDays: () => cached("days-cache", async () => {
-        if (environment.daysCache) return readDaysWidgetSource(environment.daysCache, 2_000);
+        if (environment.readCache) return readDaysWidgetSource(environment.readCache, 2_000);
         const snapshot = await getClientSnapshot<ImportantDate[]>(cacheScope, DAYS_WIDGET_PATH);
         if (!snapshot || snapshot.savedAt < Date.now() - 7 * 86400000 || !Array.isArray(snapshot.data) || snapshot.data.some(row => !row || typeof row.id !== "number")) {
           throw new Error("No cached Days");

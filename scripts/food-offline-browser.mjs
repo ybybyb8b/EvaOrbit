@@ -38,7 +38,7 @@ let context,packagedServer,offline=false,wrongAccount=false;
 async function open(){
   context=await chromium.launchPersistentContext(profile,{channel:"chrome",headless:true,viewport:{width:402,height:874},isMobile:true,hasTouch:true});
   context.setDefaultTimeout(12000);
-  await context.addInitScript(()=>{localStorage.setItem("evaorbit.trackerMode","readonly");localStorage.setItem("evaorbit.uiLanguage","en");localStorage.setItem("evaorbit.englishFont","ibm");});
+  await context.addInitScript(isOffline=>{localStorage.setItem("evaorbit.trackerMode","readonly");localStorage.setItem("evaorbit.uiLanguage","en");localStorage.setItem("evaorbit.englishFont","ibm");if(isOffline)Object.defineProperty(window.navigator,"onLine",{configurable:true,get:()=>false});},offline);
   await context.route("**/eo-api/**",async route=>{
     const request=route.request(),url=new URL(request.url());
     if(request.method()!=="GET"){writes.push(url.pathname);return route.fulfill({status:403,body:'{"error":"Forbidden"}'});}
@@ -59,7 +59,13 @@ async function open(){
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`,{waitUntil:"networkidle"});return page;
 }
 async function dismissErrors(page){for(const button of await page.getByRole("button",{name:"Dismiss error",exact:true}).all())await button.click();}
-async function closeSheet(page){await page.locator(".form-sheet-header button").click();const discard=page.getByRole("button",{name:"Discard and close",exact:true});if(await discard.isVisible())await discard.click();await page.locator(".form-sheet-layer").waitFor({state:"detached"});}
+async function fixtureConnection(page,online){await page.evaluate(value=>{Object.defineProperty(window.navigator,"onLine",{configurable:true,get:()=>value});window.dispatchEvent(new Event(value?"online":"offline"));},online);}
+async function checkPreview(page,id,{submit=true}={}){
+  await fixtureConnection(page,false);
+  await page.locator(`button[form="${id}"]:disabled`).waitFor();
+  if(submit)await page.locator("#"+id).evaluate(form=>form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+}
+async function closeSheet(page){await page.locator(".form-sheet-header button").click();const discard=page.getByRole("button",{name:"Discard and close",exact:true});if(await discard.isVisible())await discard.click();await page.locator(".form-sheet-layer").waitFor({state:"detached"});await fixtureConnection(page,true);}
 try{
   await server.listen();console.log(`Temporary Vite listener: ${server.httpServer.address().port}, PID ${process.pid}`);let page=await open();
   await page.evaluate(async({account,old,tracker,field,snapshot})=>{
@@ -90,35 +96,38 @@ try{
   await page.getByText("Today",{exact:true}).count();
   await page.getByRole("link",{name:"Food records",exact:true}).click();
   await page.getByRole("heading",{name:"Food offline canary",exact:true}).waitFor();
-  await page.getByRole("button",{name:"View Food offline canary",exact:true}).click();
+  await page.locator(".food-log-card").filter({has:page.getByRole("heading",{name:"Food offline canary",exact:true})}).locator(".row-actions button").click();
   await page.locator("#food-record-form").waitFor();
   assert.equal(await page.locator('#food-record-form textarea').inputValue(),"Historical canary note");
-  assert(await page.locator('button[form="food-record-form"]').isDisabled());
-  await page.locator("#food-record-form").evaluate(form=>form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+  await checkPreview(page,"food-record-form");
   await closeSheet(page);
-  await page.getByRole("button",{name:"Back to Food & Drink"}).click();
+  await page.locator(".mobile-global-header").getByRole("button",{name:"Back to previous page",exact:true}).click();
   await page.getByRole("link",{name:"Drink records",exact:true}).click();
   await page.getByRole("heading",{name:"Drink offline canary",exact:true}).waitFor();
-  await page.getByRole("button",{name:"View Drink offline canary",exact:true}).click();
+  await page.locator(".drink-record-card").filter({has:page.getByRole("heading",{name:"Drink offline canary",exact:true})}).locator(".drink-record-edit").click();
   await page.locator("#drink-record-form").waitFor();
   assert.equal(await page.locator('#drink-record-form textarea').inputValue(),"Historical drink note");
-  assert(await page.locator('button[form="drink-record-form"]').isDisabled());
-  await page.locator("#drink-record-form").evaluate(form=>form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+  await checkPreview(page,"drink-record-form");
   await closeSheet(page);
-  await page.getByRole("button",{name:"Back to Food & Drink"}).click();
+  await page.locator(".mobile-global-header").getByRole("button",{name:"Back to previous page",exact:true}).click();
   for(const kind of ["Food","Drink"]){
-    await page.getByRole("button",{name:"Quick Log",exact:true}).click();
-    await page.locator(".home-quick-log-grid").getByRole("button",{name:kind,exact:true}).click();
+    await page.locator(".home-quick-log-trigger").click();
+    await page.getByRole("dialog").getByRole("button",{name:new RegExp(`^Record ${kind.toLowerCase()}`)}).click();
     const id=kind==="Food"?"food-record-form":"drink-record-form";
     await page.locator("#"+id).waitFor();
     await page.locator('.form-sheet-layer[data-state="open"]').waitFor();
     await page.locator(`#${id} input[role="combobox"]`).fill("Temporary form draft");
-    await page.locator(`#${id} textarea`).click();
+    if(kind==="Drink") {
+      const details=page.getByText("Taste, rating and notes",{exact:true});
+      await details.click();
+    }
     await page.locator(`#${id} textarea`).fill("Must never upload");
-    assert(await page.locator(`button[form="${id}"]`).isDisabled());
-    await page.locator("#"+id).evaluate(form=>form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
-    const footer=await page.locator(".form-sheet-footer").boundingBox();
-    assert(footer.y+footer.height<=874,"Sheet actions must remain within the mobile viewport");
+    await checkPreview(page,id);
+    await page.waitForFunction(()=>{
+      const footer=document.querySelector(".form-sheet-footer");
+      const viewport=window.visualViewport;
+      return footer&&footer.getBoundingClientRect().bottom<=(viewport?viewport.offsetTop+viewport.height:innerHeight)+1;
+    });
     await page.screenshot({path:`tmp/food-shared-${kind.toLowerCase()}-form-mobile.png`,fullPage:true});
     await closeSheet(page);
   }
@@ -129,34 +138,33 @@ try{
     await page.screenshot({path:`tmp/food-shared-history-${width}.png`,fullPage:true});
   }
   await page.setViewportSize({width:402,height:874});
-  await page.getByRole("button",{name:"Quick Log",exact:true}).click();
+  await navigateLocal(page,"Home");
+  await dismissErrors(page);
+  await page.locator(".home-quick-log-trigger").click();
   await page.locator(".home-quick-log-grid").getByRole("button",{name:"Tracker",exact:true}).click();
   await page.getByRole("button",{name:/Offline Tracker form/}).click();
   await page.locator("#tracker-entry-form").waitFor();
-  assert(await page.locator('button[form="tracker-entry-form"]').isDisabled());
-  await page.locator("#tracker-entry-form").evaluate(form=>form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+  await checkPreview(page,"tracker-entry-form");
   await closeSheet(page);
+  await navigateLocal(page,"Food & Drink");
   await page.getByRole("link",{name:"Places",exact:true}).click();
   await page.locator(".food-place-row").filter({hasText:"Offline Place"}).waitFor();
   await page.locator(".home-quick-log-trigger").click();
   await page.locator("#food-place-create-form").waitFor();
-  assert(await page.locator('button[form="food-place-create-form"]').isDisabled());
-  await page.locator("#food-place-create-form").evaluate(form=>form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+  await checkPreview(page,"food-place-create-form");
   await closeSheet(page);
   await page.locator(".food-place-row").filter({hasText:"Offline Place"}).locator("a").click();
   await page.locator(".food-place-detail-page").waitFor();
   await page.getByText("Place canary note",{exact:true}).waitFor();
-  await page.locator(".food-place-detail-page .page-header button").click();
+  await page.locator(".mobile-global-header").getByRole("button",{name:/^(Edit|编辑)$/}).click();
   await page.locator("#food-place-edit-form").waitFor();
-  assert(await page.locator('button[form="food-place-edit-form"]').isDisabled());
-  await page.locator("#food-place-edit-form").evaluate(form=>form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+  await checkPreview(page,"food-place-edit-form");
   await closeSheet(page);
   for(const name of ["Food offline canary","Drink offline canary"]){
     await page.locator(".food-dish-copy").filter({hasText:name}).click();
     await page.locator("#food-dish-form").waitFor();
     assert.equal(await page.locator("#food-dish-form input").first().inputValue(),name);
-    assert(await page.locator('button[form="food-dish-form"]').isDisabled());
-    await page.locator("#food-dish-form").evaluate(form=>form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+    await checkPreview(page,"food-dish-form");
     await closeSheet(page);
   }
   for(const width of [402,1280]){
@@ -166,19 +174,18 @@ try{
   }
   await page.setViewportSize({width:402,height:874});
   await page.locator(".food-place-detail-actions a").click();
-  await page.locator(".food-places-page > a.section-link").click();
+  await page.locator(".mobile-global-header").getByRole("button",{name:"Back to previous page",exact:true}).click();
   await page.getByRole("link",{name:"Library",exact:true}).click();
   await page.locator(".food-library-page li").filter({hasText:"Canary cereal"}).waitFor();
   await page.locator(".food-library-page li").filter({hasText:"Canary cereal"}).locator("button").first().click();
   await page.locator("#food-library-form").waitFor();
   assert.equal(await page.locator("#food-library-form input").first().inputValue(),"Canary cereal");
-  assert(await page.locator('button[form="food-library-form"]').isDisabled());
-  await page.locator("#food-library-form").evaluate(form=>form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+  await checkPreview(page,"food-library-form");
   await closeSheet(page);
   await page.locator(".home-quick-log-trigger").click();
   await page.locator("#food-library-form").waitFor();
   assert.equal(await page.locator("#food-library-form input").first().inputValue(),"");
-  assert(await page.locator('button[form="food-library-form"]').isDisabled());
+  await checkPreview(page,"food-library-form",{submit:false});
   await closeSheet(page);
   await page.screenshot({path:"tmp/food-library-shared-mobile.png",fullPage:true});
   offline=true;await context.close();context=null;page=await open();
@@ -186,7 +193,7 @@ try{
   await page.getByRole("link",{name:"Drink records",exact:true}).click();
   await page.getByRole("heading",{name:"Drink offline canary",exact:true}).waitFor();
   await dismissErrors(page);
-  await page.getByRole("button",{name:"Back to Food & Drink"}).click();
+  await page.locator(".mobile-global-header").getByRole("button",{name:"Back to previous page",exact:true}).click();
   await page.getByRole("link",{name:"Places",exact:true}).click();
   await page.locator(".food-place-row").filter({hasText:"Offline Place"}).waitFor();
   await dismissErrors(page);
@@ -207,7 +214,7 @@ try{
   await page.getByRole("link",{name:"Food records",exact:true}).click();
   await page.getByRole("heading",{name:"Food offline canary",exact:true}).waitFor();
   await dismissErrors(page);
-  await page.getByRole("button",{name:"Back to Food & Drink"}).click();
+  await page.locator(".mobile-global-header").getByRole("button",{name:"Back to previous page",exact:true}).click();
   await page.getByRole("link",{name:"Places",exact:true}).click();
   await page.locator(".food-place-row").filter({hasText:"Offline Place"}).waitFor();
   const preservedCatalog=await page.evaluate(async key=>{const db=await new Promise(resolve=>{const r=indexedDB.open("eo-tracker-local-v1",1);r.onsuccess=()=>resolve(r.result);});return new Promise(resolve=>{const r=db.transaction("states").objectStore("states").get(key);r.onsuccess=()=>{resolve(r.result);db.close();};});},`food-resource:${account}:catalog:current`);
@@ -223,6 +230,7 @@ try{
   context.setDefaultTimeout(12000);
   await context.addInitScript(({snapshot,catalog,detail,items,tracker,field})=>{
     localStorage.setItem("evaorbit.uiLanguage","en");localStorage.setItem("evaorbit.englishFont","ibm");
+    Object.defineProperty(window.navigator,"onLine",{configurable:true,get:()=>false});
     window.mockMutations=[];
     window.EvaOrbitNative={version:1,async call(method,params={}){
       let result=null;
@@ -248,12 +256,12 @@ try{
   await page.locator(".food-place-row").filter({hasText:"Offline Place"}).locator("a").click();
   await page.getByText("Dish canary note",{exact:true}).waitFor();
   await page.locator(".food-place-detail-actions a").click();
-  await page.locator(".food-places-page > a.section-link").click();
+  await page.locator(".mobile-global-header").getByRole("button",{name:"Back to previous page",exact:true}).click();
   await page.getByRole("link",{name:"Library",exact:true}).click();
   await page.locator(".food-library-page li").filter({hasText:"Canary cereal"}).waitFor();
   await page.locator(".home-quick-log-trigger").click();
   await page.locator("#food-library-form").waitFor();
-  assert(await page.locator('button[form="food-library-form"]').isDisabled());
+  await checkPreview(page,"food-library-form",{submit:false});
   assert.deepEqual(await page.evaluate(()=>window.mockMutations),[]);
   assert.deepEqual(network,[]);assert.equal(errors.length,0,errors.join("\n"));
   console.log(JSON.stringify({result:"PASS",checks:["shared Food/Drink/Places/Library pages","place details, menus, nutrition forms and linked navigation","date-only history and notes","all preview form submissions blocked","contextual Universal Log for Place and Library creation","offline restart and account-mismatch cache retention","undownloaded place is not mistaken for deletion","legacy outbox unchanged","402/1280 layout","packaged CSP bundle with bridge mock and zero API fetches"],writes:writes.length,unexpected,errors}));

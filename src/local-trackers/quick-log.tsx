@@ -1,5 +1,5 @@
 import {TRACKER_OFFLINE_WRITES} from "./tracker-write-mode";
-import {OnlineForms,useOnlineReader,useOnlineBusiness} from "./online-business";
+import {OnlineForms,useOnlineReader,useCanWriteOnline} from "./online-business";
 import {useBusinessRequest} from "@/components/business-request-context";
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,type ComponentProps} from "react";
 import {InboxCaptureForm} from "@/app/inbox/inbox-capture-form";
@@ -34,7 +34,7 @@ import {isPreviewAccount,type LocalAccount,type TrackerPlatform} from "./platfor
 function PreviewLink({children,...props}:ComponentProps<"a">&{href:string}){return <a {...props} aria-disabled onClick={event=>event.preventDefault()}>{children}</a>;}
 
 export function LocalQuickLog({account,platform}:{account:LocalAccount;platform:TrackerPlatform}){
-  const onlineBusiness=useOnlineBusiness();
+  const canWrite=useCanWriteOnline();
   const businessRequest=useBusinessRequest();
   const action=useBottomLog(),{english}=useLocale();
   const store=useMemo(()=>trackerSession(account,platform),[account,platform]);
@@ -119,10 +119,10 @@ export function LocalQuickLog({account,platform}:{account:LocalAccount;platform:
     {error&&<ErrorNotice>{error}</ErrorNotice>}
     {active==="picker"&&<FormSheet className="home-quick-log-picker-sheet" title={action?.label??(english?"Quick Log":"快速记录")} onClose={close} busy={loading}><QuickLogPicker options={options} disabled={loading} onChoose={kind=>void choose(kind)}/>{loading&&<p role="status">{english?"Loading downloaded data…":"正在读取本机数据…"}</p>}</FormSheet>}
     {isAdditionalQuickLog(active)&&<RelationsDataProvider read={readRelations} Link={PreviewLink}><OnlineForms><AdditionalQuickLog key={`${active}-${date}`} kind={active} initialDate={date} people={relations?.people} onClose={close} onSaved={onlineSaved}/></OnlineForms></RelationsDataProvider>}
-    {active==="inbox"&&<OnlineForms><FormSheet title="Inbox" onClose={close} formId="local-inbox-capture" busy={loading} submitLabel={english?"Save":"记下"} submitDisabled={!onlineBusiness}><InboxCaptureForm onSavingChange={setLoading} sheet formId="local-inbox-capture" onSaved={onlineSaved}/></FormSheet></OnlineForms>}
+    {active==="inbox"&&<OnlineForms><FormSheet title="Inbox" onClose={close} formId="local-inbox-capture" busy={loading} submitLabel={english?"Save":"记下"} submitDisabled={!canWrite}><InboxCaptureForm onSavingChange={setLoading} sheet formId="local-inbox-capture" onSaved={onlineSaved}/></FormSheet></OnlineForms>}
     {(active==="food"||active==="drink")&&<FoodPreviewEditor date={date} editor={{kind:active}} onClose={close}/>}
     {HealthEditor&&health&&<HealthDataProvider read={readHealth} Link={PreviewLink}><OnlineForms><HealthEditor initialDate={date} onClose={close} onSaved={onlineSaved}/></OnlineForms></HealthDataProvider>}
-    {active==="cats"&&cats&&<CatsDataProvider read={readCats} Link={PreviewLink}><OnlineForms><FormSheet title={english?"New cat record":"新增猫咪记录"} onClose={close} submitLabel={catKind?(english?"Save record":"保存记录"):undefined} busy={loading} submitDisabled={!onlineBusiness}><CatRecordEditor onKindChange={setCatKind} onSavingChange={setLoading} pets={cats.dashboard.pets.map(item=>item.pet)} initialDate={date} onCancel={close} onSaved={onlineSaved}/></FormSheet></OnlineForms></CatsDataProvider>}
+    {active==="cats"&&cats&&<CatsDataProvider read={readCats} Link={PreviewLink}><OnlineForms><FormSheet title={english?"New cat record":"新增猫咪记录"} onClose={close} submitLabel={catKind?(english?"Save record":"保存记录"):undefined} busy={loading} submitDisabled={!canWrite}><CatRecordEditor onKindChange={setCatKind} onSavingChange={setLoading} pets={cats.dashboard.pets.map(item=>item.pet)} initialDate={date} onCancel={close} onSaved={onlineSaved}/></FormSheet></OnlineForms></CatsDataProvider>}
     {active==="tracker"&&!selected&&<FormSheet title={english?"Choose Tracker":"选择观测"} onClose={close} busy={loading}><div className="home-quick-log-grid home-quick-tracker-list">{trackers.map(row=><TrackerQuickLogButton key={row.id} name={String(row.payload.name)} groupName={String(row.payload.groupName??"")} quickCapture={Boolean(row.payload.quickCaptureEnabled)&&!readOnly&&canEditTrackerRecord(row)} disabled={loading} onClick={()=>void selectTracker(row.id)} icon={<LocalTrackerPicture row={row} state={state} size={20}/>}/>)}</div>{!trackers.length&&<p>{english?"No downloaded Trackers.":"暂无已下载的观测。"}</p>}</FormSheet>}
     {active==="tracker"&&selected&&(readOnly||!canEditTrackerRecord(selected)?<FormPreview>{trackerEditor}</FormPreview>:trackerEditor)}
   </>;
