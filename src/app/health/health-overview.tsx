@@ -9,6 +9,7 @@ import { sleepDisplay, sleepTrendDays, type MeasuredSleepNight, type DailySleepS
 import { dateInEvaOrbit, EVAORBIT_TIME_ZONE } from "@/lib/time";
 import { formatWeightKg, normalizeWeightKg } from "@/lib/weight";
 import { periodDayForDate } from "@/lib/timeline";
+import { trainingSessionsForSummary } from "@/lib/training-workout";
 import type { DailyNutritionSummary, MenstrualPeriod, ScheduledNotification, TrainingLog, WeightRecord } from "@/lib/types";
 import { trainingTypeLabels } from "./training-log-editor";
 import styles from "./health-overview.module.css";
@@ -37,7 +38,7 @@ export function HealthOverview({ initialSleepHistory, initialSleep: sleep, initi
   const weights = [...initialWeights].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
   const latest = weights[0];
   const weightChange = latest && weights[1] ? normalizeWeightKg(latest.weightKg - weights[1].weightKg) : null;
-  const training = initialTraining.filter(item => dateInEvaOrbit(new Date(item.occurredAt)) === today);
+  const training = trainingSessionsForSummary(initialTraining.filter(item => !item.workoutDeleted)).filter(item => dateInEvaOrbit(new Date(item.occurredAt)) === today);
   const knownMinutes = training.reduce((sum, item) => sum + (item.durationMinutes ?? 0), 0);
   const hasDuration = training.some(item => item.durationMinutes !== null);
   const periodContext = periodDayForDate([...initialPeriods].sort((a,b) => b.startedOn.localeCompare(a.startedOn)), today, today);

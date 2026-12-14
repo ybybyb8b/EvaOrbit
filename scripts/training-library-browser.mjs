@@ -73,7 +73,7 @@ try {
  const addedVideoUrl="https://b23.tv/newvideo";
  const videoUrl="https://bili2233.cn/fQxReoK";
  const videoTitle="30 分钟站立有氧跟练 · 全身训练、低冲击无跳跃";
- const fixtureVideo={id:804,kind:"course",name:videoTitle,course:{...rows[0].course,teacher:"Eleni Fit",regularTeacher:true,notes:"",exercises:[],videos:[{url:videoUrl}],videoEntry:true,sourceCoverImage:autoCover}};
+ const fixtureVideo={id:804,kind:"course",name:videoTitle,course:{...rows[0].course,teacher:"Eleni Fit",regularTeacher:true,notes:"",exercises:[],videos:[{url:videoUrl,title:"Retired upstream title"}],videoEntry:true,sourceCoverImage:autoCover}};
  const metadataRequests=[];
  let lastLog,lastPlan, writes=0;
  await page.route("**/api/**",async route=>{
@@ -152,6 +152,9 @@ try {
  const coverDialog=page.getByRole("dialog");
  const linkInput=coverDialog.locator('input[type="url"]');
  assert.equal(await linkInput.inputValue(),videoUrl);
+ assert.equal(await coverDialog.getByRole("textbox",{name:"名称",exact:true}).inputValue(),videoTitle);
+ assert.equal(await coverDialog.getByRole("button",{name:/^(?:获取标题(?:和封面)?|修改标题|填写标题)$/}).count(),0);
+ assert.equal(await management.getByText("Retired upstream title",{exact:true}).count(),0);
  assert(await linkInput.evaluate(input=>input.getBoundingClientRect().height>=44));
  const coverField=coverDialog.getByRole("group",{name:"视频封面"});
  const coverInput=coverField.locator('input[type="file"]');
@@ -260,6 +263,7 @@ try {
  await waitForSheet();
  await dialog.getByRole("textbox",{name:"名称",exact:true}).fill("平板支撑");
  await dialog.getByRole("button",{name:"热身",exact:true}).click();
+
  await button("保存模板",dialog).click();
  await button("热身",phase).click();
  await management.getByRole("region",{name:"热身",exact:true}).getByText("平板支撑",{exact:true}).waitFor();
@@ -594,6 +598,7 @@ try {
  await dialog.getByRole("combobox",{name:"老师 · 可选",exact:true}).click();
  await page.getByRole("option",{name:"Anna",exact:true}).tap();
  assert.equal(await dialog.getByRole("combobox",{name:"老师 · 可选",exact:true}).inputValue(),"Anna");
+
  await button("保存模板",dialog).click(); await dialog.waitFor({state:"detached"});
  await button("Anna",management).click();
  await management.getByText("另一支跟练",{exact:true}).waitFor();
@@ -664,12 +669,14 @@ try {
  await dialog.locator('img[src^="data:image/webp;base64,"]').waitFor();
  assert.equal(new URL(page.url()).hash,"");
  assert.equal(writes,writesBefore,"A bookmark only prefills until explicitly saved");
+ await dialog.getByRole("textbox",{name:"名称",exact:true}).fill("My workout name");
  await button("保存模板",dialog).click();
  await dialog.waitFor({state:"detached"});
- const bookmarkVideo=rows.find(row=>row.name==="Imported workout");
+ const bookmarkVideo=rows.find(row=>row.name==="My workout name");
  assert.equal(bookmarkVideo.course.sourceCoverImage,autoCover);
+ assert.equal(bookmarkVideo.course.videos[0].title,undefined);
  await page.reload();
- await management.getByText("Imported workout",{exact:true}).click();
+ await management.getByText("My workout name",{exact:true}).click();
  await waitForSheet();
  await dialog.locator('img[src^="data:image/webp;base64,"]').waitFor();
  assert.equal(bookmarkCoverCalls,1,"Already stored, do not re-fetch when editing");

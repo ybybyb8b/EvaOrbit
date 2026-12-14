@@ -13,10 +13,14 @@ const {chromium}=await import(process.env.EVAORBIT_PLAYWRIGHT_MODULE||'playwrigh
 const account='10000000-0000-4000-8000-000000000001',today=dateInEvaOrbit();
 const title = '锻炼：今日跟练';
 const calendar={id:4,title,startAt:today+'T10:00:00+08:00',endAt:today+'T10:45:00+08:00',notes:'Calendar notes',location:'Home',timezone:'Asia/Shanghai',isAllDay:false,status:'confirmed',createdAt:'',updatedAt:''};
-const training={id:9,occurredAt:today+'T10:04:00+08:00',occurredHasExplicitTime:true,trainingType:'strength',bodyParts:[],teacher:'',course:'Core workout',durationMinutes:38,notes:'Original training notes',createdAt:'',updatedAt:''};
+const training={id:9,occurredAt:today+'T10:04:00+08:00',occurredHasExplicitTime:true,trainingType:'strength',bodyParts:[],teacher:'',course:'Core workout',durationMinutes:35,sessionDetails:{plan:null,workoutLogIds:[12,11],exercises:[],videos:[]},notes:'Original training notes',createdAt:'',updatedAt:''};
+const workouts=[
+ {...training,id:11,course:'',sessionDetails:null,trainingType:'strength',workout:{endAt:today+'T10:20:00+08:00'}},
+ {...training,id:12,course:'',sessionDetails:null,trainingType:'cardio',occurredAt:today+'T10:23:00+08:00',workout:{endAt:today+'T10:42:00+08:00'}},
+];
 let settings=defaultTimelineAssociation();
 const writes=[],errors=[],port=await freeLocalPort();let server,browser,context;
-function events(date){const range=dateRange(date),raw=[...buildCalendarTimelineEvents([calendar],range),...date===today?buildTrainingTimelineEvents([training]):[]];return projectTimelineAssociations(raw,matchTimelineAssociations(settings,[calendar],[],[],true,[training]),range);}
+function events(date){const range=dateRange(date),raw=[...buildCalendarTimelineEvents([calendar],range),...date===today?buildTrainingTimelineEvents([training,...workouts]):[]];return projectTimelineAssociations(raw,matchTimelineAssociations(settings,[calendar],[],[],true,[training,...workouts]),range);}
 function resource(kind,key){return {format:'eo-home-readonly-v1',accountId:account,kind,key,capturedAt:new Date().toISOString(),data:kind==='due'?[]:kind==='month'?{month:key,days:summarizeTimelineDays(events(today)),periods:[]}:{date:key,events:events(key),tasks:[],meals:[],journal:[],sleep:null,activities:[],activityRecords:[],calendarInterpretation:defaultCalendarInterpretation()}};}
 try {
  await fs.mkdir('tmp',{recursive:true});server=await createServer({configFile:path.resolve('vite.trackers.config.ts'),server:{host:'127.0.0.1',port,strictPort:true}});await server.listen();console.log(JSON.stringify({pid:process.pid,port}));
@@ -76,6 +80,8 @@ try {
    if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
    await card.getByText('Original training notes',{exact:true}).waitFor();
    await card.getByText('Calendar notes',{exact:true}).waitFor();
+   await card.getByText(/Strength .*10:04.*10:20/).waitFor();
+   await card.getByText(/Cardio .*10:23.*10:42/).waitFor();
    const original=card.getByRole('link',{name:design==='spectrum'?'Open training details':'Open training',exact:true});
    assert.equal(await original.getAttribute('href'),'/health?training=9');
    await card.getByRole('button',{name:'Calendar options',exact:true}).click();

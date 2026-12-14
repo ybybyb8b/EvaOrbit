@@ -128,12 +128,17 @@ test("training merges only on a unique timed match, including competition with a
 
 test("linked Apple Health segments match as one saved training and use actual bounds including midnight", () => {
   const cross = { ...workoutCalendar, startAt: "2026-10-31T23:40:00+08:00", endAt: "2026-11-01T00:05:00+08:00" };
-  const first = { ...training, id: 11, course: "", occurredAt: cross.startAt, workout: { endAt: "2026-10-31T23:55:00+08:00" } } as TrainingLog;
-  const second = { ...training, id: 12, course: "", occurredAt: "2026-11-01T00:00:00+08:00", workout: { endAt: "2026-11-01T00:08:00+08:00" } } as TrainingLog;
-  const saved = { ...training, occurredAt: first.occurredAt, durationMinutes: 120, sessionDetails: { plan: null, workoutLogIds: [11, 12], exercises: [], videos: [] } };
+  const first = { ...training, id: 11, trainingType: "strength", course: "", occurredAt: cross.startAt, workout: { endAt: "2026-10-31T23:55:00+08:00" } } as TrainingLog;
+  const second = { ...training, id: 12, trainingType: "cardio", course: "", occurredAt: "2026-11-01T00:00:00+08:00", workout: { endAt: "2026-11-01T00:08:00+08:00" } } as TrainingLog;
+  const saved = { ...training, occurredAt: first.occurredAt, durationMinutes: 120, sessionDetails: { plan: null, workoutLogIds: [12, 11], exercises: [], videos: [] } };
   const pairs = matchTraining([first, second, saved], [cross]);
   assert.equal(pairs.length, 1);
   assert.equal(pairs[0].type === "calendar_training" && pairs[0].training.href, "/health?training=9");
+  assert.deepEqual(pairs[0].type === "calendar_training" && pairs[0].workoutSegments, [
+    { id: 11, startAt: first.occurredAt, endAt: first.workout?.endAt, trainingType: "strength" },
+    { id: 12, startAt: second.occurredAt, endAt: second.workout?.endAt, trainingType: "cardio" },
+  ]);
+  assert.equal(matchTraining([first, second], [cross]).length, 0);
   assert.equal(matchTraining([first, saved], [cross]).length, 0);
   const range = dateRange("2026-11-01");
   const day = projectTimelineAssociations([...buildCalendarTimelineEvents([cross], range), ...buildTrainingTimelineEvents([second])], pairs, range);

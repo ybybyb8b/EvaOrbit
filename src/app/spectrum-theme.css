@@ -160,7 +160,7 @@ html[data-design-theme="spectrum"] .home-page .home-masthead {margin-top:0!impor
 /* Compact Home hierarchy, retaining selected UI fonts. */
 html[data-design-theme="spectrum"] .home-page .home-masthead {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 10px;min-height:88px;padding:14px 18px!important;}
 html[data-design-theme="spectrum"] .home-page .home-masthead > button {display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;justify-self:end;max-width:100%;padding:0;text-align:right;}
-html[data-design-theme="spectrum"] .spectrum-weather-reading {display:grid;gap:4px;min-width:0;}
+html[data-design-theme="spectrum"] .spectrum-weather-reading {display:grid;gap:2px;min-width:0;text-align:center;}
 html[data-design-theme="spectrum"] .spectrum-weather-reading strong {font:600 24px/1.1 var(--font-ui);font-variant-numeric:tabular-nums;color:var(--text-primary);}
 html[data-design-theme="spectrum"] .spectrum-weather-reading small {font:400 11px/1.4 var(--font-ui);white-space:normal;color:var(--text-secondary);}
 html[data-design-theme="spectrum"] .spectrum-weather-icon {color:#536b9b;}
@@ -213,8 +213,8 @@ html[data-design-theme="spectrum"] .home-page .spectrum-home-brand {display:none
 /* Spectrum Home finish: neutral common controls, pigment reserved for content. */
 html[data-design-theme="spectrum"] .home-page .home-masthead {background:linear-gradient(100deg,var(--surface-card),var(--surface-soft));grid-template-columns:minmax(0,1fr) auto;align-content:center;}
 html[data-design-theme="spectrum"] .home-page .home-masthead > button {display:flex;gap:4px;align-items:center;}
-html[data-design-theme="spectrum"] .spectrum-weather-main {display:flex;justify-content:flex-end;align-items:center;gap:4px;}
-html[data-design-theme="spectrum"] .spectrum-weather-main .spectrum-weather-icon {width:24px;height:24px;color:var(--text-secondary);}
+html[data-design-theme="spectrum"] .spectrum-weather-main {display:flex;justify-content:center;align-items:center;gap:6px;}
+html[data-design-theme="spectrum"] .spectrum-weather-main .spectrum-weather-icon {width:24px;height:24px;color:var(--text-secondary);transform:translateY(2px);}
 html[data-design-theme="spectrum"] .home-page .spectrum-weather-reading {overflow:visible;white-space:normal;}
 html[data-design-theme="spectrum"][lang^="en"] .home-page .home-masthead h1 {font-size:clamp(19px,6.15vw,28px)!important;line-height:1.1;overflow-wrap:break-word;text-wrap:balance;}
 html[data-design-theme="spectrum"] .home-page .home-calendar-grid button.selected .home-date-pill {background:#dfe2e2;width:min(44px,100%);margin-inline:auto;}

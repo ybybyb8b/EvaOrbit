@@ -11,6 +11,9 @@ const directory=await fs.mkdtemp(path.resolve('tmp/health-browser-')),snapshotPa
 const seeded=spawnSync(process.execPath,['--experimental-loader',pathToFileURL(path.resolve('scripts/typescript-test-loader.mjs')).href,'--input-type=module','--eval',`import {writeFileSync} from 'node:fs';import {seedHealth} from './scripts/health-readonly-fixture.mjs';import {getHealthReadonlySnapshot} from './src/lib/services/health-readonly.ts';await seedHealth();writeFileSync(process.env.HEALTH_SNAPSHOT,JSON.stringify(await getHealthReadonlySnapshot('${account}')));`],{encoding:'utf8',env:{...process.env,EVAORBIT_DATA_BACKEND:'sqlite',EVAORBIT_SQLITE_PATH:path.join(directory,'isolated.db'),HEALTH_SNAPSHOT:snapshotPath,VERCEL:''}});
 assert.equal(seeded.status,0,seeded.stderr||seeded.stdout);
 const snapshot=JSON.parse(await fs.readFile(snapshotPath,'utf8')),old={schemaVersion:1,accountId:account,revision:1,records:[],outbox:[{mutationId:'health-frozen-canary'}]};
+const savedTraining=snapshot.training[0], originalId=savedTraining.id+1000;
+const originalTraining={...savedTraining,id:originalId,notes:'Original workout'};
+snapshot.training=[{...savedTraining,sessionDetails:{plan:null,exercises:[],videos:[],workoutLogIds:[originalId]}},originalTraining];
 let server,packaged,context,offline=false,wrong=false,invalid=false;const errors=[],writes=[],direct=[];
 async function open(){
  context=await chromium.launchPersistentContext(path.join(directory,'profile'),{channel:'chrome',headless:true,viewport:{width:402,height:874},isMobile:true,hasTouch:true});context.setDefaultTimeout(15000);
@@ -29,6 +32,10 @@ try{
  let page=await open();
  await page.evaluate(async({account,old})=>{const db=await new Promise(resolve=>{const r=indexedDB.open('eo-tracker-local-v1',1);r.onsuccess=()=>resolve(r.result);});await new Promise((resolve,reject)=>{const tx=db.transaction(['session','states'],'readwrite');tx.objectStore('session').put({accountId:account,email:'health@example.invalid'},'current');tx.objectStore('states').put(old,account);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();},{account,old});
  await page.reload({waitUntil:'networkidle'});await health(page);
+ const trainingTile=page.locator('a[href="/health?view=training"]').filter({hasText:'Training today'});
+ assert.match(await trainingTile.innerText(), /1\s*logs/);
+ assert.match(await trainingTile.innerText(), /20m\s*·\s*logged duration/);
+ if(process.argv.includes('--training-count-only')) { console.log('PASS Health overview counts a linked training and its original as one 20-minute session.'); } else {
  await page.locator('.home-quick-log-trigger').click();await page.getByRole('button',{name:'Health record',exact:true}).click();await force(page,'home-health-record-form');await close(page);
  for(const width of [402,900,1280]){await page.setViewportSize({width,height:874});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:`tmp/health-overview-${width}.png`,fullPage:true});}await page.setViewportSize({width:402,height:874});
  await view(page,'sleep');await page.getByRole('button',{name:'Refresh',exact:true}).click();await page.locator('.health-sleep-section').waitFor();
@@ -48,4 +55,5 @@ try{
  await context.addInitScript(({account,snapshot})=>{localStorage.setItem('evaorbit.uiLanguage','en');window.mockWrites=[];window.EvaOrbitNative={version:1,call:async(method)=>{let result;if(method==='host.getInfo')result={methods:['health.readOnlySnapshot']};else if(method==='trackers.getSession')result={accountId:account,email:'health@example.invalid'};else if(method==='health.readOnlySnapshot')result=snapshot;else if(method==='appearance.setPreference')result=null;else{window.mockWrites.push(method);throw Error(method);}return {ok:true,result};}};},{account,snapshot});
  page=context.pages()[0];const api=[];page.on('pageerror',e=>errors.push(String(e)));page.on('request',r=>{if(/\/(eo-api|api)\//.test(r.url()))api.push(r.url());});await page.goto(`http://127.0.0.1:${packaged.httpServer.address().port}`);await health(page);await view(page,'weight');await page.locator('.home-quick-log-trigger').click();await force(page,'weight-entry-form');assert.deepEqual(await page.evaluate(()=>window.mockWrites),[]);assert.deepEqual(api,[]);assert.deepEqual(errors,[]);
  console.log('PASS original Health overview/sections/forms, disabled and forced writes, 402/900/1280, offline restart, account/invalid recovery, queue preserved, packaged bridge without API fetches');
+ }
 }catch(error){if(context){const page=context.pages()[0];console.log((await page.locator('body').innerText()).slice(-3500));await page.screenshot({path:'tmp/health-browser-failure.png',fullPage:true});}throw error;}finally{await context?.close();await server?.close();if(packaged)await new Promise(resolve=>packaged.httpServer.close(resolve));}

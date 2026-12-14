@@ -302,7 +302,13 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
           {!spectrum&&<Link className={capsuleStyles.detailAction} href={href}>{english?'Open record':'查看记录'}</Link>}
         </section> : <section>
           <h4 className="user-content">{english?"Training":"运动"} · {titleFor(association.training,english)}</h4>
-          <p className={capsuleStyles.detailTime}>{range(association.training.occurredAt,association.training.endAt,true,false)}</p>
+          {association.workoutSegments && association.workoutSegments.length > 1 ? (
+            <div aria-label={english ? "Workout segments" : "分段运动"}>
+              {association.workoutSegments.map(segment => <p key={segment.id} className={capsuleStyles.detailTime}>
+                {trainingLabels[segment.trainingType][english ? "en" : "zh"]} · {range(segment.startAt, segment.endAt)}
+              </p>)}
+            </div>
+          ) : <p className={capsuleStyles.detailTime}>{range(association.training.occurredAt,association.training.endAt,true,false)}</p>}
           {association.training.detail&&<p className="user-content">{association.training.detail}</p>}
           {typeof association.training.metadata.notes === "string" && <p className="user-content home-sleep-notes">{association.training.metadata.notes}</p>}
           {!spectrum&&<Link className={capsuleStyles.detailAction} href={href}>{english?'Open training':'查看运动记录'}</Link>}

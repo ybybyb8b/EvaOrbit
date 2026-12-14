@@ -256,7 +256,7 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
       window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);
       if(!bookmark)return;
       const draft=videoEntry({url:bookmark.url,title:bookmark.title,group:""});
-      open({...draft,course:{...draft.course,videos:[{url:bookmark.url,title:bookmark.title}]}},null,bookmark.url);
+      open(draft,null,bookmark.url);
       if(!bookmark.cover)return;
       const current=++imageRequest.current;
       setImageBusy(true);
@@ -316,7 +316,8 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
   function submit(event:FormEvent) {
     event.preventDefault();
     if(!editing||imageBusy||coverPending) return;
-    try { void write(editing.id===null?"POST":"PATCH",editing.id,parseTrainingLibraryItem(editing.input.kind==="course" ? {...editing.input,course:{...editing.input.course,videos:editing.input.course.videos.filter(video=>video.url.trim()).map(({url,title,teacher})=>({url,...(title?.trim()?{title}:{}),...(teacher?.trim()?{teacher}:{})}))}} : editing.input)); }
+    const input=editing.input;
+    try { void write(editing.id===null?"POST":"PATCH",editing.id,parseTrainingLibraryItem(input.kind==="course" ? {...input,course:{...input.course,videos:input.course.videos.filter(video=>video.url.trim()).map(({url,title,teacher})=>({url,...(!input.course.videoEntry&&title?.trim()?{title}:{}),...(teacher?.trim()?{teacher}:{})}))}} : input)); }
     catch(e) {setError(e instanceof Error?e.message:t("Check the template fields.","检查模板中填写的内容。"));}
   }
   function changeTeacher(key:string,patch:Partial<Pick<TeacherGroup,"name"|"regular">>) {
@@ -417,14 +418,14 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
 
       </div></>}
       {draft.kind==="course" && course && isVideo && <>
-        <TrainingVideoField url={course.videos[0]?.url ?? ""} title={course.videos[0]?.title} label={t("Video link","视频链接")}
+        <TrainingVideoField url={course.videos[0]?.url ?? ""} nameOnly label={t("Video link","视频链接")}
           sourceCover={course.sourceCoverImage} allowLookup={allowVideoLookup} skipAutoTitle={Boolean(draft.name.trim())}
           onCoverResolved={(source,image)=>{
             setCoverSettled(source);
             if(image)setEditing(current=>current?.input.kind==="course"&&current.input.course.videos[0]?.url===source?{...current,input:{...current.input,course:{...current.input.course,sourceCoverImage:image}}}:current);
           }}
-          onChange={(url,title)=>{if(url!==draftVideoUrl)setCoverSettled("");setEditing(current=>current?.input.kind==="course"?{...current,input:{...current.input,name:current.input.name||title?.slice(0,120)||"",course:{...current.input.course,sourceCoverImage:current.input.course.videos[0]?.url===url?current.input.course.sourceCoverImage:url===originalVideo.url?originalVideo.cover:undefined,videos:[{url,title:title??(current.input.course.videos[0]?.url===url?current.input.course.videos[0]?.title:undefined)}]}}}:current);}}
-          onResolved={(source,title)=>setEditing(current=>current?.input.kind==="course"&&current.input.course.videos[0]?.url===source&&!current.input.course.videos[0]?.title?{...current,input:{...current.input,name:current.input.name||title.slice(0,120),course:{...current.input.course,videos:[{url:source,title}]}}}:current)} />
+          onChange={(url,title)=>{if(url!==draftVideoUrl)setCoverSettled("");setEditing(current=>current?.input.kind==="course"?{...current,input:{...current.input,name:current.input.name.trim()?current.input.name:title?.slice(0,120)||"",course:{...current.input.course,sourceCoverImage:current.input.course.videos[0]?.url===url?current.input.course.sourceCoverImage:url===originalVideo.url?originalVideo.cover:undefined,videos:[{url,teacher:current.input.course.videos[0]?.teacher}]}}}:current);}}
+          onResolved={(source,title)=>setEditing(current=>current?.input.kind==="course"&&current.input.course.videos[0]?.url===source&&!current.input.name.trim()?{...current,input:{...current.input,name:title.slice(0,120)}}:current)} />
         <ImageUploadField title={t("Video cover","视频封面")} source={course.coverImage??course.sourceCoverImage} shape="landscape"
           maxBytes={libraryImageMaxBytes} disabled={busy||preview} busy={imageBusy} error={imageError}
           onSelect={file=>void pickImage(file)} removeLabel={t("Remove custom cover","移除自定义封面")}

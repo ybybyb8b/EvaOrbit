@@ -15,9 +15,11 @@ type RuleBase = {
 };
 export type TimelineAssociationRule = RuleBase & ({ type: "calendar_tracker"; trackerId: number } | { type: "calendar_training" });
 export type TimelineAssociationSettings = { schemaVersion: 1; revision: number; rules: TimelineAssociationRule[] };
+type WorkoutSegment = { id: number; startAt: string; endAt: string; trainingType: TrainingLog["trainingType"] };
+
 export type TimelineAssociation = { ruleIds: string[]; calendar: CalendarEvent } & (
   { type: "calendar_tracker"; tracker: Tracker; entry: TrackerEntry } |
-  { type: "calendar_training"; training: TimelineEvent }
+  { type: "calendar_training"; training: TimelineEvent; workoutSegments?: WorkoutSegment[] }
 );
 export const defaultTimelineAssociation = (): TimelineAssociationSettings => ({ schemaVersion: 1, revision: 0, rules: [] });
 
@@ -84,24 +86,30 @@ function trainingCandidates(logs: TrainingLog[]) {
   const measured = (log: TrainingLog | undefined) => {
     const end = log?.workout?.endAt;
     if (!log || !end || !timedInstant(log.occurredAt) || !timedInstant(end) || Date.parse(end) <= Date.parse(log.occurredAt)) return null;
-    return { from: Date.parse(log.occurredAt), to: Date.parse(end) };
+    return { startAt: log.occurredAt, endAt: end };
   };
-  return buildTrainingTimelineEvents(logs).flatMap(item => {
+  return buildTrainingTimelineEvents(logs).flatMap<{ training: TimelineEvent; workoutSegments?: WorkoutSegment[] }>(item => {
     const log = records.get(Number(item.sourceId))!;
     const notes = log.notes.trim();
     const event = notes && notes !== log.trainingContent ? { ...item, metadata: { ...item.metadata, notes } } : item;
     const ids = log.sessionDetails?.workoutLogIds;
     if (ids?.length) {
-      const bounds = ids.map(id => measured(records.get(id)));
-      if (bounds.some(bound => !bound)) return [];
-      const start = Math.min(...bounds.map(bound => bound!.from));
-      const end = Math.max(...bounds.map(bound => bound!.to));
-      return [{ ...event, occurredAt: new Date(start).toISOString(), endAt: new Date(end).toISOString(), hasExplicitTime: true, metadata: { ...event.metadata, workoutLogIds: ids } }];
+      const workoutSegments: WorkoutSegment[] = [];
+      for (const id of new Set(ids)) {
+        const source = records.get(id);
+        const bounds = measured(source);
+        if (!source || !bounds) return [];
+        workoutSegments.push({ id, ...bounds, trainingType: source.trainingType });
+      }
+      workoutSegments.sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt) || a.id - b.id);
+      const start = Date.parse(workoutSegments[0].startAt);
+      const end = Math.max(...workoutSegments.map(segment => Date.parse(segment.endAt)));
+      return [{ training: { ...event, occurredAt: new Date(start).toISOString(), endAt: new Date(end).toISOString(), hasExplicitTime: true, metadata: { ...event.metadata, workoutLogIds: ids } }, workoutSegments }];
     }
     if (!event.hasExplicitTime || !timedInstant(event.occurredAt)) return [];
-    if (log.workout) return measured(log) ? [event] : [];
+    if (log.workout) return measured(log) ? [{ training: event }] : [];
     if (!log.durationMinutes || log.durationMinutes < 0 || log.durationMinutes > 360) return [];
-    return [{ ...event, endAt: new Date(Date.parse(event.occurredAt) + log.durationMinutes * 60_000).toISOString() }];
+    return [{ training: { ...event, endAt: new Date(Date.parse(event.occurredAt) + log.durationMinutes * 60_000).toISOString() } }];
   });
 }
 
@@ -139,8 +147,8 @@ export function matchTimelineAssociations(settings: TimelineAssociationSettings,
       const title = normalizedCalendarPrefix(calendar.title), expected = normalizedCalendarPrefix(rule.calendarTitle);
       if (!rule.enabled || (rule.titleMatch === "exact" ? title !== expected : !title.startsWith(expected))) continue;
       if (rule.type === "calendar_training") {
-        for (const training of workouts) {
-          if (timeMatches(rule, calendar, training)) add({ type: rule.type, ruleIds: [rule.id], calendar, training }, rule);
+        for (const workout of workouts) {
+          if (timeMatches(rule, calendar, workout.training)) add({ type: rule.type, ruleIds: [rule.id], calendar, ...workout }, rule);
         }
       } else {
         const tracker = trackerMap.get(rule.trackerId);
