@@ -38,6 +38,10 @@ final class HealthKitCoordinator {
         self.initialLookbackDays = min(max(initialLookbackDays, 0), 30)
     }
 
+    func portableBackup(account: String) throws -> [String: Any] {
+        try store.portableBackup(account: account)
+    }
+
     func restoreAtLaunch() {
         guard healthKit.isAvailable else { return }
         do { try store.prepareAppleReadScope() } catch { recordError(error); return }

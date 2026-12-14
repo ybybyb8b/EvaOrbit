@@ -741,6 +741,45 @@ final class HealthLocalStore {
         sqlite3_finalize(statement)
     }
 
+    // Explicit portable data allowlist. Never export anchors, credentials,
+    // authorization flags, installation identifiers or the whole database file.
+    func portableBackup(account: String) throws -> [String: Any] {
+        guard UUID(uuidString: account) != nil else { throw HealthLocalStoreError.openFailed }
+        return try locked {
+            try execute("BEGIN")
+            do {
+                var tables: [String: [[String: Any]]] = [:]
+                for table in ["samples", "sample_days", "daily_aggregates", "outbox", "body_mass_samples", "body_mass_outbox", "menstrual_flow_samples", "menstrual_flow_outbox", "read_samples", "read_outbox"] {
+                    let query = try prepare("SELECT * FROM \(table) ORDER BY rowid")
+                    defer { sqlite3_finalize(query) }
+                    var rows: [[String: Any]] = []
+                    var step = sqlite3_step(query)
+                    while step == SQLITE_ROW {
+                        var row: [String: Any] = [:]
+                        for index in 0..<sqlite3_column_count(query) {
+                            let column = String(cString: sqlite3_column_name(query, index))
+                            switch sqlite3_column_type(query, index) {
+                            case SQLITE_INTEGER: row[column] = sqlite3_column_int64(query, index)
+                            case SQLITE_FLOAT: row[column] = sqlite3_column_double(query, index)
+                            case SQLITE_TEXT: row[column] = String(cString: sqlite3_column_text(query, index))
+                            case SQLITE_NULL: row[column] = NSNull()
+                            default: throw HealthLocalStoreError.openFailed
+                            }
+                        }
+                        rows.append(row); step = sqlite3_step(query)
+                    }
+                    guard step == SQLITE_DONE else { throw HealthLocalStoreError.openFailed }
+                    tables[table] = rows
+                }
+                let metrics = metadata("readSyncMetrics") ?? ""
+                try execute("COMMIT")
+                return ["format": "evaorbit-health-local", "version": 1, "accountId": account,
+                        "sourceScope": "device", "tables": tables, "readSyncMetrics": metrics,
+                        "restorePolicy": "quarantine-no-apple-writes-no-outbox-replay"]
+            } catch { try? execute("ROLLBACK"); throw error }
+        }
+    }
+
     private func locked<T>(_ action: () throws -> T) throws -> T {
         lock.lock()
         defer { lock.unlock() }

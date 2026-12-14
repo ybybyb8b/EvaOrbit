@@ -3,9 +3,10 @@ import path from "node:path";
 import {randomUUID} from "node:crypto";
 import {describeBusinessAsset} from "./business-assets.ts";
 import type {BackupArchiveManifest} from "./backup-archive.ts";
+import {validateStoredFile} from "./backup-storage.ts";
 
 /** Called inside the restore transaction; failures restore overwritten files too. */
-export function installBackupAssets(manifest:BackupArchiveManifest,staging:string){
+export function installBackupAssets(manifest:BackupArchiveManifest,staging:string,assetRoot?:string){
   const changes:{target:string;previous?:string}[]=[],temporary=new Set<string>();
   function rollback(){
     for(const change of [...changes].reverse()){
@@ -15,9 +16,10 @@ export function installBackupAssets(manifest:BackupArchiveManifest,staging:strin
     for(const filename of temporary)if(fs.existsSync(filename))fs.unlinkSync(filename);
   }
   try{
-    for(const ref of manifest.assets){
-      const asset=describeBusinessAsset(ref),root=path.resolve(process.env[asset.directoryEnv]||path.join(process.cwd(),"data",asset.directory));
-      const target=path.resolve(root,...asset.localPath.split("/"));
+    const targets:{ref:{path:string};root:string;localPath:string}[]=manifest.assets.map(ref=>{const asset=describeBusinessAsset(ref);return {ref,root:path.resolve(assetRoot?path.join(assetRoot,asset.directory):process.env[asset.directoryEnv]||path.join(process.cwd(),"data",asset.directory)),localPath:asset.localPath};});
+    for(const ref of manifest.storedFiles??[]){validateStoredFile(ref);const directory=assetRoot?path.join(assetRoot,"storage"):process.env.EVAORBIT_RESTORED_FILES_DIR;if(!directory)throw new Error("EVAORBIT_RESTORED_FILES_DIR must be an isolated restore directory");targets.push({ref,root:path.resolve(directory),localPath:`${ref.bucket}/${ref.objectPath}`});}
+    for(const {ref,root,localPath} of targets){
+      const target=path.resolve(root,...localPath.split("/"));
       if(path.relative(root,target).startsWith("..")||path.isAbsolute(path.relative(root,target)))throw new Error("Unsafe image restore target");
       fs.mkdirSync(path.dirname(target),{recursive:true});
       const actualRoot=fs.realpathSync(root),actualParent=fs.realpathSync(path.dirname(target)),relative=path.relative(actualRoot,actualParent);

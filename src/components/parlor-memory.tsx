@@ -138,7 +138,7 @@ export function ParlorBackup({accountId,state}:{accountId:string;state:EvaState}
   const input=useRef<HTMLInputElement>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
   if(!memorySupported)return null;
   async function exportData(){
-    setBusy(true);setError("");try{await evaCall(accountId,"ai.exportBackup",{share:true});showActionToast(t("Backup share sheet opened","已打开备份分享面板"));}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}
+    setBusy(true);setError("");try{const result=await evaCall<{shared?:boolean;shareCompletionConfirmed?:boolean}>(accountId,"ai.exportBackup",{share:true});if(result.shared===true)showActionToast(result.shareCompletionConfirmed?t("System share completed; combine into an encrypted backup on Web","系统分享已完成；请在网页版合并为加密备份"):t("Share opened; verify the saved file before relying on it","分享已打开，请验证实际保存的文件"));}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}
   }
   return <div className={styles.backup} data-parlor-backup><h2>{t("Parlor backup","Parlor 独立备份")}</h2><p className={styles.hint}>{t("Includes this account’s personas, chats, memory versions and sources. Credentials are excluded. Restoring replaces this account’s Parlor data and disables providers until reconnected.","包含当前账户的人格、聊天、记忆版本及来源，不含凭据。恢复会替换当前账户的 Parlor 数据，并停用服务商，重新连接后可用。")}</p>
     {error&&<ParlorErrorNotice inline error={error}/>}<div className={styles.actions}>
@@ -146,6 +146,16 @@ export function ParlorBackup({accountId,state}:{accountId:string;state:EvaState}
       <button type="button" className="text-button" disabled={busy||evaIsBusy(state)} onClick={()=>input.current?.click()}>{t("Restore from file","从文件恢复")}</button>
     </div><input type="file" accept="application/json,.json" hidden ref={input} aria-label={t("Parlor backup file","Parlor 备份文件")} onChange={async e=>{
       const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(!file)return;
-      setError("");setBusy(true);try{if(file.size>16*1024*1024)throw new Error(t("Backup exceeds the 16 MiB limit.","备份超过 16 MiB 上限。"));const document=JSON.parse(await file.text());if(document?.format!=="parlor-native-backup"||document?.payload?.accountId!==accountId)throw new Error(t("Choose a Parlor backup belonging to this account.","请选择属于当前账户的 Parlor 备份。"));if(!window.confirm(t("Replace all Parlor data for this account with this backup? API keys must be entered again. Other accounts are preserved.","用此备份替换当前账户的全部 Parlor 数据？API Key 需要重新输入，其他账户不受影响。")))return;await evaCall(accountId,"ai.restoreBackup",{document,confirmReplace:true});notify(accountId);showActionToast(t("Parlor backup restored","Parlor 备份已恢复"));}catch(reason){setError(reason instanceof Error?reason.message:String(reason));}finally{setBusy(false);}
+      setError("");setBusy(true);try{
+        if(file.size>256*1024*1024)throw new Error(t("Backup exceeds the 256 MiB limit.","备份超过 256 MiB 上限。"));
+        const document=JSON.parse(await file.text());
+        if(document?.format!=="parlor-native-backup"||document?.payload?.accountId!==accountId)throw new Error(t("Choose a Parlor backup belonging to this account.","请选择属于当前账户的 Parlor 备份。"));
+        const preview=await evaCall<{exportedAt:string;messages:number;conversations:number;personas:number;memories:number;providersToReconnect:number}>(accountId,"ai.previewBackup",{document});
+        const summary=`${preview.exportedAt}\n${preview.conversations} ${t("chats","会话")} · ${preview.messages} ${t("messages","消息")} · ${preview.personas} ${t("personas","人格")} · ${preview.memories} ${t("memory versions","记忆版本")}\n`;
+        if(!window.confirm(summary+t("Replace this account’s Parlor data? A verified safety copy will be retained; providers must be reconnected.","替换当前账户的 Parlor 数据？将保留经校验的安全副本，服务商需要重新连接。")))return;
+        const result=await evaCall<{credentialCleanupRequired?:boolean}>(accountId,"ai.restoreBackup",{document,confirmReplace:true});notify(accountId);
+        if(result.credentialCleanupRequired)setError(t("Data restored; some old credentials could not be removed. Keep providers disabled and reconnect them.","资料已恢复；部分旧凭据清理失败，请保持服务商停用并重新连接。"));
+        else showActionToast(t("Parlor backup restored","Parlor 备份已恢复"));
+      }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}finally{setBusy(false);}
     }}/></div>;
 }

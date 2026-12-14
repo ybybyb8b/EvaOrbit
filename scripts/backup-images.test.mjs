@@ -19,7 +19,7 @@ test('restore recovers original images after source storage is removed; actual m
   const unpacked=await readBackupArchive(archive,path.join(dir,'unpacked'));assert.equal(unpacked.manifest.assets.length,7);
   fs.rmSync(path.join(dir,'source'),{recursive:true,force:true});
   const initialize=run("import './src/lib/db.ts';",envFor('target'));assert.equal(initialize.status,0,initialize.stderr);
-  const restored=spawnSync(process.execPath,['scripts/restore-backup.mjs',archive],{encoding:'utf8',env:envFor('target')});assert.equal(restored.status,0,restored.stderr||restored.stdout);assert.match(restored.stdout,/7 image references/);
+  const restored=spawnSync(process.execPath,['scripts/restore-backup.mjs',archive,'--replace'],{encoding:'utf8',env:envFor('target')});assert.equal(restored.status,0,restored.stderr||restored.stdout);assert.match(restored.stdout,/7 image references/);
   const read=run(`
    import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';
    import {readBackupArchive} from './src/lib/backup-archive.ts';import {describeBusinessAsset} from './src/lib/business-assets.ts';
@@ -31,11 +31,11 @@ test('restore recovers original images after source storage is removed; actual m
   // A database failure must leave the existing image files and rows intact.
   const db=new DatabaseSync(envFor('target').EVAORBIT_SQLITE_PATH);db.exec("CREATE TRIGGER fail_backup_restore BEFORE INSERT ON trackers BEGIN SELECT RAISE(ABORT,'restore rejected');END");db.close();
   const before=unpacked.manifest.assets.map(ref=>{const asset=describeBusinessAsset(ref);return {target:path.join(envFor('target')[asset.directoryEnv],asset.localPath),bytes:fs.readFileSync(path.join(envFor('target')[asset.directoryEnv],asset.localPath))};});
-  const rejected=spawnSync(process.execPath,['scripts/restore-backup.mjs',archive],{encoding:'utf8',env:envFor('target')});assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/restore rejected/);for(const file of before)assert.deepEqual(fs.readFileSync(file.target),file.bytes);
+  const rejected=spawnSync(process.execPath,['scripts/restore-backup.mjs',archive,'--replace'],{encoding:'utf8',env:envFor('target')});assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/restore rejected/);for(const file of before)assert.deepEqual(fs.readFileSync(file.target),file.bytes);
   const broken=before.find(file=>file.target.includes('MEDIA_COVER'));fs.unlinkSync(broken.target);fs.mkdirSync(broken.target);
   fs.writeFileSync(before[0].target,'preserve previous image bytes');
   const existing=new DatabaseSync(envFor('target').EVAORBIT_SQLITE_PATH);existing.exec("DROP TRIGGER fail_backup_restore;UPDATE trackers SET name='Keep existing name'");existing.close();
-  const failedFiles=spawnSync(process.execPath,['scripts/restore-backup.mjs',archive],{encoding:'utf8',env:envFor('target')});assert.notEqual(failedFiles.status,0);
+  const failedFiles=spawnSync(process.execPath,['scripts/restore-backup.mjs',archive,'--replace'],{encoding:'utf8',env:envFor('target')});assert.notEqual(failedFiles.status,0);
   assert.equal(fs.readFileSync(before[0].target,'utf8'),'preserve previous image bytes','earlier image replacements roll back when a later image fails');
   const retained=new DatabaseSync(envFor('target').EVAORBIT_SQLITE_PATH);assert.equal(retained.prepare('SELECT name FROM trackers').get().name,'Keep existing name');retained.close();
  }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:50});}

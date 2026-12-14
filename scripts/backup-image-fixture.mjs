@@ -19,7 +19,7 @@ export async function createImageBackup(filename){
  const db=new DatabaseSync(process.env.EVAORBIT_SQLITE_PATH);
  db.prepare("INSERT INTO trackers(name,icon_type,icon_value) VALUES('Restored tracker','image','png')").run();
  const resources=emptyBackupResources();for(const table of BACKUP_TABLES)resources[table]=db.prepare(`SELECT * FROM "${table}"`).all().map(row=>sanitizeExportRow(table,row));db.close();
- const backup={backup_version:BACKUP_VERSION,exported_at:new Date().toISOString(),schema:{supabase_migration:BACKUP_SCHEMA_VERSION},source:{backend:'supabase'},resources};
+ const backup={backup_version:BACKUP_VERSION,exported_at:new Date().toISOString(),schema:{supabase_migration:BACKUP_SCHEMA_VERSION},source:{backend:'supabase',account_id:'10000000-0000-4000-8000-000000000001'},resources};
  const avatars={user:{type:'image',value:'png'},assistant:{type:'default',value:''}};
  const refs=collectBusinessAssets(resources,avatars);
  for(const ref of refs){const asset=describeBusinessAsset(ref),file=path.join(process.env[asset.directoryEnv],asset.localPath);await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,png);}

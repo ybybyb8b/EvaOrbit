@@ -1,0 +1,7 @@
+.field { min-width: 0; display: grid; gap: 8px; }
+.label { color: var(--text-primary); font: 600 12px/1.5 var(--font-body); }
+.row { min-width: 0; display: flex; align-items: center; gap: 12px; }
+.choose { flex: 0 0 auto; min-height: 44px; }
+.names { min-width: 0; color: var(--text-secondary); font: 400 12px/1.5 var(--font-body); overflow-wrap: anywhere; }
+.names[data-selected="true"] { color: var(--text-primary); }
+.input { display: none; }

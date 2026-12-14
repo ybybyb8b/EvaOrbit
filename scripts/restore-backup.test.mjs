@@ -37,7 +37,7 @@ test("restore command targets only an explicit development SQLite and keeps IDs/
       resources,
     }));
 
-    const result = spawnSync(process.execPath, ["scripts/restore-backup.mjs", backupPath], {
+    const result = spawnSync(process.execPath, ["scripts/restore-backup.mjs", backupPath,'--replace'], {
       cwd: process.cwd(),
       encoding: "utf8",
       env: { ...process.env, NODE_ENV: "development", EVAORBIT_DATA_BACKEND: "sqlite", EVAORBIT_SQLITE_PATH: databasePath, VERCEL: "" },
@@ -55,7 +55,7 @@ test("restore command targets only an explicit development SQLite and keeps IDs/
     const invalidBackup = JSON.parse(fs.readFileSync(backupPath, "utf8"));
     invalidBackup.resources.memory_sources[0].excerpt = "A\u0000B";
     fs.writeFileSync(backupPath, JSON.stringify(invalidBackup));
-    const invalidResult = spawnSync(process.execPath, ["scripts/restore-backup.mjs", backupPath], {
+    const invalidResult = spawnSync(process.execPath, ["scripts/restore-backup.mjs", backupPath,'--replace'], {
       cwd: process.cwd(), encoding: "utf8",
       env: { ...process.env, NODE_ENV: "development", EVAORBIT_DATA_BACKEND: "sqlite", EVAORBIT_SQLITE_PATH: databasePath, VERCEL: "" },
     });
@@ -70,7 +70,7 @@ test("restore command targets only an explicit development SQLite and keeps IDs/
     delete legacyResources.memory_facts;
     delete legacyResources.memory_sources;
     fs.writeFileSync(backupPath,JSON.stringify({backup_version:1,exported_at:"2026-09-01T00:00:00Z",schema:{supabase_migration:"legacy"},source:{backend:"supabase"},resources:legacyResources}));
-    const legacyResult=spawnSync(process.execPath,["scripts/restore-backup.mjs",backupPath],{cwd:process.cwd(),encoding:"utf8",env:{...process.env,NODE_ENV:"development",EVAORBIT_DATA_BACKEND:"sqlite",EVAORBIT_SQLITE_PATH:databasePath,VERCEL:""}});
+    const legacyResult=spawnSync(process.execPath,["scripts/restore-backup.mjs",backupPath,'--replace'],{cwd:process.cwd(),encoding:"utf8",env:{...process.env,NODE_ENV:"development",EVAORBIT_DATA_BACKEND:"sqlite",EVAORBIT_SQLITE_PATH:databasePath,VERCEL:""}});
     assert.equal(legacyResult.status,0,legacyResult.stderr||legacyResult.stdout);
     const restoredLegacy=new DatabaseSync(databasePath,{readOnly:true});
     assert.equal(restoredLegacy.prepare("SELECT count(*) count FROM projects").get().count,0);

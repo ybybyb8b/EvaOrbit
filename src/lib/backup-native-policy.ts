@@ -1,0 +1,6 @@
+/** Actual Native table inventory. E means bytes are exported but activation is unfinished. */
+export const NATIVE_TABLE_POLICY:Record<string,Record<string,"A"|"B"|"C"|"D"|"E">>={
+ TrackerLocalDatabase:{tracker_account:"D",tracker_state:"A",tracker_replica_state:"A",tracker_readonly_cache:"C",online_business_cache:"C",home_readonly_cache:"C",inbox_readonly_cache:"C",memo_readonly_cache:"C",chronicle_readonly_cache:"C",workspace_readonly_cache:"C",media_readonly_cache:"C",relations_readonly_cache:"C",health_readonly_cache:"C",subscriptions_readonly_cache:"C",cats_readonly_cache:"C",food_readonly_cache:"C",food_resource_cache:"C"},
+ HealthLocalStore:{anchors:"C",samples:"E",sample_days:"E",daily_aggregates:"E",outbox:"E",body_mass_samples:"E",body_mass_outbox:"E",menstrual_flow_samples:"E",menstrual_flow_outbox:"E",metadata:"B",read_samples:"E",read_outbox:"E"},
+ AIStore:{ai_providers:"B",ai_conversations:"A",ai_messages:"A",ai_personas:"A",ai_groups:"A",ai_rounds:"A",ai_discussions:"A",ai_conversation_models:"B",ai_conversation_contexts:"A",ai_context_snapshots:"A",ai_echo_config:"B",ai_echo_snapshots:"A",ai_echo_bindings:"D",ai_echo_shares:"A",ai_conversation_owners:"C",ai_persona_memories:"A",ai_memory_processing_config:"B",ai_memory_jobs:"A",ai_memory_proposals:"A"},
+};

@@ -55,7 +55,7 @@ test('211/212: correct payment dates without renewal side effects; library costs
  for(const row of resources.software_library)if(typeof row.ios_regions==='string')row.ios_regions=JSON.parse(row.ios_regions);
  writeFileSync(process.env.EVAORBIT_SQLITE_PATH+'.json',JSON.stringify({backup_version:BACKUP_VERSION,exported_at:new Date().toISOString(),schema:{supabase_migration:BACKUP_SCHEMA_VERSION},source:{backend:'supabase'},resources}));sql.close();
  `);
- const restore=spawnSync(process.execPath,['scripts/restore-backup.mjs',env.EVAORBIT_SQLITE_PATH+'.json'],{env,encoding:'utf8'});assert.equal(restore.status,0,restore.stderr||restore.stdout);
+ const restore=spawnSync(process.execPath,['scripts/restore-backup.mjs',env.EVAORBIT_SQLITE_PATH+'.json','--replace'],{env,encoding:'utf8'});assert.equal(restore.status,0,restore.stderr||restore.stdout);
  run(String.raw`import assert from 'node:assert/strict';import {getRepository} from './src/lib/repositories/index.ts';const repo=await getRepository();const entries=await repo.listSoftwareLibrary();assert.equal(entries.find(e=>e.name==='Free').purchaseAmountMinor,0);assert.equal(entries.find(e=>e.name==='Tool').purchaseAmountMinor,null);const renamed=entries.find(e=>e.name==='Renamed');assert.equal(renamed.alternateName,'Alternate tool');assert.deepEqual(renamed.iosRegions,['US']);assert.equal((await repo.listSubscriptionPayments(1)).length,1);`);
  }finally{rmSync(directory,{recursive:true,force:true,maxRetries:5,retryDelay:50});}
 });

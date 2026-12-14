@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {SUPPLEMENTAL_BACKUP_TABLES} from "./backup-policy.ts";
 import {
   BACKUP_SCHEMA_VERSION,
   BACKUP_TABLES,
@@ -12,7 +13,7 @@ import {
   toSqliteValue,
 } from "./data-backup.ts";
 
-test("backup allowlist excludes credentials and HealthKit energy infrastructure", () => {
+test("backup allowlist excludes credentials and separately includes HealthKit history", () => {
   assert.ok(BACKUP_TABLES.includes("eva_jobs"));
   assert.ok(BACKUP_TABLES.includes("eva_calls"));
   assert.ok(EXCLUDED_BACKUP_TABLES.includes("eva_settings"));
@@ -34,7 +35,7 @@ test("backup allowlist excludes credentials and HealthKit energy infrastructure"
   assert.ok(EXCLUDED_BACKUP_TABLES.includes("ai_providers"));
   assert.ok(EXCLUDED_BACKUP_TABLES.includes("push_subscriptions"));
   assert.ok(EXCLUDED_BACKUP_TABLES.includes("native_devices"));
-  assert.ok(EXCLUDED_BACKUP_TABLES.includes("healthkit_daily_energy"));
+  assert.ok(SUPPLEMENTAL_BACKUP_TABLES.includes("healthkit_daily_energy"));
 });
 
 test("Days category colors survive backup and older backups default to an empty category palette",()=>{
@@ -72,6 +73,8 @@ test("paper backups retain audit and usage but never resume an interrupted worke
   delete (resources as Partial<typeof resources>).eva_calls;
   assert.deepEqual(parseBackupDocument({ backup_version: 16, exported_at: "2026-11-04T04:00:00Z", schema: { supabase_migration: "old" }, source: { backend: "supabase" }, resources }).resources.eva_jobs, []);
   assert.deepEqual(normalizeBackupRowForSqlite("eva_jobs", { id: "paper", user_id: "owner", status: "running", lease: "old", lease_until: "old" }), { id: "paper", status: "held", lease: null, lease_until: null });
+  const run=normalizeBackupRowForSqlite("insight_runs",{status:"waiting_retry",lease_until:"old",next_retry_at:"future"});assert.equal(run.status,"failed");assert.equal(run.next_retry_at,null);
+  const attempt=normalizeBackupRowForSqlite("insight_run_attempts",{status:"running"});assert.equal(attempt.status,"expired");assert(Number.isFinite(Date.parse(String(attempt.finished_at))));
 });
 
 test("version 15 backups remain readable without training exclusions", () => {

@@ -152,6 +152,7 @@ actor TrackerLocalDatabase {
         try requireAccount(accountId)
         if mutations.isEmpty { return }
         guard let state = try read(accountId: accountId, replica: true) as? [String: Any], let outbox = state["outbox"] as? [[String: Any]] else { throw TrackerLocalError.invalid }
+        guard state["restoreHold"] as? Bool != true else { throw TrackerLocalError.invalid }
         for mutation in mutations {
             guard let id = mutation["mutationId"] as? String, outbox.contains(where: { item in
                 item["mutationId"] as? String == id && (item["wire"] as? NSDictionary)?.isEqual(to: mutation) == true

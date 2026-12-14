@@ -31,6 +31,7 @@ export type MemoryJob={id:string;conversationId:string;personaId:string;status:s
 export type MemoryProposal={id:string;taskId:string;status:string;reason:string;memory?:PersonaMemory;targetId?:string;targetVersion?:number;acceptedMemoryId?:string;updatedAt:string};
 export type MemoryProcessingState={config:MemoryProcessingConfig;jobs:MemoryJob[];proposals:MemoryProposal[];requestCount:number;attempts:MemoryAttempt[]};
 export const nativeMemoryMethods=["ai.memoryList","ai.memoryDetail","ai.memorySave","ai.memoryDelete","ai.memorySources","ai.assignConversationPersona","ai.exportBackup","ai.restoreBackup"] as const;
+export const nativeBackupPreviewMethod="ai.previewBackup" as const;
 export type PersonaMemoryKind="experience"|"understanding"|"observation"|"commitment"|"ongoingTopic";
 export type PersonaMemoryNature="userStatement"|"sharedExperience"|"personaObservation"|"promise";
 export type PersonaMemorySource={conversationId:string;messageId?:string;excerpt:string};
@@ -61,7 +62,7 @@ export function acceptEvaEvent(raw:unknown,accountId:string,conversationId:strin
   return messages.map(item=>item.id===m.id?{...m,ordinal:m.ordinal??item.ordinal}:item);
 }
 
-export function evaCall<T>(accountId:string,method:typeof nativeEvaMethods[number]|typeof nativeOrbitSendMethod|typeof nativeSingleMessageMethods[number]|typeof nativeCatalogMethods[number]|typeof nativeSubscriptionMethods[number]|typeof nativeGroupMethods[number]|typeof nativeDiscussionMethods[number]|typeof nativeConversationModelMethod|typeof nativeMemoryMethods[number]|typeof nativeMemoryProcessingMethods[number]|typeof nativeEchoMethods[number]|typeof nativeContextMethods[number],params:Record<string,unknown>={}) {
+export function evaCall<T>(accountId:string,method:typeof nativeEvaMethods[number]|typeof nativeBackupPreviewMethod|typeof nativeOrbitSendMethod|typeof nativeSingleMessageMethods[number]|typeof nativeCatalogMethods[number]|typeof nativeSubscriptionMethods[number]|typeof nativeGroupMethods[number]|typeof nativeDiscussionMethods[number]|typeof nativeConversationModelMethod|typeof nativeMemoryMethods[number]|typeof nativeMemoryProcessingMethods[number]|typeof nativeEchoMethods[number]|typeof nativeContextMethods[number],params:Record<string,unknown>={}) {
   return rawNativeCall<T>(method,{...params,accountId});
 }
 

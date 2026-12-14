@@ -71,7 +71,7 @@ test('manual purchases preserve actual ledger, idempotency, expiry reminders and
   const resources=emptyBackupResources();for(const table of BACKUP_TABLES)resources[table]=sql.prepare('SELECT * FROM "'+table+'"').all().map(row=>sanitizeExportRow(table,row));
   writeFileSync(process.env.MEMBERSHIP_BACKUP_PATH,JSON.stringify({backup_version:BACKUP_VERSION,exported_at:new Date().toISOString(),schema:{supabase_migration:BACKUP_SCHEMA_VERSION},source:{backend:'supabase'},resources}));sql.close();
  `);
- const restore=spawnSync(process.execPath,['scripts/restore-backup.mjs',env.MEMBERSHIP_BACKUP_PATH],{encoding:'utf8',env});assert.equal(restore.status,0,restore.stderr||restore.stdout);
+ const restore=spawnSync(process.execPath,['scripts/restore-backup.mjs',env.MEMBERSHIP_BACKUP_PATH,'--replace'],{encoding:'utf8',env});assert.equal(restore.status,0,restore.stderr||restore.stdout);
  run(String.raw`import assert from 'node:assert/strict';import {getRepository} from './src/lib/repositories/index.ts';const r=await getRepository();const item=(await r.listSubscriptions({query:'Cloud'}))[0];assert.equal(item.mode,'manual');assert.equal(item.expiresOn,'2033-01-01');assert.equal((await r.listSubscriptionPayments(item.id)).filter(p=>p.purchaseKey).length,5);assert.equal((await r.getReminder(item.reminderId)).leadTimeMinutes,5*1440);`);
  }finally{rmSync(directory,{recursive:true,force:true,maxRetries:5,retryDelay:50});}
 });

@@ -130,14 +130,16 @@ extension AIStore {
             processingJobs: try documents("SELECT payload FROM ai_memory_jobs WHERE account_id=? ORDER BY rowid", [account], as: AIMemoryJob.self),
             processingProposals: try documents("SELECT payload FROM ai_memory_proposals WHERE account_id=? ORDER BY rowid", [account], as: AIMemoryProposal.self),
             echoConfig: try echoConfig(account), echoShares: try documents("SELECT payload FROM ai_echo_shares WHERE account_id=? ORDER BY rowid", [account], as: AIEchoShare.self),
+            // Echo context bodies are expiring external read caches with revocable
+            // permission, not authored messages. Preserve receipts, never permissions.
             echoSnapshots: try documents("SELECT payload FROM ai_echo_snapshots WHERE account_id=? ORDER BY rowid", [account], as: AIEchoSnapshot.self).map { var metadata = $0; metadata.contextJSON = nil; return metadata })
         let document = AIBackupDocument(checksum: try AIBackupDocument.digest(payload), payload: payload)
-        guard try JSONEncoder().encode(document).count <= 16 * 1024 * 1024 else { throw AIError.backupTooLarge }
+        guard try JSONEncoder().encode(document).count <= 256 * 1024 * 1024 else { throw AIError.backupTooLarge }
         return document
     }
 
     func validateBackup(_ document: AIBackupDocument, account: String) throws {
-        guard try JSONEncoder().encode(document).count <= 16 * 1024 * 1024 else { throw AIError.backupTooLarge }
+        guard try JSONEncoder().encode(document).count <= 256 * 1024 * 1024 else { throw AIError.backupTooLarge }
         let value = document.payload
         guard document.format == "parlor-native-backup", (document.version == 1 && document.schemaVersion == 6 || document.version == 2 && document.schemaVersion == 7 || document.version == 3 && document.schemaVersion == 8 || document.version == 4 && document.schemaVersion == 9),
               value.accountId == account, UUID(uuidString: account) != nil,

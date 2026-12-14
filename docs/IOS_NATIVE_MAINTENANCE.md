@@ -575,6 +575,16 @@ Media 本地只读扩展增加 `media.readOnlySnapshot` 与账户隔离 `media_r
 
 ## Tracker 独立编辑副本
 
+### 加密备份配套（源码，待 macOS/真机验证）
+
+Bridge v1 新增可选 `backup.exportLocalParts`（仅本地可信主框架、当前账户/generation），导出 Tracker 两套状态、Parlor 白名单、Health 十张业务/队列表及已保存外观偏好，等待系统分享 completion 后才返回 shared。临时 JSON 未加密，须在 Web 合并为最终 age `.eobak`，验证后删除临时文件。只读取明确 UserDefaults/metadata 白名单，不读取 Keychain、完整 WebView 存储、HealthKit anchors 或设备凭据。Health 库为设备范围，导出保留这一来源事实。
+
+`ai.previewBackup` 为独立可选能力，不加入旧八项 Memory 必需能力，避免旧 IPA 的 Memory 被整体禁用；Parlor 恢复先只读校验/预览，数据库提交后才清理凭据，失败清理单独报告，供应商保持停用。Parlor 文件上限调整为256MiB，仍受WebView单文档内存限制。`contextJSON`继续遵守Echo过期/撤权缓存的排除契约。
+
+本地设置可完整认证 `.eobak` 后将Tracker恢复到空副本，保留源状态/两套队列/mutation ID，并持久化 `restoreHold`。共享TS与Swift上传边界拒绝重放，读取副本时不让云只读缓存覆盖恢复图标。非空目标或CAS变化拒绝恢复。Health/偏好激活、原环境跨库协调切换、恢复队列核对解除暂停尚未实现。
+
+不增加系统权限、Info.plist、framework 或 entitlement；CryptoKit已是既有依赖。免费Personal Team、patched xtool、macOS CI与Windows安装链保持原样。需要新Web/API及备份snapshot迁移、新本地前端包和IPA；本轮未部署、迁移、打包、签名或真机验收。Windows合成测试不替代Swift编译/XCTest、iPhone16Pro OPFS/分享/后台中断/换机验证。使用流程及限制见 [DATA_BACKUP.md](DATA_BACKUP.md)。
+
 本地 bridge v1 新增 `trackers.readReplica`、`trackers.commitReplica`、`trackers.syncReplica`，按能力检测启用；旧 Host 保持只读。SQLite 新增 `tracker_replica_state`，复用既有 CAS/原子文档提交，不改 `tracker_state` 或冻结旧 outbox。旧 `trackers.commitState`/`trackers.sync` 仍关闭。上传只能使用新表中已冻结且内容完全匹配的 wire；先空批次验证协议2完整快照，再允许实际批次，账户/generation/冻结 Cookie 与服务端 request.accountId 联合保护。协议1/缺少 migration/请求失败时只保存本机，不上传旧队列。设置暂停编辑保留新副本及队列；导出包含 legacy/replica 两部分。无新权限、framework、entitlement 或签名链变化；新IPA及 macOS XCTest/真机验收仍需要。见 [编辑阶段](TRACKER_EDITABLE_REPLICA.md)。
 
 ## Settings 共享目录与在线偏好

@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import EventKit
+import CryptoKit
 
 final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
     static let name = "evaOrbit"
@@ -42,7 +43,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     private let hostConfiguration: HostConfiguration
     static let nativeIntegrationMethods = supportedMethods.filter { $0.hasPrefix("healthkit.") || $0.hasPrefix("eventkit.") || $0.hasPrefix("notification.") || $0 == "host.getInfo" || $0 == "host.notifyDataChanged" }
-    static let trackerMethods: Set<String> = ["native.invoke", "native.api", "navigation.openNativeSettings", "business.request", "trackers.getSession", "trackers.signIn", "trackers.signOut", "trackers.readReplica", "trackers.commitReplica", "trackers.syncReplica", "trackers.readState", "trackers.commitState", "trackers.sync", "trackers.exportState", "trackers.readOnlySnapshot", "trackers.acceptanceStatus", "home.readOnlyResource", "food.readOnlySnapshot", "food.readOnlyResource", "cats.readOnlySnapshot", "settings.aiConfiguration", "settings.configuration", "workspaces.readOnlySnapshot", "media.readOnlySnapshot", "relations.readOnlySnapshot", "health.readOnlySnapshot", "subscriptions.readOnlySnapshot", "chronicle.readOnlySnapshot", "memo.readOnlySnapshot", "inbox.readOnlySnapshot"]
+    static let trackerMethods: Set<String> = ["backup.exportLocalParts", "native.invoke", "native.api", "navigation.openNativeSettings", "business.request", "trackers.getSession", "trackers.signIn", "trackers.signOut", "trackers.readReplica", "trackers.commitReplica", "trackers.syncReplica", "trackers.readState", "trackers.commitState", "trackers.sync", "trackers.exportState", "trackers.readOnlySnapshot", "trackers.acceptanceStatus", "home.readOnlyResource", "food.readOnlySnapshot", "food.readOnlyResource", "cats.readOnlySnapshot", "settings.aiConfiguration", "settings.configuration", "workspaces.readOnlySnapshot", "media.readOnlySnapshot", "relations.readOnlySnapshot", "health.readOnlySnapshot", "subscriptions.readOnlySnapshot", "chronicle.readOnlySnapshot", "memo.readOnlySnapshot", "inbox.readOnlySnapshot"]
     static let localCoreMethods: Set<String> = ["location.current", "host.ping", "host.getInfo", "haptic.play", "appearance.setPreference", "navigation.openExternal", "healthkit.getStatus", "eventkit.getStatus", "notification.getStatus", "notification.openSettings"]
     private let trackerController: TrackerLocalController?
     private let aiRuntime: AIRuntime?
@@ -460,13 +461,18 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                         guard let presenter = webView?.window?.rootViewController, presenter.presentedViewController == nil else { throw AIError.busy }
                         let url = FileManager.default.temporaryDirectory.appendingPathComponent("parlor-backup-" + UUID().uuidString + ".json")
                         let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
-                        guard data.count <= 16 * 1024 * 1024 else { throw AIError.backupTooLarge }
+                        guard data.count <= 256 * 1024 * 1024 else { throw AIError.backupTooLarge }
                         try data.write(to: url, options: [.atomic, .completeFileProtection])
                         let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
                         share.popoverPresentationController?.sourceView = webView
-                        share.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: url) }
-                        presenter.present(share, animated: true)
-                        result = ["shared": true]
+                        let completed: Bool = await withCheckedContinuation { continuation in
+                            share.completionWithItemsHandler = { _, completed, _, error in
+                                try? FileManager.default.removeItem(at: url)
+                                continuation.resume(returning: completed && error == nil)
+                            }
+                            presenter.present(share, animated: true)
+                        }
+                        result = ["shared": completed, "shareCompletionConfirmed": true, "savedToCloud": false]
                     } else { result = value }
                 case "native.invoke":
                     guard let account = parameters["accountId"] as? String, let target = parameters["method"] as? String,
@@ -576,6 +582,41 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                     let navigation = UINavigationController(rootViewController: settings)
                     presenter.present(navigation, animated: true) { navigation.presentationController?.delegate = settings }
                     result = ["opened": true]
+                case "backup.exportLocalParts":
+                    guard let account = parameters["accountId"] as? String, let runtime = self.aiRuntime,
+                          let presenter = webView?.window?.rootViewController, presenter.presentedViewController == nil else { throw TrackerLocalError.invalid }
+                    let generation = try await controller.aiAccountGeneration(account)
+                    try await controller.requireAIAccount(account, generation: generation)
+                    let tracker = try await controller.database.exportDocument(accountId: account)
+                    let parlor = try await runtime.handle("ai.exportBackup", account: account, parameters: [:], emit: { _ in })
+                    let health = try self.healthKitCoordinator.portableBackup(account: account)
+                    let nextTracker = try await controller.database.exportDocument(accountId: account)
+                    func digest(_ value: Any) throws -> SHA256.Digest {
+                        SHA256.hash(data: try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]))
+                    }
+                    guard try digest(tracker) == digest(nextTracker) else { throw TrackerLocalError.invalid }
+                    try await controller.requireAIAccount(account, generation: generation)
+                    var nativePreferences: [String: Any] = [:]
+                    for key in ["evaorbit.nativeAppearanceMode", "evaorbit.launchPalettes.v1"] {
+                        if let value = UserDefaults.standard.object(forKey: key) { nativePreferences[key] = value }
+                    }
+                    let value: [String: Any] = ["format": "evaorbit-native-parts", "version": 1, "accountId": account,
+                                               "tracker": tracker, "parlor": parlor, "health": health, "nativePreferences": nativePreferences,
+                                               "webPreferences": parameters["webPreferences"] ?? NSNull()]
+                    let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
+                    guard data.count <= 256 * 1024 * 1024 else { throw AIError.backupTooLarge }
+                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("evaorbit-phone-\(UUID().uuidString).json")
+                    try data.write(to: url, options: [.atomic, .completeFileProtection])
+                    let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                    share.popoverPresentationController?.sourceView = webView
+                    let completed: Bool = await withCheckedContinuation { continuation in
+                        share.completionWithItemsHandler = { _, completed, _, error in
+                            try? FileManager.default.removeItem(at: url)
+                            continuation.resume(returning: completed && error == nil)
+                        }
+                        presenter.present(share, animated: true)
+                    }
+                    result = ["shared": completed, "encrypted": false, "requiresConsolidation": true]
                 case "trackers.exportState":
                     guard let account = try await controller.database.account()?["accountId"], let presenter = webView?.window?.rootViewController else { throw TrackerLocalError.account }
                     guard presenter.presentedViewController == nil else { throw TrackerLocalError.invalid }

@@ -56,7 +56,7 @@ final class AIRuntime {
     nonisolated static let processingMethods: Set<String> = ["ai.memoryProcessingGet", "ai.memoryProcessingConfigure", "ai.memoryProcess", "ai.memoryProcessingRetry", "ai.memoryProcessingCancel", "ai.memoryProposalReview", "ai.memoryConversationEnded"]
     nonisolated static let echoMethods: Set<String> = ["ai.echoGet", "ai.echoConfigure", "ai.echoClear", "ai.echoEntities", "ai.echoSharePrepare", "ai.echoShareSubmit", "ai.echoShareStatus"]
     nonisolated static let contextMethods: Set<String> = ["ai.messagePage", "ai.contextGet", "ai.contextSave"]
-    nonisolated static let memoryMethods: Set<String> = ["ai.memoryList", "ai.memoryDetail", "ai.memorySave", "ai.memoryDelete", "ai.memorySources", "ai.assignConversationPersona", "ai.exportBackup", "ai.restoreBackup"]
+    nonisolated static let memoryMethods: Set<String> = ["ai.memoryList", "ai.memoryDetail", "ai.memorySave", "ai.memoryDelete", "ai.memorySources", "ai.assignConversationPersona", "ai.exportBackup", "ai.previewBackup", "ai.restoreBackup"]
     nonisolated static let orbitSendMethod = "ai.sendWithOrbit"
     nonisolated static let methods: Set<String> = Set(["ai.getState", "ai.saveProvider", "ai.deleteProvider", "ai.send", orbitSendMethod, "ai.retryMessage", "ai.deleteMessage", "ai.cancel", "ai.deleteConversation", "ai.savePersona", "ai.listModels", "ai.cancelModelList", "ai.subscriptionLogin", "ai.subscriptionLogout", "ai.subscriptionModels", "ai.saveGroup", "ai.groupSend", "ai.groupCancel", "ai.groupRegenerate", "ai.discussionControl", "ai.discussionIntervene", "ai.discussionSummarize", "ai.setConversationModel"]).union(memoryMethods).union(contextMethods).union(processingMethods).union(echoMethods)
 
@@ -421,18 +421,32 @@ final class AIRuntime {
         guard !preparing && !configuring && task == nil && catalogTask == nil && subscriptionTask == nil && !groupPreparing && groupJobs.isEmpty && discussionTask == nil && !discussionControlling else { throw AIError.busy }
         configuring = true; defer { configuring = false }
         if method == "ai.exportBackup" { return try aiJSON(await store.exportBackup(account: account)) }
-        if method == "ai.restoreBackup" {
-            guard parameters["confirmReplace"] as? Bool == true, let raw = parameters["document"] as? [String: Any],
-                  let data = try? JSONSerialization.data(withJSONObject: raw), data.count <= 16 * 1024 * 1024,
+        if method == "ai.restoreBackup" || method == "ai.previewBackup" {
+            guard let raw = parameters["document"] as? [String: Any],
+                  let data = try? JSONSerialization.data(withJSONObject: raw), data.count <= 256 * 1024 * 1024,
                   let document = try? JSONDecoder().decode(AIBackupDocument.self, from: data) else { throw AIError.invalid }
+            try await store.validateBackup(document, account: account)
+            if method == "ai.previewBackup" {
+                return ["preview": true, "exportedAt": document.payload.exportedAt,
+                        "messages": document.payload.messages.count, "conversations": document.payload.conversations.count,
+                        "personas": document.payload.personas.count, "memories": document.payload.memories.count,
+                        "providersToReconnect": document.payload.providers.count, "writesPerformed": false]
+            }
+            guard parameters["confirmReplace"] as? Bool == true else { throw AIError.invalid }
             try await store.prepareRestoreBackup(document, account: account)
             // Credentials never travel with a backup or silently follow a restored endpoint.
             let providers = (try await store.providers(account)) + document.payload.providers
-            for id in Set(providers.map(\.id)) where id != Self.subscriptionID { try secrets.remove(account: account, provider: id) }
             echoClient.cancel()
             try await store.restoreBackup(document, account: account, createSafetyBackup: false)
+            // Failed database restores preserve every credential. Restored providers
+            // are disabled by the store until the user explicitly reconnects them.
+            var credentialCleanupRequired = false
+            for id in Set(providers.map(\.id)) where id != Self.subscriptionID {
+                do { try secrets.remove(account: account, provider: id) }
+                catch { credentialCleanupRequired = true }
+            }
             discussionRun = nil
-            return ["restored": true, "credentialsIncluded": false]
+            return ["restored": true, "credentialsIncluded": false, "credentialCleanupRequired": credentialCleanupRequired]
         }
         guard let persona = parameters["personaId"] as? String else { throw AIError.invalid }
         if method == "ai.assignConversationPersona" {

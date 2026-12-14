@@ -55,7 +55,7 @@ test("multiple dishes preserve legacy history, per-dish counts, archive referenc
     const backupPath = path.join(directory, "food-backup.json");
     fs.writeFileSync(backupPath, JSON.stringify({ backup_version: BACKUP_VERSION, exported_at: new Date().toISOString(), schema: { supabase_migration: BACKUP_SCHEMA_VERSION }, source: { backend: "supabase" }, resources }));
     migrated.close();
-    const restored = spawnSync(process.execPath, ["scripts/restore-backup.mjs", backupPath], { cwd: process.cwd(), encoding: "utf8", env: { ...process.env, NODE_ENV: "development", EVAORBIT_DATA_BACKEND: "sqlite", EVAORBIT_SQLITE_PATH: databasePath, VERCEL: "" } });
+    const restored = spawnSync(process.execPath, ["scripts/restore-backup.mjs", backupPath,'--replace'], { cwd: process.cwd(), encoding: "utf8", env: { ...process.env, NODE_ENV: "development", EVAORBIT_DATA_BACKEND: "sqlite", EVAORBIT_SQLITE_PATH: databasePath, VERCEL: "" } });
     assert.equal(restored.status, 0, restored.stderr || restored.stdout);
     const restoredDb = new DatabaseSync(databasePath);
     assert.equal(restoredDb.prepare("SELECT food_dish_ids FROM food_logs WHERE id=1").get().food_dish_ids, "[1,2]");

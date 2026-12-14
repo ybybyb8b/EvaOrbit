@@ -97,7 +97,7 @@ test("SQLite report service preserves source tables, versions, references, histo
       fs.writeFileSync(process.env.INSIGHT_TEST_BACKUP,JSON.stringify(document));db.close();
     `);
     run("await import('./src/lib/db.ts');",target);
-    const restored=spawnSync(process.execPath,["scripts/restore-backup.mjs",backup],{encoding:"utf8",env:{...process.env,EVAORBIT_DATA_BACKEND:"sqlite",EVAORBIT_SQLITE_PATH:target,VERCEL:""}});
+    const restored=spawnSync(process.execPath,["scripts/restore-backup.mjs",backup,'--replace'],{encoding:"utf8",env:{...process.env,EVAORBIT_DATA_BACKEND:"sqlite",EVAORBIT_SQLITE_PATH:target,VERCEL:""}});
     assert.equal(restored.status,0,restored.stderr||restored.stdout);
     run(String.raw`import assert from 'node:assert/strict';import{listInsightReports,getInsightReportDetail}from'./src/lib/services/insight-reports.ts';const list=await listInsightReports();assert.equal(list.items.length,1);const detail=await getInsightReportDetail(list.items[0].id,2);assert.equal(detail.report.currentVersion,54);assert.equal(detail.version.snapshot.summary,'An observed change');assert.equal(detail.version.snapshot.method,'ai');`,target);
   }finally{rmSync(directory,{recursive:true,force:true,maxRetries:5,retryDelay:50});}

@@ -16,6 +16,8 @@ import { AppleIntegrationSection } from "@/app/settings/apple-integration/sectio
 import { AppleHealthSection } from "@/app/health/apple-health-section";
 import { NativeNotificationControl } from "@/components/native-notification-control";
 import { AccountBackupSettings } from "@/components/account-backup-settings";
+import {browserBackupPreferences} from "@/lib/backup-preferences-browser";
+import {TrackerRestoreSettings} from "./tracker-restore-settings";
 import { SettingsDetail } from "@/components/settings-detail";
 import { LocalBackAction } from "./navigation-header";
 import { ErrorNotice } from "@/components/error-notice";
@@ -35,6 +37,14 @@ export function SettingsWorkspace({ account, platform, onSignIn, onSignOut }: { 
   const localRoute=useContext(LocalRouteContext);
   const [section, setSection] = useState(useLocalInitialPath("/settings").split(/[?#]/, 1)[0].replace(/^\/settings$/, ""));
   const [backupWarning,setBackupWarning]=useState("");
+  async function exportPhone(){
+    setBackupWarning("");
+    try{
+      const info=await nativeCall<{methods?:string[]}>("host.getInfo");
+      if(!info.methods?.includes("backup.exportLocalParts"))throw new Error(english?"Install the updated Host to export phone data. Existing data is preserved.":"请安装新版 Host 后导出手机资料，现有数据已保留。");
+      await nativeCall("backup.exportLocalParts",{accountId:account.accountId,webPreferences:await browserBackupPreferences(account.accountId)});
+    }catch(reason){setBackupWarning(reason instanceof Error?reason.message:String(reason));}
+  }
   const request = useCallback((path: RequestInfo | URL, init?: RequestInit) => {
     if (typeof path !== "string") return Promise.reject(new Error("Unsupported settings request"));
     return platform.settingsConfiguration(account, path, init);
@@ -70,7 +80,7 @@ export function SettingsWorkspace({ account, platform, onSignIn, onSignOut }: { 
   if (section === "/settings/health-native") return detail(english ? "Apple Health" : "Apple 健康", <><AppleHealthSection readOnly={!nativeEnabled} />{nativeNote}</>);
   if (section === "/settings/apple-integration") return detail(english ? "Apple Integration" : "Apple 日历与提醒事项", <><AppleIntegrationSection readOnly={!nativeEnabled} />{nativeNote}</>);
   if (section === "/settings/notifications") return detail(english ? "Notifications" : "通知", <><div className="notification-channels"><NativeNotificationControl readOnly={!nativeEnabled} /></div><section className="notification-channel"><h2>{english ? "Reminder rules & delivery" : "提醒规则与投递"}</h2><p>{english ? "Manage Bark, browser push, reminder rules and delivery history with your online account." : "Bark、网页推送、提醒规则与投递历史由在线账户管理。"}</p>{web("/settings/notifications")}</section>{nativeNote}</>);
-  if (section === "/settings/data-backup") return detail(english ? "Account & Backup" : "账户与备份", <>{backupWarning&&<ErrorNotice>{backupWarning}</ErrorNotice>}<AccountBackupSettings account={<AccountSettings email={account.email} onSwitch={onSignIn} onSignOut={async()=>{await platform.signOut();onSignOut();}}/>} onExport={exportLocal} onSync={()=>navigate("/settings/data-sync")} /></>);
+  if (section === "/settings/data-backup") return detail(english ? "Account & Backup" : "账户与备份", <>{backupWarning&&<ErrorNotice>{backupWarning}</ErrorNotice>}<AccountBackupSettings account={<AccountSettings email={account.email} onSwitch={onSignIn} onSignOut={async()=>{await platform.signOut();onSignOut();}}/>} onExport={exportLocal} onExportPhone={platform.native?exportPhone:undefined} onSync={()=>navigate("/settings/data-sync")} /><TrackerRestoreSettings account={account} platform={platform}/></>);
 
   return <>{back}<SettingsDirectory onNavigate={navigate} /></>;
 }

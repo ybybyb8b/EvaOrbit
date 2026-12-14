@@ -8,6 +8,8 @@ import {zipSync,unzipSync} from "fflate";
 import {generateBackupArchive,readBackupArchive} from "./backup-archive.ts";
 import {collectBusinessAssets} from "./business-assets.ts";
 import {BACKUP_VERSION,BACKUP_SCHEMA_VERSION,emptyBackupResources,type EvaOrbitBackup} from "./data-backup.ts";
+import {installBackupAssets} from "./restore-backup-assets.ts";
+import {verifyBusinessArchive} from "./backup-archive-verify.ts";
 
 const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6hUAAAAASUVORK5CYII=","base64");
 function fixture():EvaOrbitBackup{
@@ -58,5 +60,20 @@ test("corrupt, incomplete, missing, foreign-path and mismatched image archives a
   }
   const missing=generateBackupArchive(fixture(),async()=>new Uint8Array());await assert.rejects(async()=>{for await(const chunk of missing)void chunk;},/missing or invalid/);
   const unsafe=fixture();unsafe.resources.media_items[0].cover_url="https://example.invalid/private.png";assert.throws(()=>collectBusinessAssets(unsafe.resources),/not an owned upload/);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("archive v2 preserves orphan managed files, nested attachments and exact Storage paths independently of original Storage",async()=>{
+ const dir=await fs.mkdtemp(path.join(tmpdir(),"eo-backup-files-"));
+ try{
+  const backup=fixture(),attachment=zipSync({"nested.txt":new TextEncoder().encode("original attachment")}),chunks:Uint8Array[]=[];
+  const files=[{bucket:"avatars",objectPath:"history/original.zip",mime:"application/zip"},{bucket:"avatars",objectPath:"history/same.zip",mime:"application/zip"}];
+  for await(const chunk of generateBackupArchive(backup,async()=>png,undefined,undefined,{files,read:async()=>attachment}))chunks.push(chunk);
+  const archive=Buffer.concat(chunks),filename=path.join(dir,"backup.zip");await fs.writeFile(filename,archive);
+  const result=await readBackupArchive(filename,path.join(dir,"staging"));assert.equal(result.manifest.archive_version,2);assert.equal(result.manifest.storedFiles?.length,2);assert.equal(new Set(result.manifest.storedFiles?.map(ref=>ref.path)).size,1);
+  await verifyBusinessArchive(new Blob([archive]).stream());
+  installBackupAssets(result.manifest,path.join(dir,"staging"),path.join(dir,"new-assets"));
+  assert.deepEqual(await fs.readFile(path.join(dir,"new-assets/storage/avatars/history/original.zip")),Buffer.from(attachment));
+  const unsafe=generateBackupArchive(backup,async()=>png,undefined,undefined,{files:[{...files[0],objectPath:"../other/private.zip"}],read:async()=>attachment});await assert.rejects(async()=>{for await(const chunk of unsafe)void chunk;},/Storage object/);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

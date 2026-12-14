@@ -112,7 +112,7 @@ test("SQLite training completion is atomic, idempotent, version-safe and preserv
       for (const table of BACKUP_TABLES) resources[table] = db.prepare('SELECT * FROM "' + table + '"').all().map(row => sanitizeExportRow(table,row));
       const backupPath = process.env.EVAORBIT_SQLITE_PATH + '.backup.json';
       writeFileSync(backupPath,JSON.stringify({ backup_version: BACKUP_VERSION, exported_at: new Date().toISOString(), schema: { supabase_migration: BACKUP_SCHEMA_VERSION }, resources }));
-      const restored = spawnSync(process.execPath,['scripts/restore-backup.mjs',backupPath],{ encoding: 'utf8', env: process.env });
+      const restored = spawnSync(process.execPath,['scripts/restore-backup.mjs',backupPath,'--replace'],{ encoding: 'utf8', env: process.env });
       assert.equal(restored.status,0,restored.stderr || restored.stdout);
       assert.deepEqual(await r.getTrainingPlan(),plan,'backup restore preserves the current plan, cursor and version');
       assert.deepEqual((await r.getTrainingLog(ordinary.id)).sessionDetails,storedDetails,'backup restore preserves actual sets and video completion');
