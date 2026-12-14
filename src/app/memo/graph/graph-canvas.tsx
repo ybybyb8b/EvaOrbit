@@ -53,7 +53,7 @@ function graphStyle(element: HTMLElement): StylesheetJson {
     { selector: "node", style: {
       label: "data(name)", width: 25, height: 25, "background-color": accent, "background-opacity": .07,
       "background-width": "144%", "background-height": "144%",
-      "background-clip": "none", "bounds-expansion": 6, "font-family": "system-ui, sans-serif",
+      "background-clip": "none", "bounds-expansion": 6, "font-family": theme.fontFamily,
       "font-size": 14, "font-weight": 500, color: ink, "text-valign": "bottom", "text-margin-y": 6,
       "text-wrap": "ellipsis", "text-max-width": "125px", "text-background-color": surface,
       "text-background-opacity": .84, "text-background-padding": "5px", "text-background-shape": "roundrectangle",
@@ -106,7 +106,7 @@ export function GraphCanvas({ graph, focused, selectedFact, ego, english, resetV
     const resize = new ResizeObserver(() => cy.resize());
     resize.observe(element);
     const theme = new MutationObserver(() => cy.style(graphStyle(element)));
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode", "data-design-theme", "data-vintage-colorway", "style"] });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode", "data-design-theme", "data-vintage-colorway", "data-chinese-font", "data-english-font", "style"] });
     return () => {
       resize.disconnect();
       theme.disconnect();

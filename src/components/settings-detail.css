@@ -10,7 +10,7 @@
 .appearance-modes button b {font-weight:inherit}
 @media(max-width:420px){.appearance-modes button {padding-inline:7px}}
 .settings-appearance .settings-section-heading { margin-bottom:12px; }
-.settings-appearance .settings-section-heading h2 { margin:0;font:600 19px/1.4 var(--font-ui),var(--font-zh),sans-serif; }
+.settings-appearance .settings-section-heading h2 { margin:0;font:600 19px/1.4 var(--font-ui); }
 .settings-appearance .settings-section-heading p { margin:6px 0;color:var(--text-secondary);font-size:13px;line-height:1.6; }
 .settings-appearance .settings-section-body { display:grid;gap:16px; }
 .page.settings-detail-page {
@@ -21,7 +21,7 @@
 .settings-detail-page .settings-directory-back { display:inline-flex;margin:0 0 18px;min-height:32px;align-items:center; }
 .settings-detail-page .settings-directory-back { justify-self:start; }
 .settings-detail-page .appearance-theme-settings { border:0;padding-bottom:0; }
-.settings-detail-page .persona-heading h2 { margin:0;font:600 19px/1.4 var(--font-ui),var(--font-zh),sans-serif; }
+.settings-detail-page .persona-heading h2 { margin:0;font:600 19px/1.4 var(--font-ui); }
 .settings-detail-page .page-header { align-items:flex-start;gap:20px;margin-bottom:28px; }
 .settings-detail-page .page-header-description { max-width:65ch;font-size:14px;line-height:1.65; }
 .settings-detail-page .settings-detail-content,
@@ -29,15 +29,15 @@
 .settings-detail-page .settings-detail-content > * { min-width:0; }
 .settings-detail-page .settings-section { padding:20px;background:rgb(var(--surface-card-rgb) / .5);border-radius:var(--radius-content); }
 .settings-detail-page .settings-section-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:0 0 16px; }
-.settings-detail-page .settings-section-heading h2 { margin:0;font:600 19px/1.4 var(--font-ui),var(--font-zh),sans-serif; }
+.settings-detail-page .settings-section-heading h2 { margin:0;font:600 19px/1.4 var(--font-ui); }
 .settings-detail-page .settings-section-heading p { margin:6px 0 0;max-width:65ch;color:var(--text-secondary);font-size:13px;line-height:1.6; }
 .settings-detail-page .settings-section-body { display:grid;gap:16px;min-width:0; }
 .settings-detail-page :is(.provider-card,.backup-export-card,.apple-health-section,.calendar-rule-directory,.notification-channel) { margin:0;padding:20px;border:0;border-radius:var(--radius-content);background:rgb(var(--surface-card-rgb) / .5);box-shadow:none;min-width:0; }
 .settings-detail-page :is(.provider-card,.apple-health-section,.calendar-rule-directory,.notification-channel) > h2,
-.settings-detail-page :is(.backup-export-card,.apple-health-heading,.notification-channel-heading) h2 { margin:0;font:600 19px/1.4 var(--font-ui),var(--font-zh),sans-serif; }
+.settings-detail-page :is(.backup-export-card,.apple-health-heading,.notification-channel-heading) h2 { margin:0;font:600 19px/1.4 var(--font-ui); }
 .settings-detail-page :is(.provider-card,.backup-export-card,.apple-health-section,.notification-channel) p { max-width:65ch;font-size:13px;line-height:1.65;color:var(--text-secondary); }
 .settings-detail-page .settings-help { --disclosure-header:rgb(var(--surface-card-rgb) / .5);--disclosure-body:transparent;min-width:0; }
-.settings-detail-page .settings-help .eo-disclosure-title { font:600 15px/1.5 var(--font-ui),var(--font-zh),sans-serif; }
+.settings-detail-page .settings-help .eo-disclosure-title { font:600 15px/1.5 var(--font-ui); }
 .settings-detail-page .settings-help .eo-disclosure-description { font-size:12px;line-height:1.5; }
 .settings-detail-page .settings-help .eo-disclosure-body { display:grid;gap:16px;padding:16px 20px 20px; }
 .settings-detail-page .settings-help p { margin:0;max-width:65ch;color:var(--text-secondary);font-size:13px;line-height:1.65; }

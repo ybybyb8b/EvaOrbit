@@ -140,7 +140,7 @@
 .sheet .inspector { display:grid; gap:13px; }
 .inspector h3, .inspector p { margin:0; overflow-wrap:anywhere; }
 .inspector section { display:grid; gap:7px; min-width:0; }
-.inspector section > h3, .revisionHeading h3 { font:600 24px/1.1 var(--font-cormorant,Georgia), serif; }
+.inspector section > h3, .revisionHeading h3 { font:600 24px/1.1 var(--font-heading); }
 .detailHeading, .related, .reviewActions { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
 .detailHeading { justify-content:space-between; }
 .detailHeading span, .related button { border-radius:100px; background:var(--surface-tint); padding:5px 11px; }
@@ -159,7 +159,7 @@
 .factLead .detailHeading span { font-size:12px; color:var(--text-secondary); }
 .factStatement {
   display:flex; flex-wrap:wrap; align-items:baseline; column-gap:9px;
-  font:600 clamp(24px,7vw,28px)/1.08 var(--font-cormorant,Georgia), var(--font-selected-zh), serif;
+  font:600 clamp(24px,7vw,28px)/1.08 var(--font-heading);
   letter-spacing:-.02em;
 }
 .factStatement > * { min-width:0; max-width:100%; overflow-wrap:anywhere; }
@@ -171,7 +171,7 @@
 }
 .factStatement button:hover { color:var(--text-action); text-decoration-color:currentColor; }
 .factStatement span {
-  font:500 13px/1.4 var(--font-geist-sans,system-ui), sans-serif; letter-spacing:0;
+  font:500 13px/1.4 var(--font-ui); letter-spacing:0;
   color:var(--text-secondary);
 }
 .factStatement p { align-self:center; font-size:.85em; white-space:pre-wrap; }

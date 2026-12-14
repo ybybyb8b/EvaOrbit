@@ -21,7 +21,7 @@
 /* Keep long family names readable even when the selected UI font is wide. */
 .homeFields select {
   width:100%;min-width:0;min-height:44px;text-overflow:ellipsis;
-  font-family:var(--font-nunito),var(--font-selected-zh),sans-serif;font-size:14px;
+  font-family:var(--font-ui);font-size:14px;
 }
 @container (max-width:305px) {.homeFields > label {grid-template-columns:minmax(0,1fr);gap:4px;}}
 @container (min-width:600px) {

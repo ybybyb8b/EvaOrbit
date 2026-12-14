@@ -4,13 +4,13 @@
   --echo-accent: var(--accent-primary);
   --echo-tint: var(--surface-tint);
   --echo-surface: var(--surface-card);
-  --echo-display: var(--font-cormorant, "Cormorant Garamond"), var(--font-selected-zh), Georgia, serif;
+  --echo-display: var(--font-heading);
   --echo-shadow: 0 5px 16px -5px rgb(var(--shadow-rgb) / .13);
   --echo-search-shadow: inset 0 2px 5px rgb(var(--shadow-rgb) / .10);
   width: min(760px, calc(100% - 44px));
   padding-top: 32px;
   color: var(--echo-ink);
-  font-family: system-ui, var(--font-selected-zh), sans-serif;
+  font-family: var(--font-ui);
 }
 
 :global(html[data-mode="dark"]) .echo {
