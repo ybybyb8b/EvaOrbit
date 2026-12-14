@@ -1,3 +1,4 @@
+import { applyDeviceFonts } from "./font-runtime";
 import { normalizeVintageColorway, type AppearanceMode, type VintageColorway } from "./theme";
 
 export const APPEARANCE_MODE_STORAGE_KEY = "evaorbit.appearanceMode";
@@ -14,6 +15,7 @@ export function applyAppearance(appearanceMode: AppearanceMode, vintageColorway?
   root.dataset.mode = resolvedMode;
   root.dataset.designTheme = readDesignTheme();
   root.dataset.theme = root.dataset.designTheme;
+  applyDeviceFonts();
   root.dataset.vintageColorway = normalizeVintageColorway(vintageColorway ?? root.dataset.vintageColorway);
   root.style.colorScheme = resolvedMode;
   window.evaPalette?.apply();

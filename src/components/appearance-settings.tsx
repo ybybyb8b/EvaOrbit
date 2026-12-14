@@ -10,12 +10,12 @@ import { useLocale } from "@/components/locale-controller";
 import { type AppearancePreferences } from "@/lib/appearance-preferences";
 import { APPEARANCE_MODES } from "@/lib/theme";
 import { UI_LANGUAGES } from "@/lib/locale";
-import { CHINESE_FONTS, ENGLISH_FONTS } from "@/lib/font-preferences";
+import { ThemeFontSettings } from "./theme-font-settings";
 import { useFloatingBallPreference } from "./floating-ball-preference";
 
 export function AppearanceSettings({ localOnly = false, onColors }: { localOnly?: boolean; onColors: () => void }) {
   const { english, language, appearanceMode, vintageColorway, chineseFont, englishFont, loadFailed, setPreferences } = useLocale();
-  const designTheme = useSyncExternalStore(subscribeDesignTheme, readDesignTheme, () => "vintage");
+  const designTheme = useSyncExternalStore(subscribeDesignTheme, readDesignTheme, () => "vintage" as const);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -35,7 +35,7 @@ export function AppearanceSettings({ localOnly = false, onColors }: { localOnly?
     finally { setSaving(false); }
   }
   return <section className="appearance-theme-settings settings-appearance">
-    <SettingsSection title={english ? "Display" : "显示"} description={localOnly ? (english ? "Saved on this device." : "保存在本机。") : (english ? "Theme and floating ball are local; other settings sync." : "主题、悬浮球仅本机；其余外观随账号保存。")}>
+    <SettingsSection title={english ? "Display" : "显示"} description={localOnly ? (english ? "Saved on this device." : "保存在本机。") : (english ? "Theme, fonts and floating ball stay on this device; language and display mode sync." : "主题、字体和悬浮球保存在本机；语言与显示模式随账号保存。")}>
     <div className="appearance-setting-group">
       <strong>{english ? "Theme on this device" : "本机主题"}</strong>
       <div className="appearance-themes">{(["vintage", "spectrum"] as const).map(value =>
@@ -51,20 +51,13 @@ export function AppearanceSettings({ localOnly = false, onColors }: { localOnly?
     </SettingsSection>
     <PaletteSettings english={english} onOpen={onColors} />
     <Disclosure className="settings-help" title={english ? "Language & type" : "语言与字体"} description={language === "en" ? "English" : "中文"}>
-    <p className="muted">{english ? "Font choices are independent of interface language." : "中英文字体独立于界面语言。"}</p>
     <div className="appearance-setting-group">
       <strong>{english ? "Language" : "界面语言"}</strong>
       <div className="appearance-option-grid language-options">{UI_LANGUAGES.map(uiLanguage => <button type="button" key={uiLanguage} aria-pressed={language === uiLanguage} className={language === uiLanguage ? "active" : ""} disabled={saving} onClick={() => void save({ uiLanguage })}><b>{uiLanguage === "en" ? "English" : "中文"}</b><small className="sr-only">{uiLanguage === "en" ? "English interface" : "中文界面"}</small></button>)}</div>
     </div>
-    <div className="appearance-setting-group">
-      <strong>{english ? "Chinese typeface" : "中文字体"}</strong>
-      <div className="appearance-option-grid font-options">{CHINESE_FONTS.map(value => <button type="button" key={value} className={chineseFont === value ? "active" : ""} aria-pressed={chineseFont === value} disabled={saving} onClick={() => void save({ chineseFont: value })}><b className={`font-sample font-sample-zh font-${value}`}>{({ canger: "仓耳华新体", lxgw: "霞鹜文楷", alimama: "刻宋", ibm: "仓耳玄三", chiron: "昭源环方", zhisong: "霞鹜新致宋＋" } as const)[value]}</b><small className="sr-only">{english ? "Chinese text in any interface" : "所有界面中的中文"}</small></button>)}</div>
-    </div>
-    <div className="appearance-setting-group">
-      <strong>{english ? "English typeface" : "英文字体"}</strong>
-      <div className="appearance-option-grid font-options">{ENGLISH_FONTS.map(value => <button type="button" key={value} className={englishFont === value ? "active" : ""} aria-pressed={englishFont === value} disabled={saving} onClick={() => void save({ englishFont: value })}><b className={`font-sample font-sample-en font-${value}`}>{({ zen: "ZEN Serif", ibm: "August", polyamine: "Polyamine", cormorant: "Cormorant Garamond" } as const)[value]}</b><small className="sr-only">{english ? "English text in any interface" : "所有界面中的英文"}</small></button>)}</div>
-    </div>
+    <ThemeFontSettings theme={designTheme} english={english} defaults={{chineseFont,englishFont}} />
     <Disclosure className="settings-help" title={english ? "Font licenses & original IPA font" : "字体许可与 IPA 原始字体"}>
+      <p>Nunito · <a href="/licenses/nunito-OFL.txt" target="_blank" rel="noreferrer">SIL Open Font License 1.1</a> · <a href="https://github.com/googlefonts/nunito" target="_blank" rel="noreferrer">{english ? "Source" : "来源"}</a></p>
       <p>Chiron GoRound TC · 昭源环方 © Adobe / Tamcy · <a href="/licenses/chiron-goround-OFL.txt" target="_blank" rel="noreferrer">SIL Open Font License 1.1</a> · <a href="https://github.com/chiron-fonts/chiron-go-round-tc/tree/v1.000" target="_blank" rel="noreferrer">{english ? "Source" : "来源"}</a></p>
       <p>LXGW Neo ZhiSong Plus · 霞鹜新致宋＋ © LXGW / IPA · <a href="/licenses/lxgw-neo-zhisong-IPA.txt" target="_blank" rel="noreferrer">IPA Font License 1.0</a> · <a href="https://github.com/lxgw/LxgwNeoZhiSong/releases/tag/v1.066" target="_blank" rel="noreferrer">{english ? "Font and source" : "字体与源文件"}</a></p>
       <p>{english ? "You may replace Neo ZhiSong with the original IPAmj Mincho. Download the original font from the IPA page below. In the EvaOrbit source, replace src/app/fonts/lxgw-neo-zhisong-plus.ttf with that TTF (retain the filename), then rebuild Web or rebuild and re-sign the Native Host using the existing installation process. Keep the IPA license with the font. No records or preferences need to be cleared." : "可自愿将新致宋替换为原始 IPAmj 明朝字体。从下方 IPA 页面下载原版，在 EvaOrbit 源码中以原版 TTF 替换 src/app/fonts/lxgw-neo-zhisong-plus.ttf（保留文件名），重新构建 Web；本地壳则按原安装流程重新构建、签名并覆盖安装。保留 IPA 许可证，无需清空记录或偏好。"}</p>

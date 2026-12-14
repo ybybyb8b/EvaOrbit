@@ -19,7 +19,6 @@ import { playNativeHaptic } from "@/lib/native-haptics";
 import { EVAORBIT_TIME_ZONE, dateInEvaOrbit, dateRange, shiftDate } from "@/lib/time";
 import { periodDayForDate } from "@/lib/timeline";
 import { buildCalendarTimelineEvents, calendarTimelineRangeLabel } from "@/lib/calendar-timeline";
-import { TimelineAssociationSheet } from "./timeline-association-sheet";
 import { HomeDayTimeline, type DisplayedRange, type TimelineEntryView } from "./home-day-timeline";
 import type { FoodLog, CalendarEvent, TimelineEvent, TimelineMonthSummary } from "@/lib/types";
 
@@ -92,7 +91,6 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [calendarDetail, setCalendarDetail] = useState<TimelineEvent | null>(null);
   const [mealDetail, setMealDetail] = useState<TimelineEvent | null>(null);
-  const [associationDetail, setAssociationDetail] = useState<TimelineEvent["association"] | null>(null);
   const [ruleEditor, setRuleEditor] = useState<{ event: TimelineEvent; rule?: CalendarRule } | null>(null);
   const dayRequest = useRef<AbortController | null>(null), monthRequest = useRef<AbortController | null>(null), day = days[selected], events = day?.events ?? [];
   const backgroundMonthRequest = useRef<AbortController | null>(null), nativeRefreshRequest = useRef<AbortController | null>(null);
@@ -257,7 +255,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     const dishes = item.sourceType === "food" ? (item.eventType === "food.meal" ? item.detail.trim() || item.title.trim() : item.title.trim()) : "";
     const summaryTitle = dishes || titleFor(item, english);
     return <span className={capsuleStyles.entryCopy} data-inline-duration={Boolean(displayedRange && time) || undefined}>
-      <span className={capsuleStyles.listSource}>{english ? source.en : source.zh}{mealLabel && dishes && <> · {mealLabel}</>}{tentative ? english ? " · Tentative" : " · 待定" : ""}</span>
+      <span className={capsuleStyles.listSource}>{english ? source.en : source.zh}{item.association?.type === "calendar_training" && (english ? " · Training" : " · 运动")}{mealLabel && dishes && <> · {mealLabel}</>}{tentative ? english ? " · Tentative" : " · 待定" : ""}</span>
       <strong className="user-content">{summaryTitle}</strong>
       {time && <small>{time}</small>}
     </span>;
@@ -285,21 +283,34 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
       Date.parse(start)===displayedRange.start && Date.parse(end??start)===displayedRange.end;
     const association=item.association;
     if(association){
-      const {calendar:linked,tracker,entry}=association;
-      const href=`/trackers/${tracker.id}?entry=${entry.id}`;
+      const {calendar:linked}=association;
+      const training=association.type === "calendar_training" ? association.training : null;
+      const href=association.type === "calendar_tracker" ? `/trackers/${association.tracker.id}?entry=${association.entry.id}` : association.training.href;
+      const openCalendar=()=>{const original=buildCalendarTimelineEvents([linked],dateRange(dateInEvaOrbit(new Date(linked.startAt))))[0];if(original)setCalendarDetail(original);};
       const records=<div className={capsuleStyles.relatedRecords}>
         <section>
           <h4>{english?"Calendar":"日历"}</h4>
           {!repeatsRange(linked.startAt,linked.endAt)&&<p className={capsuleStyles.detailTime}>{range(linked.startAt,linked.endAt)}</p>}
           {spectrum&&linked.location&&<p className={`user-content ${capsuleStyles.detailSource}`}>{linked.location}</p>}
           {linked.notes&&<p className="user-content">{linked.notes}</p>}
-          {!spectrum&&<button type="button" className="section-link" onClick={()=>{const original=buildCalendarTimelineEvents([linked],dateRange(dateInEvaOrbit(new Date(linked.startAt))))[0];if(original)setCalendarDetail(original);}}>{english?'Calendar options':'日历选项'}</button>}
+          {(!spectrum||training)&&<button type="button" className="section-link" onClick={openCalendar}>{english?'Calendar options':'日历选项'}</button>}
         </section>
-        <section><h4 className="user-content">{english?"Tracker":"观测"} · {tracker.name}</h4>{!repeatsRange(entry.occurredAt,entry.endAt)&&<p className={capsuleStyles.detailTime}>{range(entry.occurredAt,entry.endAt)}</p>}{entry.note&&<p className="user-content">{entry.note}</p>}{!spectrum&&<Link className={capsuleStyles.detailAction} href={href}>{english?'Open record':'查看记录'}</Link>}</section>
+        {association.type === "calendar_tracker" ? <section>
+          <h4 className="user-content">{english?"Tracker":"观测"} · {association.tracker.name}</h4>
+          {!repeatsRange(association.entry.occurredAt,association.entry.endAt)&&<p className={capsuleStyles.detailTime}>{range(association.entry.occurredAt,association.entry.endAt)}</p>}
+          {association.entry.note&&<p className="user-content">{association.entry.note}</p>}
+          {!spectrum&&<Link className={capsuleStyles.detailAction} href={href}>{english?'Open record':'查看记录'}</Link>}
+        </section> : <section>
+          <h4 className="user-content">{english?"Training":"运动"} · {titleFor(association.training,english)}</h4>
+          <p className={capsuleStyles.detailTime}>{range(association.training.occurredAt,association.training.endAt,true,false)}</p>
+          {association.training.detail&&<p className="user-content">{association.training.detail}</p>}
+          {typeof association.training.metadata.notes === "string" && <p className="user-content home-sleep-notes">{association.training.metadata.notes}</p>}
+          {!spectrum&&<Link className={capsuleStyles.detailAction} href={href}>{english?'Open training':'查看运动记录'}</Link>}
+        </section>}
       </div>;
       return <>
         {showTitle&&<h3 className="user-content">{titleFor(item,english)}</h3>}
-        {spectrum ? recordDetailsWithLink(records,href,"tracker") : <>{records}<Link className="section-link" href="/settings/timeline-association">{english?'Association settings':'关联设置'}</Link></>}
+        {spectrum ? recordDetailsWithLink(records,href,training?"training":"tracker") : <>{records}<Link className="section-link" href="/settings/timeline-association">{english?'Association settings':'关联设置'}</Link></>}
       </>;
     }
     const location=calendar?String(item.metadata.location??item.detail):'';
@@ -361,7 +372,6 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
       </section>
     </>}
     <BottomLogScope selectedDate={selected} onSaved={refreshTasks} />
-    {associationDetail && <TimelineAssociationSheet association={associationDetail} english={english} LinkComponent={Link} onClose={() => setAssociationDetail(null)} onCalendar={() => { const calendar = associationDetail.calendar; const range = dateRange(dateInEvaOrbit(new Date(calendar.startAt))); setCalendarDetail(buildCalendarTimelineEvents([calendar], range)[0]); setAssociationDetail(null); }} />}
     {mealDetail && <FormSheet title={titleFor(mealDetail, english)} onClose={() => setMealDetail(null)}><div className="home-time-detail"><p className="user-content">{mealDetail.detail}</p><p>{timeLabel(mealDetail.occurredAt)}–{timeLabel(mealDetail.endAt!)} · {english ? "Time from Calendar" : "时间来自日历"}</p><p className="home-time-context">{english ? "Food and Calendar describe one meal. The original Food time is preserved." : "饮食内容和日历时段已合并为同一顿饭，原饮食时间保留。"}</p><Link className="button secondary" href={mealDetail.href}>{english ? "Edit Food record" : "编辑饮食记录"}</Link>{Boolean(mealDetail.metadata.calendarEvent) && <button type="button" className="button secondary" onClick={() => { setCalendarDetail(mealDetail.metadata.calendarEvent as TimelineEvent); setMealDetail(null); }}>{english ? "View Calendar event" : "查看日历事项"}</button>}</div></FormSheet>}
     {calendarDetail && !ruleEditor && <FormSheet title={english ? "Calendar event" : "日历事项"} onClose={() => setCalendarDetail(null)}>
       <div className="home-calendar-detail">

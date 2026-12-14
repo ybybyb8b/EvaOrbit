@@ -63,7 +63,7 @@ export function HealthViewContent({ navigation, view = "overview", initialSleepH
     {view === "overview" && <HealthOverview initialSleepHistory={initialSleepHistory} initialSleep={initialSleep} initialEnergy={initialEnergy} initialTraining={initialTraining} initialWeights={initialWeights} initialPeriods={initialPeriods} initialMedicationReminders={initialMedicationReminders} today={today}>{attention}</HealthOverview>}
     {view === "cycle" && <PeriodMedicationSection initialPeriods={initialPeriods} initialFlows={initialMenstrualFlows} initialPresets={initialMedicationPresets} initialDoses={initialMedicationDoses} initialReminders={initialMedicationReminders}/>}
     {view === "weight" && <WeightSection initialRecords={initialWeights} initialSettings={initialWeightSettings} initialFocused={initialFocusedWeight} />}
-    {view === "sleep" && <SleepSection initial={initialSleep} />}
+    {view === "sleep" && <SleepSection initial={initialSleep} history={initialSleepHistory} onRefresh={router.refresh} />}
     {view === "training" && <TrainingSection initialPlan={initialTrainingPlan} initial={initialTraining} initialRecent={initialRecentTraining} initialSuggestions={initialTrainingSuggestions} initialFocused={initialFocusedTraining} today={today} />}
     {view === "training-library" && <>
       <PageNavigationBackAction onBack={() => router.push("/health?view=training")} />

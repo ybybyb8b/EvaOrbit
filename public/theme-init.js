@@ -17,8 +17,17 @@
     root.dataset.vintageColorway = "oat-plum";
     root.dataset.locale = language;
     root.lang = language;
-    root.dataset.chineseFont = ["canger", "lxgw", "alimama", "ibm", "chiron", "zhisong"].includes(preferredChineseFont) ? preferredChineseFont : "canger";
-    root.dataset.englishFont = ["zen", "ibm", "polyamine", "cormorant"].includes(preferredEnglishFont) ? preferredEnglishFont : preferredEnglishFont === null && localBaseline ? "ibm" : "zen";
+    const chineseFonts = ["canger", "lxgw", "alimama", "ibm", "chiron", "zhisong"];
+    const englishFonts = ["nunito", "ibm", "polyamine", "cormorant"];
+    root.dataset.baseChineseFont = chineseFonts.includes(preferredChineseFont) ? preferredChineseFont : "canger";
+    root.dataset.baseEnglishFont = englishFonts.includes(preferredEnglishFont) ? preferredEnglishFont : preferredEnglishFont === null && localBaseline ? "ibm" : "nunito";
+    let profile;
+    try { profile = JSON.parse(localStorage.getItem("evaorbit.themeFonts.v1") || "{}")?.[root.dataset.designTheme]; }
+    catch { /* Corrupt device preferences must not prevent the first paint. */ }
+    root.dataset.chineseFont = chineseFonts.includes(profile?.body?.chineseFont) ? profile.body.chineseFont : root.dataset.baseChineseFont;
+    root.dataset.englishFont = englishFonts.includes(profile?.body?.englishFont) ? profile.body.englishFont : root.dataset.baseEnglishFont;
+    if (profile?.customHome === true && chineseFonts.includes(profile.home?.chineseFont)) root.dataset.homeChineseFont = profile.home.chineseFont;
+    if (profile?.customHome === true && englishFonts.includes(profile.home?.englishFont)) root.dataset.homeEnglishFont = profile.home.englishFont;
     root.style.colorScheme = mode;
     // The initial paint and both React shells share this local palette adapter.
     const tokens = {

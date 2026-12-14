@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { measuredSleepHistory, actualSleepSessions, buildDailySleepSummary, sleepDisplay, sleepOverviewRows, sleepPresentationRows, recordedSleepWindows, type SleepSample } from "./sleep.ts";
+import { measuredSleepHistory, sleepTrendDays, actualSleepSessions, buildDailySleepSummary, sleepDisplay, sleepOverviewRows, sleepPresentationRows, recordedSleepWindows, type SleepSample } from "./sleep.ts";
 import { enabledHealthKitReadMetrics, parseHealthKitReadChanges } from "./healthkit-read.ts";
 import { parseHealthKitUpload } from "./healthkit.ts";
 import type { HomeSleepSummary } from "./home-day.ts";
@@ -154,6 +154,11 @@ test("seven wake dates preserve missing nights and exclude naps from main durati
   assert.equal(rows.length, 7);
   assert.deepEqual(rows.map(row => row.date), ["2026-10-01","2026-10-02","2026-10-03","2026-10-04","2026-10-05","2026-10-06","2026-10-07"]);
   assert.equal(rows[4].durationMinutes, 420);
+  assert.equal(rows[4].episodes?.length, 2);
+  assert.equal(rows[4].episodes?.[0].durationMinutes, 420);
+  assert.equal(rows[4].episodes?.[1].durationMinutes, 60);
+  assert.equal(rows[5].episodes, undefined);
+  assert.deepEqual(sleepTrendDays("2026-10-07", [rows[4]]).map(row => row.minutes), [null,null,null,null,420,null,null]);
   assert.equal(rows[3].durationMinutes, null);
   assert.equal(rows[5].durationMinutes, null);
 });

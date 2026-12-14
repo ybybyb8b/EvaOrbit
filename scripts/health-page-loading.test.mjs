@@ -36,7 +36,7 @@ function pageFixture(oldActive = false) {
 
 const expected = {
   overview: ['getDailySleepSummary', 'listHealthRecords', 'getDailyNutritionSummary', 'listTrainingLogs', 'listWeightRecords', 'listMenstrualPeriods', 'listScheduledNotifications', 'getMeasuredSleepHistory'],
-  sleep: ['getDailySleepSummary'],
+  sleep: ['getDailySleepSummary', 'getMeasuredSleepHistory'],
   weight: ['listWeightRecords', 'getWeightSettings'],
   training: ['listTrainingLogs', 'listTrainingLogs', 'getTrainingInputSuggestions', 'getTrainingPlan'],
   energy: ['getDailyNutritionSummary', 'listDailyNutritionHistory'],
@@ -54,8 +54,8 @@ test('Health routes query only their displayed data; sleep does not serialize ov
     assert.equal(props.view, view);
     if (view === 'overview') {
       assert.equal(fixture.calls.find(call => call.name === 'listWeightRecords').args[0].limit, 7);
-      assert.deepEqual(props.initialSleepHistory, [{ date: '2026-10-14', durationMinutes: 420 }]);
-    } else assert.deepEqual(props.initialSleepHistory, []);
+    }
+    assert.deepEqual(props.initialSleepHistory, ['overview','sleep'].includes(view) ? [{ date: '2026-10-14', durationMinutes: 420 }] : []);
     if (view === 'weight') assert.equal(fixture.calls.find(call => call.name === 'listWeightRecords').args[0].limit, 1000);
     if (view === 'cycle') {
       for (const name of ['listMenstrualPeriods', 'listMenstrualFlowRecords', 'listMedicationDoseEvents']) assert.equal(fixture.calls.find(call => call.name === name).args[0].from, '2026-04-14');

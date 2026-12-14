@@ -22,7 +22,9 @@ test("first paint and runtime switches follow the active CSS color, including sy
     matchMedia: () => ({matches:dark}), dispatchEvent() {}, CustomEvent,
     getComputedStyle: element => ({getPropertyValue: key => ready && key === "--browser-theme-color"
       ? colors[element.dataset.designTheme][element.dataset.mode] : ""}),
-    exports: {}, require: () => ({normalizeVintageColorway}),
+    exports: {}, require: name => name === "./font-runtime" ? {
+      applyDeviceFonts() { assert.equal(root.dataset.designTheme, theme); },
+    } : ({normalizeVintageColorway}),
   };
   context.window = context;
   runInNewContext(runtime, context);

@@ -118,7 +118,7 @@ try{
    }
    await p.evaluate('document.querySelector(".language-options button:first-child").scrollIntoView({block:"center",behavior:"instant"})');await delay(70);
    await p.click(".language-options button:first-child");await delay(100);
-   await chooseFont("zen",true);
+   await chooseFont("nunito",true);
    for(const name of ["chiron","zhisong"]){
     await chooseFont(name);
     await p.evaluate('document.querySelector("[data-home-form-trigger]").scrollIntoView({block:"center",behavior:"instant"})');await delay(70);

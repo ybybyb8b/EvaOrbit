@@ -47,6 +47,6 @@ export default defineConfig(({ command }) => ({
   } }, { name: "tracker-client-directives", enforce: "pre", transform(code, id) {
     if (/\.[jt]sx?$/.test(id) && /^["']use client["'];?/.test(code)) return { code: code.replace(/^["']use client["'];?\s*/, ""), map: null };
   } }, { name: "tracker-local-csp", transformIndexHtml(html) {
-    return command === "build" ? html.replace("<head>", '<head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob:; font-src \'self\'; connect-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">') : html;
+    return command === "build" ? html.replace("<head>", '<head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob: https://i0.hdslb.com/bfs/archive/ https://i1.hdslb.com/bfs/archive/ https://i2.hdslb.com/bfs/archive/; font-src \'self\'; connect-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">') : html;
   } }],
 }));

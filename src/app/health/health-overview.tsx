@@ -5,8 +5,8 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { ClipboardHeart, Droplet, Dumbbell, Flame, MoonSleep, Weight } from "reicon-react";
 import { useLocale } from "@/components/locale-controller";
 import { homeDurationLabel } from "@/lib/home-day";
-import { sleepDisplay, type MeasuredSleepNight, type DailySleepSummary } from "@/lib/sleep";
-import { dateInEvaOrbit, shiftDate, EVAORBIT_TIME_ZONE } from "@/lib/time";
+import { sleepDisplay, sleepTrendDays, type MeasuredSleepNight, type DailySleepSummary } from "@/lib/sleep";
+import { dateInEvaOrbit, EVAORBIT_TIME_ZONE } from "@/lib/time";
 import { formatWeightKg, normalizeWeightKg } from "@/lib/weight";
 import { periodDayForDate } from "@/lib/timeline";
 import type { DailyNutritionSummary, MenstrualPeriod, ScheduledNotification, TrainingLog, WeightRecord } from "@/lib/types";
@@ -90,10 +90,7 @@ export function HealthOverview({ initialSleepHistory, initialSleep: sleep, initi
 
 
 function SleepTrend({today, history, english}: {today:string; history:MeasuredSleepNight[]; english:boolean}) {
-  const nights = Array.from({length:7}, (_, index) => {
-    const date = shiftDate(today, index - 6);
-    return {date, minutes:history.find(row => row.date === date)?.durationMinutes ?? null};
-  });
+  const nights = sleepTrendDays(today, history);
   const maximum = Math.max(1, ...nights.map(row => row.minutes ?? 0));
   const description = nights.map(row => row.date + " " + (row.minutes === null ? english ? "not recorded" : "未记录" : Math.round(row.minutes) + (english ? " minutes" : "分钟"))).join("；");
   return <div className={styles.trend}>

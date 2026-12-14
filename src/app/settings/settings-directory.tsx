@@ -48,7 +48,7 @@ export function SettingsDirectory({ onNavigate, compact = false, localMode }: { 
         <div className="settings-directory-list">
           <DirectoryItem onClick={onNavigate ? () => onNavigate("/settings/life-day") : undefined} href="/settings/life-day" icon={Sunrise} title={english ? "Life day" : "生活日"} meta={english ? "Sleep boundaries and recurring tasks" : "睡眠分界与循环任务归期"} />
           <DirectoryItem onClick={onNavigate ? () => onNavigate("/settings/calendar-interpretation") : undefined} href="/settings/calendar-interpretation" icon={Calendar} title={english ? "Calendar interpretation" : "日历解读"} meta={english ? "Title prefixes, categories and daily summaries" : "标题前缀、分类与每日总结"} />
-          <DirectoryItem onClick={onNavigate ? () => onNavigate("/settings/timeline-association") : undefined} href="/settings/timeline-association" icon={Link2} title={english ? "Timeline association rules" : "Timeline 关联规则"} meta={english ? "Combine Calendar and Tracker activities" : "合并展示日历与 Tracker 活动"} />
+          <DirectoryItem onClick={onNavigate ? () => onNavigate("/settings/timeline-association") : undefined} href="/settings/timeline-association" icon={Link2} title={english ? "Timeline association rules" : "Timeline 关联规则"} meta={english ? "Combine Calendar, Training and Tracker activities" : "合并展示日历、运动与 Tracker 活动"} />
         </div>
       </section>
       <section className="settings-directory-group" aria-labelledby={id + "-connections"}>

@@ -1,0 +1,30 @@
+.panel {display:grid;gap:12px;min-width:0;container-type:inline-size;}
+.heading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;min-height:36px;}
+.heading h3 {margin:0;font:650 15px/1.4 var(--font-ui);letter-spacing:0;}
+.heading > span {color:var(--text-secondary);font-size:12px;white-space:nowrap;}
+.columns {display:grid;gap:14px;}
+.columns > div {min-width:0;display:grid;align-content:start;gap:6px;}
+.label {margin:0;color:var(--text-secondary);font:500 13px/1.35 var(--font-ui);}
+.panel .columns :global(.appearance-option-grid) {gap:7px;}
+.panel .columns :global(.appearance-option-grid) > button {min-height:46px;padding:8px 9px;align-content:center;text-align:start;}
+.panel .columns :global(.font-sample) {overflow-wrap:anywhere;}
+.home {display:grid;gap:9px;padding-block-start:4px;}
+.home .heading :global(.segmented-control) {width:auto;max-width:100%;}
+.home .heading :global(.segmented-control) > button {min-height:36px;white-space:nowrap;padding-inline:10px;}
+.homeFields {display:grid;gap:8px;}
+.homeFields > label {display:grid;grid-template-columns:minmax(86px,.48fr) minmax(0,1fr);gap:10px;align-items:center;min-width:0;margin:0;}
+.homeFields > label > span {min-width:0;margin:0;font-size:13px;line-height:1.35;}
+:global(html[data-design-theme="vintage"][data-theme][data-mode]) .panel .columns :global(.appearance-option-grid) > button[aria-pressed="true"] {
+  border-color:transparent;box-shadow:none;
+  background:color-mix(in srgb,var(--text-primary) 14%,var(--surface-card));
+}
+/* Keep long family names readable even when the selected UI font is wide. */
+.homeFields select {
+  width:100%;min-width:0;min-height:44px;text-overflow:ellipsis;
+  font-family:var(--font-nunito),var(--font-selected-zh),sans-serif;font-size:14px;
+}
+@container (max-width:305px) {.homeFields > label {grid-template-columns:minmax(0,1fr);gap:4px;}}
+@container (min-width:600px) {
+  .columns,.homeFields {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}
+  .homeFields > label {grid-template-columns:minmax(0,1fr);gap:6px;}
+}

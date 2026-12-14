@@ -4,7 +4,7 @@ import { getUiPreferences, updateAppearancePreferences } from "@/lib/services/ev
 import { APPEARANCE_MODES, type AppearanceMode } from "@/lib/theme";
 import { ValidationError } from "@/lib/validation";
 import { UI_LANGUAGES, type UiLanguage } from "@/lib/locale";
-import { CHINESE_FONTS, ENGLISH_FONTS, type ChineseFont, type EnglishFont } from "@/lib/font-preferences";
+import { CHINESE_FONTS, ENGLISH_FONTS, LEGACY_DEFAULT_ENGLISH_FONT, normalizeEnglishFont, type ChineseFont, type EnglishFont } from "@/lib/font-preferences";
 
 export const runtime = "nodejs";
 
@@ -18,12 +18,12 @@ export async function PATCH(request: NextRequest) {
     if (!APPEARANCE_MODES.includes(body.appearanceMode as AppearanceMode)) throw new ValidationError("显示模式不正确");
     if (!UI_LANGUAGES.includes(body.uiLanguage as UiLanguage)) throw new ValidationError("界面语言不正确");
     if (!CHINESE_FONTS.includes(body.chineseFont as ChineseFont)) throw new ValidationError("中文字体不正确");
-    if (!ENGLISH_FONTS.includes(body.englishFont as EnglishFont)) throw new ValidationError("英文字体不正确");
+    if (body.englishFont !== LEGACY_DEFAULT_ENGLISH_FONT && !ENGLISH_FONTS.includes(body.englishFont as EnglishFont)) throw new ValidationError("英文字体不正确");
     return NextResponse.json(await updateAppearancePreferences({
       appearanceMode: body.appearanceMode as AppearanceMode,
       uiLanguage: body.uiLanguage as UiLanguage,
       chineseFont: body.chineseFont as ChineseFont,
-      englishFont: body.englishFont as EnglishFont,
+      englishFont: normalizeEnglishFont(body.englishFont),
     }));
   } catch (error) { return apiError(error); }
 }

@@ -230,6 +230,15 @@ try {
     window.dispatchEvent(new Event("evaorbit:design-theme"));
   }, theme);
   await setTheme("spectrum");
+  for (const mode of ["light","dark"]) {
+    await page.locator("html").evaluate((node,value)=>{node.dataset.mode=value;},mode);
+    const pillRadii=await page.locator(".home-calendar-grid").evaluate(grid=>[
+      getComputedStyle(grid.querySelector("button.selected .home-date-pill")).borderRadius,
+      getComputedStyle(grid.querySelector("button:not(.selected) .home-date-pill")).borderRadius,
+    ]);
+    assert.deepEqual(pillRadii,["14px","14px"],"Selected and unselected dates use the same corner radius");
+  }
+  await page.locator("html").evaluate(node=>{node.dataset.mode="light";});
   const compact = timeline.locator('[data-timeline-overlap-group]');
   await compact.waitFor();
   assert.equal(await compact.count(), 1);

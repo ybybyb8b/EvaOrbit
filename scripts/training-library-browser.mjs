@@ -67,10 +67,17 @@ try {
  const errors=[]; page.on("pageerror",error=>{errors.push(String(error));console.error(error.stack);});
  page.on("console",message=>{if(message.type()==="error")console.error(message.text())});
  const rows=[{id:1,kind:"course",name:"核心跟练",course:{trainingType:"strength",bodyParts:["核心"],durationMinutes:12,teacher:"Anna",notes:"一组短练习",exercises:[{id:"template-plank",name:"前臂平板支撑",sets:3,target:"30 秒"}],videos:[{url:"https://example.test/core",title:"跟练视频"}]}}];
+ const coverUrl="https://i2.hdslb.com/bfs/archive/cover123.jpg@320w_180h_1c.webp";
+ const videoUrl="https://www.bilibili.com/video/BV17x411w7KC/";
+ const videoTitle="30 分钟站立有氧跟练 · 全身训练、低冲击无跳跃";
+ const fixtureVideo={id:804,kind:"course",name:videoTitle,course:{...rows[0].course,teacher:"Eleni Fit",regularTeacher:true,notes:"",exercises:[],videos:[{url:videoUrl}],videoEntry:true}};
+ let coverReads=0;
+ await page.route(coverUrl,async route=>route.fulfill({body:process.env.EVAORBIT_VIDEO_PREVIEW_COVER ? await fs.readFile(process.env.EVAORBIT_VIDEO_PREVIEW_COVER) : Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAFUlEQVQYlWNYtWgLSYhhVMOiwRBKABqhIBB0kVQ6AAAAAElFTkSuQmCC","base64"),contentType:process.env.EVAORBIT_VIDEO_PREVIEW_COVER ? "image/webp" : "image/png"}));
  let lastLog,lastPlan, writes=0;
  await page.route("**/api/**",async route=>{
    const req=route.request(),url=new URL(req.url()),method=req.method();
    const json=value=>route.fulfill({json:value});
+   if(url.pathname==="/api/health/training/video"&&url.searchParams.get("url")===videoUrl){coverReads++;return json({url:videoUrl,title:videoTitle,cover:coverUrl});}
    if(url.pathname.endsWith("/suggestions"))return json({teachers:[],courses:[],presets:[]});
    if(url.pathname==="/api/health/training/library") {
      if(method==="GET")return json(rows);
@@ -110,7 +117,33 @@ try {
    {id:802,kind:"exercise",name:"前臂平板",exercise:{phase:"training",image:await samplePhoto("plank.jpg")}},
    {id:803,kind:"exercise",name:"侧桥热身",exercise:{phase:"warmup"}},
  );
+ rows.push(fixtureVideo);
  await button("打开训练库").click();
+ const tabs=management.getByRole("group",{name:"模板类型"});
+ assert.equal(await tabs.locator("button").first().textContent(),"视频");
+ assert.equal(await button("视频",tabs).getAttribute("aria-pressed"),"true");
+ const video=button(/30 分钟站立有氧跟练/,management);
+ await video.locator("img").waitFor();
+ await page.waitForFunction(()=>[...document.images].some(img=>img.naturalWidth>0&&img.src.includes("cover123")));
+ const fallback=button(/跟练视频/,management);
+ await fallback.waitFor();
+ assert.equal(await fallback.locator("img").count(),0);
+ for(const theme of ["vintage","spectrum"])for(const mode of ["light","dark"])for(const width of [320,402]){
+   await page.setViewportSize({width,height:874});
+   await page.locator("html").evaluate((node,[theme,mode])=>{node.dataset.designTheme=theme;node.dataset.mode=mode;},[theme,mode]);
+   const image=await video.locator("img").boundingBox(),label=await video.locator("strong").boundingBox();
+   assert(image.width>=70&&image.width<=112&&Math.abs(image.width/image.height-16/9)<0.03);
+   assert(label.x>=image.x+image.width+8);
+   assert(await video.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+   if(width===402)await management.screenshot({path:output.replace(/\.png$/,"-covers-"+theme+"-"+mode+".png"),animations:"disabled"});
+ }
+ await button("Eleni Fit",management).click();
+ await video.waitFor();
+ await button("全部",management).click();
+ await video.waitFor();
+ assert.equal(coverReads,1);
+ rows.splice(rows.indexOf(fixtureVideo),1);
+ await button("动作",management).click();
  const mainActions=management.getByRole("region",{name:"正式动作",exact:true});
  const phase=management.getByRole("group",{name:"动作分组"});
  const photoButton=mainActions.getByRole("button",{name:"查看杠铃深蹲大图",exact:true});
@@ -175,6 +208,7 @@ try {
  await page.reload();
  await button("打开训练库").click();
  assert.equal(await button("从训练历史存入",management).count(),0);
+ await button("动作",management).click();
  await button("新增动作",management).click();
  await waitForSheet();
  await dialog.getByRole("textbox",{name:"名称",exact:true}).fill("平板支撑");
@@ -309,7 +343,7 @@ try {
    rows.splice(photoIndex,1);
    await button("旧课程",management).click();
 
-   await button("临时训练").click(); await button("从训练库选",dialog).click();
+   await button("临时训练").click(); await button("从训练库选",dialog).click(); await button("动作",dialog).click();
    for(const width of [320,402]) {
      await page.setViewportSize({width,height:874});
      const list=dialog.getByRole("group",{name:"选择动作"});

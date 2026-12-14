@@ -78,9 +78,9 @@ const typeLabels = { mixed:["Mixed","混合"], cardio:["Cardio","有氧"], stren
 const partLabels = ["Chest","Back","Legs","Shoulders","Arms","Core","Full body","Other"];
 
 function useLibrary(enabled: boolean) {
-  const {read} = useHealthData();
+  const {read,trainingLibrary} = useHealthData();
   const {english} = useLocale();
-  const [state,setState] = useState<{ items:TrainingLibraryItem[]; error:string } | null>(null);
+  const [state,setState] = useState<{ snapshot?:TrainingLibraryItem[]; items?:TrainingLibraryItem[]; failed?:boolean }>();
   const [retry,setRetry] = useState(0);
   useEffect(()=>{
     if (!enabled) return;
@@ -88,11 +88,16 @@ function useLibrary(enabled: boolean) {
     void read(endpoint,{signal:controller.signal,cache:"no-store"}).then(async response=>{
       if (!response.ok) throw new Error();
       const items: TrainingLibraryItem[] = await response.json();
-      if (!controller.signal.aborted) setState({items,error:""});
-    }).catch(()=>{ if (!controller.signal.aborted) setState({items:[],error:english?"Could not load the training library. Check your connection and retry.":"训练库加载失败，检查网络后重试。"}); });
+      if (!controller.signal.aborted) setState({snapshot:trainingLibrary,items});
+    }).catch(()=>{
+      if (!controller.signal.aborted) setState(previous=>({snapshot:trainingLibrary,items:previous?.snapshot===trainingLibrary?previous?.items:undefined,failed:true}));
+    });
     return ()=>controller.abort();
-  },[enabled,read,retry,english]);
-  return { items:state?.items ?? [], loading:!state, error:state?.error, retry:()=>{setState(null);setRetry(n=>n+1);} };
+  },[enabled,read,retry,trainingLibrary]);
+  const current=state?.snapshot===trainingLibrary?state:undefined;
+  const items=current?.items??trainingLibrary;
+  const error=!items&&current?.failed?(english?"Could not load the training library. Check your connection and retry.":"训练库加载失败，检查网络后重试。") : undefined;
+  return { items:items??[], loading:!items&&!error, error, retry:()=>{setState(previous=>previous&&{...previous,failed:false});setRetry(n=>n+1);} };
 }
 
 function ExercisePhotoViewer({ name, image, onClose }: { name: string; image: string; onClose: () => void }) {
@@ -152,8 +157,8 @@ function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch,
   const hasLegacy = !hideLegacy && (kind==="course" || data.items.some(isLegacyCourse));
   return <div className={`training-workout-picker vintage-recessed-fields ${styles.picker} ${batch?styles.boundedPicker:""}`}>
     <div role="group" aria-label={english ? "Template type" : "模板类型"} className={`segmented segmented-control ${styles.categoryTabs}`}>
-      <button type="button" className={kind==="exercise"?"active":""} aria-pressed={kind==="exercise"} onClick={()=>{setKind("exercise");setQuery("");}}>{english?"Exercises":"动作"}</button>
       <button type="button" className={kind==="video"?"active":""} aria-pressed={kind==="video"} onClick={()=>{setKind("video");setQuery("");}}>{english?"Videos":"视频"}</button>
+      <button type="button" className={kind==="exercise"?"active":""} aria-pressed={kind==="exercise"} onClick={()=>{setKind("exercise");setQuery("");}}>{english?"Exercises":"动作"}</button>
       {hasLegacy&&<button type="button" className={kind==="course"?"active":""} aria-pressed={kind==="course"} onClick={()=>{setKind("course");setQuery("");}}>{english?"Legacy courses":"旧课程"}</button>}
     </div>
     {exerciseGrid && <div className={styles.exerciseToolbar}>
@@ -194,7 +199,7 @@ function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch,
 }
 
 export function TrainingLibraryPicker({onSelect, exercises, onExercises, videos, onVideos, hideLegacy=false, linkItems=false}:{onSelect:(item:Extract<TrainingLibraryItem,{kind:"course"}>)=>void; exercises:TrainingExerciseLog[]; onExercises:(items:TrainingExercisePreset[])=>void; videos:TrainingVideoRef[]; onVideos:(items:TrainingVideoRef[])=>void; hideLegacy?:boolean; linkItems?:boolean}) {
-  const [opened,setOpened] = useState(false), [kind,setKind] = useState<LibraryKind>("exercise");
+  const [opened,setOpened] = useState(false), [kind,setKind] = useState<LibraryKind>("video");
   const data = useLibrary(opened);
   const {english} = useLocale();
   const summaryId=useId();
@@ -210,7 +215,7 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
   const preview = useFormPreview();
   const {english} = useLocale();
   const t=(en:string,zh:string)=>english?en:zh;
-  const [kind,setKind] = useState<LibraryKind>("exercise");
+  const [kind,setKind] = useState<LibraryKind>("video");
   const [editing,setEditing] = useState<{ id:number|null; input:TrainingLibraryInput }|null>(null);
   const [viewingExercise,setViewingExercise] = useState<SavedExercise | null>(null);
   const [error,setError] = useState("");

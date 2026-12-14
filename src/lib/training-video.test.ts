@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isBilibiliVideoUrl, resolveTrainingVideo, trainingVideoInput } from "./training-video.ts";
+import { isBilibiliVideoUrl, resolveTrainingVideo, trainingVideoCover, trainingVideoInput } from "./training-video.ts";
 import { parseTrainingPlanWrite, trainingDayDraft, trainingTemplate } from "./training-plan.ts";
 import { parseTrainingSessionDetails } from "./validation.ts";
 
@@ -12,9 +12,9 @@ test("share text, safe redirects, part titles and snapshots work without changin
   const calls: string[] = [];
   const request: typeof fetch = async input => {
     calls.push(String(input));
-    return calls.length === 1 ? new Response(null, { status: 302, headers: { location: url } }) : Response.json({ code: 0, data: { bvid: "BV17x411w7KC", title: "核心训练", pages: [{ page: 2, part: "拉伸" }] } });
+    return calls.length === 1 ? new Response(null, { status: 302, headers: { location: url } }) : Response.json({ code: 0, data: { bvid: "BV17x411w7KC", title: "核心训练", pic: "http://i2.hdslb.com/bfs/archive/abc123.jpg?token=old", pages: [{ page: 2, part: "拉伸" }] } });
   };
-  assert.deepEqual(await resolveTrainingVideo("https://b23.tv/abc", request), { url, title: "核心训练 · P2 拉伸" });
+  assert.deepEqual(await resolveTrainingVideo("https://b23.tv/abc", request), { url, title: "核心训练 · P2 拉伸", cover: "https://i2.hdslb.com/bfs/archive/abc123.jpg@320w_180h_1c.webp" });
   assert.equal(calls.length, 2);
   let redirects = 0;
   await assert.rejects(resolveTrainingVideo("https://b23.tv/abc", async () => { redirects++; return new Response(null, { status: 302, headers: { location: "https://127.0.0.1/private" } }); }));
@@ -31,4 +31,9 @@ test("share text, safe redirects, part titles and snapshots work without changin
   template.days[0].videoTitles[url] = "later";
   assert.equal(draft.sessionDetails.videos[0].title, "核心训练");
   assert.equal(parseTrainingSessionDetails({ plan: null, exercises: [], videos: [{ url, completed: false }] })?.videos[0].title, undefined);
+});
+
+test("training video covers only use HTTPS Bilibili artwork", () => {
+  assert.equal(trainingVideoCover("//i0.hdslb.com/bfs/archive/cover123.png#discard"), "https://i0.hdslb.com/bfs/archive/cover123.png@320w_180h_1c.webp");
+  for (const value of [undefined, "https://i0.hdslb.com.evil.com/bfs/archive/a.jpg", "https://i0.hdslb.com:8100/bfs/archive/a.jpg", "https://i0.hdslb.com/private/a.jpg", "https://user@i0.hdslb.com/bfs/archive/a.jpg", "ftp://i0.hdslb.com/bfs/archive/a.jpg"]) assert.equal(trainingVideoCover(value), undefined);
 });

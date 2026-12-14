@@ -5,7 +5,7 @@ import { FormSheet } from "./form-sheet";
 import { zonedDateParts } from "@/lib/time";
 import type { TimelineAssociation } from "@/lib/timeline-association";
 
-export function TimelineAssociationSheet({ association, english, LinkComponent: Link, onClose, onCalendar }: { association: TimelineAssociation; english: boolean; LinkComponent: ComponentType<{ href: string; className?: string; children?: ReactNode }>; onClose: () => void; onCalendar: () => void }) {
+export function TimelineAssociationSheet({ association, english, LinkComponent: Link, onClose, onCalendar }: { association: Extract<TimelineAssociation, { type: "calendar_tracker" }>; english: boolean; LinkComponent: ComponentType<{ href: string; className?: string; children?: ReactNode }>; onClose: () => void; onCalendar: () => void }) {
   const { calendar, tracker, entry } = association;
   const time = (value: string) => { const parts = zonedDateParts(value); return `${parts.date} ${parts.time}`; };
   return <FormSheet title={english ? "Associated records" : "关联记录"} onClose={onClose}>

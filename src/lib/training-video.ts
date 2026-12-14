@@ -23,6 +23,18 @@ export function isBilibiliVideoUrl(value: string): boolean {
   } catch { return false; }
 }
 
+/** Only expose public Bilibili CDN artwork, scaled for compact library rows. */
+export function trainingVideoCover(value: unknown): string | undefined {
+  if (typeof value !== "string") return;
+  try {
+    const url = new URL(value.startsWith("//") ? "https:" + value : value);
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port ||
+        !/^i[012]\.hdslb\.com$/.test(url.hostname) ||
+        !/^\/bfs\/archive\/[a-z0-9]+\.(?:jpe?g|png|webp)$/i.test(url.pathname)) return;
+    return "https://" + url.hostname + url.pathname + "@320w_180h_1c.webp";
+  } catch { return; }
+}
+
 export async function resolveTrainingVideo(value: string, request: typeof fetch = fetch) {
   let url = new URL(value);
   // Every redirect is checked before requesting it; this endpoint is not a general URL proxy.
@@ -47,5 +59,6 @@ export async function resolveTrainingVideo(value: string, request: typeof fetch 
   if (result.code !== 0 || typeof data?.title !== "string" || !data.title.trim()) throw new Error("Video unavailable");
   const part = Number(url.searchParams.get("p") ?? 1);
   const page = Number.isSafeInteger(part) && part > 1 ? data.pages?.find((item: { page: number }) => item.page === part) : null;
-  return { url: `https://www.bilibili.com/video/${data.bvid}/${page ? `?p=${part}` : ""}`, title: `${data.title}${page?.part ? ` · P${part} ${page.part}` : ""}`.slice(0, 300) };
+  const cover = trainingVideoCover(data.pic);
+  return { ...(cover ? { cover } : {}), url: `https://www.bilibili.com/video/${data.bvid}/${page ? `?p=${part}` : ""}`, title: `${data.title}${page?.part ? ` · P${part} ${page.part}` : ""}`.slice(0, 300) };
 }

@@ -54,7 +54,7 @@ try{
  await page.screenshot({path:path.join(directory,'inbox-online-mobile.png'),fullPage:true});
  // Persisted snapshot survives a network-free restart.
  offline=true;await page.evaluate(()=>localStorage.setItem('synthetic-offline','1'));await page.reload();await openInbox(page);await page.getByRole('button',{name:'Processed',exact:true}).click();await page.getByText('Online capture canary',{exact:true}).waitFor();
- const before=calls.length;await page.locator('.inbox-capture textarea').fill('Never queued');await page.locator('.inbox-capture button[type="submit"]').click();await page.getByText(/Connect to the internet to save/).first().waitFor();assert.equal(calls.length,before);assert.equal(items.length,1);
+ const before=calls.length;await page.locator('.inbox-capture textarea').fill('Never queued');assert(await page.locator('.inbox-capture button[type="submit"]').isDisabled());assert.equal(calls.length,before);assert.equal(items.length,1);
  offline=false;await page.evaluate(()=>localStorage.removeItem('synthetic-offline'));await page.evaluate(()=>document.querySelector('.inbox-capture textarea').value='');
  httpUnavailable=true;await page.reload();await openInbox(page);await page.getByRole('button',{name:'Processed',exact:true}).click();await page.getByText('Online capture canary',{exact:true}).waitFor();httpUnavailable=false;
  // Old protocol and wrong identity cannot reach a business endpoint.
@@ -83,6 +83,10 @@ try{
   else if(method==='health.readOnlySnapshot')result=health;
   else if(method==='memo.readOnlySnapshot'||method==='food.readOnlySnapshot')result=null;
   else if(method==='business.request'){
+   if(params.path==='/api/health/training/library'){
+    await (window.trainingLibraryRefresh??=new Promise(resolve=>{window.finishTrainingLibraryRefresh=resolve;}));
+    return {ok:true,result:{status:200,body:health.trainingLibrary.map(item=>({...item,name:'Refreshed exercise canary'}))}};
+   }
    if(params.path.startsWith('/api/health/weight')){if(params.method==='POST'){const input=JSON.parse(atob(params.bodyBase64)),item={...health.weights[0],...input,id:1000000};health.weights.push(item);result={status:200,body:item};}else result={status:200,body:health.weights};}
    else if(params.path==='/api/memos/123'){
     if(params.offline)result=JSON.parse(localStorage.getItem('mock-native-detail'));
@@ -107,11 +111,24 @@ try{
  await page.evaluate(()=>localStorage.setItem('synthetic-offline','1'));await page.reload();await page.locator('[data-local-launch-ready="true"]').waitFor();
  await deepLink('/memo/123');await page.getByText('Visited Memo body',{exact:true}).waitFor();
  await deepLink('/food?date=2020-01-02');await page.getByRole('heading',{name:'Visited food day canary',exact:true}).waitFor();
- await deepLink('/health?view=training-library');await page.getByText('Downloaded exercise canary',{exact:true}).waitFor();
+ await deepLink('/health?view=training-library');await page.getByRole('button',{name:'Exercises',exact:true}).click();await page.getByText('Downloaded exercise canary',{exact:true}).waitFor();
  assert(await page.evaluate(()=>window.nativeCalls.some(call=>call.method==='business.request'&&call.params.path==='/api/memos/123'&&call.params.offline)));
  assert(await page.evaluate(()=>window.nativeCalls.some(call=>call.method==='business.request'&&call.params.path==='/api/food/logs?date=2020-01-02'&&call.params.offline)));
  assert.equal(await page.evaluate(()=>window.nativeCalls.some(call=>call.method==='business.request'&&call.params.path==='/api/health/training/library')),false);
+ await page.evaluate(()=>localStorage.removeItem('synthetic-offline'));
+ await deepLink('/health?view=training-library');
+ await page.getByRole('button',{name:'Exercises',exact:true}).click();
+ await page.waitForFunction(()=>typeof window.finishTrainingLibraryRefresh==='function');
+ await page.getByText('Downloaded exercise canary',{exact:true}).waitFor();
+ await page.evaluate(()=>window.finishTrainingLibraryRefresh());
+ await page.getByText('Refreshed exercise canary',{exact:true}).waitFor();
+ await navigateLocal(page,'Home');await page.locator('.home-quick-log-trigger').click();
+ await page.locator('.home-quick-log-grid').getByRole('button',{name:'Training',exact:true}).click();
+ await page.getByRole('button',{name:'Log new training',exact:true}).click();
+ await page.getByRole('button',{name:'Pick from training library',exact:true}).click();
+ await page.getByRole('button',{name:'Exercises',exact:true}).click();
+ await page.getByText('Downloaded exercise canary',{exact:true}).waitFor();
  assert.deepEqual(direct,[]);
- assert.deepEqual(errors,[]);console.log(JSON.stringify({result:'PASS',modules:paths.length,checks:'Shared Inbox form create/update/delete; offline reload and denied writes; protocol/account barriers; lost-response no retry; legacy queue; desktop/mobile; packaged bridge Inbox, Weight, offline food history, Memo detail and training library',evidence:directory}));
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({result:'PASS',modules:paths.length,checks:'Shared Inbox form create/update/delete; offline reload and denied writes; protocol/account barriers; lost-response no retry; legacy queue; desktop/mobile; packaged bridge Inbox, Weight, offline food history, Memo detail, cache-first training library and Quick Log picker',evidence:directory}));
 }catch(error){if(context){const p=context.pages()[0];console.error((await p.locator('body').innerText()).slice(-2500));await p.screenshot({path:path.join(directory,'failure.png'),fullPage:true});}throw error;}
 finally{await context?.close();await browser?.close();await server?.close();if(packaged)await new Promise(resolve=>packaged.httpServer.close(resolve));for(const port of ports){const {createServer}=await import('node:net');await new Promise((resolve,reject)=>{const probe=createServer();probe.once('error',reject);probe.listen(port,'127.0.0.1',()=>probe.close(resolve));});console.log(JSON.stringify({closedTestPort:port}));}}

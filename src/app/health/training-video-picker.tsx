@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useHealthData } from "@/components/health-data-context";
+import { useFormPreview } from "@/components/form-preview";
+import { isBilibiliVideoUrl } from "@/lib/training-video";
 import { Icon } from "@/components/icons";
 import { ReiconGlyph } from "@/components/reicon-icons";
 import { useLocale } from "@/components/locale-controller";
@@ -9,8 +12,51 @@ import type { TrainingVideoRef } from "@/lib/types";
 import { TrainingVideoField } from "./training-video-field";
 import styles from "./training-library.module.css";
 
+type CoverCache = Map<string, Promise<string | undefined>>;
+
+function VideoCover({ url, cache }: { url: string; cache: CoverCache }) {
+  const { read } = useHealthData();
+  const preview = useFormPreview();
+  const target = useRef<HTMLSpanElement>(null);
+  const [cover, setCover] = useState<string>();
+  useEffect(() => {
+    if (!target.current || preview || !isBilibiliVideoUrl(url)) return;
+    let active = true;
+    const load = async () => {
+      let pending = cache.get(url);
+      if (!pending) {
+        pending = read(`/api/health/training/video?url=${encodeURIComponent(url)}`)
+          .then(async response => {
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            return typeof data.cover === "string" ? data.cover : undefined;
+          })
+          .catch(() => { cache.delete(url); return undefined; });
+        cache.set(url, pending);
+      }
+      const image = await pending;
+      if (active) setCover(image);
+    };
+    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer?.disconnect();
+        void load();
+      }
+    });
+    if (observer) observer.observe(target.current);
+    else void load();
+    return () => { active = false; observer?.disconnect(); };
+  }, [url, cache, preview, read]);
+
+  return <span className={styles.videoCover} ref={target} aria-hidden="true">
+    <Icon name="media" variant="stroke" />
+    {cover && <img src={cover} alt="" width={320} height={180} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setCover(undefined)} />}
+  </span>;
+}
+
 export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit,onManageTeachers}:{videos:LibraryVideo[];query:string;existing?:TrainingVideoRef[];onAdd?:(items:TrainingVideoRef[])=>void;onEdit?:(video:LibraryVideo)=>void;onManageTeachers?:()=>void}) {
   const {english}=useLocale();
+  const covers = useRef<CoverCache>(new Map());
   const [group,setGroup]=useState("*");
   const [selected,setSelected]=useState<LibraryVideo[]>([]);
   const names=new Map(videos.filter(video=>video.group).map(video=>[video.group,video.teacher!]));
@@ -34,9 +80,10 @@ export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit,onManag
       {list.map(video=>{
         const added=occupied.has(video.url);
         const checked=picked.some(item=>item.url===video.url);
-        const caption=<span><strong>{video.title}</strong><small>{[video.teacher||(!video.group?(english?"Saved finds":"随手收藏"):""),added?(english?"Already added":"已加入"):""].filter(Boolean).join(" · ")}</small></span>;
-        return onAdd?<label className="training-picker-row" key={video.url}><input type="checkbox" checked={added||checked} disabled={added||(!checked&&picked.length>=capacity)} onChange={()=>setSelected(checked?picked.filter(item=>item.url!==video.url):[...picked,video])}/>{caption}<Icon name="check"/></label>
-          :<button type="button" className="training-log-main" key={video.url} onClick={()=>onEdit?.(video)}>{caption}</button>;
+        const caption=<span className={styles.videoCaption}><strong>{video.title}</strong><small>{[video.teacher||(!video.group?(english?"Saved finds":"随手收藏"):""),added?(english?"Already added":"已加入"):""].filter(Boolean).join(" · ")}</small></span>;
+        const cover = <VideoCover url={video.url} cache={covers.current} />;
+        return onAdd?<label className={`training-picker-row ${styles.videoChoice}`} key={video.url}><input type="checkbox" checked={added||checked} disabled={added||(!checked&&picked.length>=capacity)} onChange={()=>setSelected(checked?picked.filter(item=>item.url!==video.url):[...picked,video])}/>{cover}{caption}<Icon name="check"/></label>
+          :<button type="button" className={`training-log-main ${styles.videoCard}`} key={video.url} onClick={()=>onEdit?.(video)}>{cover}{caption}</button>;
       })}
     </div>:<p className="training-plan-hint">{english?"No matching videos.":"没有匹配的视频。"}</p>}
     {onAdd&&videos.length>0&&<div className="training-exercise-batch-footer">

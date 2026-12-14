@@ -142,11 +142,21 @@ export function sleepOverviewRows(summary: DailySleepSummary): Array<{ kind: "to
   ];
 }
 
-export type MeasuredSleepNight = { date: string; durationMinutes: number | null };
+export type MeasuredSleepNight = { date: string; durationMinutes: number | null; episodes?: ActualSleep[] };
+
+export function sleepTrendDays(today: string, history: MeasuredSleepNight[]) {
+  const durations = new Map(history.map(row => [row.date, row.durationMinutes]));
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = shiftDate(today, index - 6);
+    return { date, minutes: durations.get(date) ?? null };
+  });
+}
 
 export function measuredSleepHistory(today: string, samples: SleepSample[]): MeasuredSleepNight[] {
   return Array.from({ length: 7 }, (_, index) => {
     const date = shiftDate(today, index - 6);
-    return { date, durationMinutes: buildDailySleepSummary(date, samples, null).actual?.durationMinutes ?? null };
+    const { actual, secondary } = buildDailySleepSummary(date, samples, null);
+    return { date, durationMinutes: actual?.durationMinutes ?? null,
+      ...(actual ? { episodes: [actual, ...secondary.map(row => row.actual)] } : {}) };
   });
 }

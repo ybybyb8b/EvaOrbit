@@ -83,3 +83,24 @@ test("Oat & Plum dark surfaces share neutral gray bases and retain distinct acce
  assert.equal(hex["state-info"],"#bdcfe2","Mist Blue retains the supplied pigment");
  assert(blue[2]-blue[0]>30,"Mist Blue remains a visible accent");
 });
+
+test("first paint resolves independent theme and shared Home fonts, preserving inherited settings",()=>{
+ const profiles={vintage:{body:{chineseFont:"chiron",englishFont:"cormorant"},home:{englishFont:"nunito",chineseFont:"bad"},customHome:true},spectrum:{body:{englishFont:"polyamine"},home:{englishFont:"cormorant"},customHome:false}};
+ for(const [theme,zh,en,home] of [["vintage","chiron","cormorant","nunito"],["spectrum","lxgw","polyamine",undefined]]){
+  const f=runtime({"evaorbit.localDesignTheme":theme,"evaorbit.themeFonts.v1":JSON.stringify(profiles),"evaorbit.chineseFont":"lxgw","evaorbit.englishFont":"zen"});
+  const root={dataset:{},style:{}};
+  runInNewContext(readFileSync("public/theme-init.js","utf8"),{document:{documentElement:root,querySelector:()=>null},localStorage:f.storage,matchMedia:()=>({matches:false})});
+  assert.equal(root.dataset.designTheme,theme);
+  assert.equal(root.dataset.chineseFont,zh);
+  assert.equal(root.dataset.englishFont,en);
+  assert.equal(root.dataset.homeEnglishFont,home);
+  assert.equal(root.dataset.homeChineseFont,undefined);
+  assert.equal(root.dataset.baseEnglishFont,"nunito");
+  assert.equal(root.dataset.baseChineseFont,"lxgw");
+ }
+ const f=runtime({"evaorbit.themeFonts.v1":"{broken","evaorbit.englishFont":"cormorant"});
+ const root={dataset:{},style:{}};
+ runInNewContext(readFileSync("public/theme-init.js","utf8"),{document:{documentElement:root,querySelector:()=>null},localStorage:f.storage,matchMedia:()=>({matches:false})});
+ assert.equal(root.dataset.englishFont,"cormorant");
+ assert.equal(root.dataset.homeEnglishFont,undefined);
+});

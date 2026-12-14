@@ -42,9 +42,24 @@ test('Timeline rules persist with CAS, migrate existing preferences, preserve Fo
    const disabled=await service.saveTimelineAssociation({...saved,rules:[{...rule,enabled:false}]});
    assert.equal((await timeline.getDailyTimelineOverview('2026-11-01',{readOnly:true})).events.filter(e=>e.association).length,0);
    await service.saveTimelineAssociation({...disabled,rules:[]});
+   const trainingDay='2026-11-02';
+   const workoutCalendar=db.createCalendarEvent({title:'运动：核心',notes:'活动备注',startAt:trainingDay+'T02:00:00.000Z',endAt:trainingDay+'T02:45:00.000Z',isAllDay:false,timezone:'Asia/Shanghai',location:'',status:'confirmed'});
+   const training=db.createTrainingLog({occurredAt:trainingDay+'T02:05:00.000Z',occurredHasExplicitTime:true,trainingType:'strength',bodyParts:[],teacher:'',course:'核心训练',durationMinutes:35,notes:'实际动作'});
+   const trainingRule={id:'workout',type:'calendar_training',name:'运动',enabled:true,calendarTitle:'运动',titleMatch:'prefix',timeMatch:'within',toleranceMinutes:5};
+   const trainingBefore=JSON.stringify([db.getTrainingLog(training.id),db.getCalendarEvent(workoutCalendar.id)]);
+   const trainingSaved=await service.saveTimelineAssociation({...db.getTimelineAssociation(),rules:[trainingRule]});
+   const merged=await withHomeReadOnlyRepository(()=>home.getHomeDayOverview(trainingDay,{readOnly:true}));
+   assert.equal(merged.events.filter(e=>e.sourceType==='training').length,0);
+   assert.equal(merged.events.find(e=>e.association?.type==='calendar_training').association.training.sourceId,training.id);
+   const marked=await timeline.getTimelineMonthSummary('2026-11',{readOnly:true});
+   assert.deepEqual(marked.days[trainingDay],{count:1,highlighted:true});
+   await service.saveTimelineAssociation({...trainingSaved,rules:[{...trainingRule,enabled:false}]});
+   assert.equal((await timeline.listTimeline({date:trainingDay})).length,2);
+   assert.equal(trainingBefore,JSON.stringify([db.getTrainingLog(training.id),db.getCalendarEvent(workoutCalendar.id)]));
+   await service.saveTimelineAssociation({...db.getTimelineAssociation(),rules:[]});
    console.log(JSON.stringify({rules:db.getTimelineAssociation(),appearance:db.getUiPreferences().appearanceMode,rawUnchanged:rawBefore===JSON.stringify([db.getTrackerEntry(entry.id),db.getCalendarEvent(calendar.id),db.listFoodLogs()])}));
   `);
-  assert.equal(result.rules.rules.length,0);assert.equal(result.rules.revision,3);assert.equal(result.appearance,'dark');assert.equal(result.rawUnchanged,true);
+  assert.equal(result.rules.rules.length,0);assert.equal(result.rules.revision,6);assert.equal(result.appearance,'dark');assert.equal(result.rawUnchanged,true);
   assert.deepEqual(run(`const db=await import('./src/lib/db.ts');console.log(JSON.stringify(db.getTimelineAssociation()));`),result.rules);
  } finally {rmSync(directory,{recursive:true,force:true});}
 });

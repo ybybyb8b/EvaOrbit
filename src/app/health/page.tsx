@@ -57,7 +57,7 @@ export default async function HealthPage({ searchParams }: { searchParams: Promi
     overview || view === "cycle" ? listScheduledNotifications() : [],
     view === "cycle" ? listMenstrualPeriods({activeOnly:true,limit:1}) : [],
     view === "training" ? getTrainingPlan() : null,
-    overview ? getMeasuredSleepHistory(today) : [],
+    overview || view === "sleep" ? getMeasuredSleepHistory(today) : [],
   ]);
   const oldActive = activePeriods.find(item => cycleFrom && item.startedOn < cycleFrom);
   const [activeFlows, activeDoses] = oldActive ? await Promise.all([listMenstrualFlowRecords({periodId:oldActive.id,limit:30}), listMedicationDoseEvents({periodId:oldActive.id,limit:30})]) : [[], []];

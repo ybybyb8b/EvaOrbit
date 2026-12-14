@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { associationContextRange, defaultTimelineAssociation, matchTimelineAssociations, parseTimelineAssociation, projectTimelineAssociations, readAssociationPages, type TimelineAssociationRule } from "./timeline-association.ts";
 import { buildCalendarTimelineEvents } from "./calendar-timeline.ts";
-import { buildTimelineEvents, summarizeTimelineDays } from "./timeline.ts";
+import { buildTimelineEvents, buildTrainingTimelineEvents, summarizeTimelineDays } from "./timeline.ts";
 import { dateRange } from "./time.ts";
-import type { CalendarEvent, Tracker, TrackerEntry } from "./types.ts";
+import type { CalendarEvent, Tracker, TrackerEntry, TrainingLog } from "./types.ts";
 
 const tracker: Tracker = { id: 3, name: "Shower", icon: "", iconType: "default", iconValue: "", groupName: "", timeType: "point", quickCaptureEnabled: true, statsConfig: {}, createdAt: "", updatedAt: "" };
 const calendar: CalendarEvent = { id: 4, title: "洗香香", startAt: "2026-10-30T00:12:00+08:00", endAt: "2026-10-30T00:43:00+08:00", notes: "calendar original", location: "home", timezone: "Asia/Shanghai", isAllDay: false, status: "confirmed", createdAt: "", updatedAt: "" };
@@ -89,4 +89,55 @@ test("cursor reads continue past short pages and reject repeated cursors or a sa
 test("configuration validation rejects malformed references, unsupported types, duplicate identities and bad revisions", () => {
   assert.deepEqual(parseTimelineAssociation(settings), settings);
   for (const value of [{ ...settings, schemaVersion: 2 }, { ...settings, revision: -1 }, { ...settings, revision: Number.MAX_SAFE_INTEGER }, { ...settings, rules: [rule, rule] }, ...[{ trackerId: 0 }, { type: "food" }, { enabled: "yes" }, { calendarTitle: " " }, { toleranceMinutes: 61 }, { toleranceMinutes: 1.5 }, { timeMatch: "any" }].map(change => ({ ...settings, rules: [{ ...rule, ...change }] }))]) assert.throws(() => parseTimelineAssociation(value));
+});
+
+const trainingRule: TimelineAssociationRule = { id: "training", type: "calendar_training", name: "运动", calendarTitle: "运动", titleMatch: "prefix", timeMatch: "within", toleranceMinutes: 5, enabled: true };
+const workoutCalendar = { ...calendar, title: "运动 · 全身", startAt: "2026-10-30T10:00:00+08:00", endAt: "2026-10-30T10:45:00+08:00" };
+const training: TrainingLog = { id: 9, occurredAt: "2026-10-30T10:02:00+08:00", occurredHasExplicitTime: true, trainingType: "strength", bodyParts: [], teacher: "", course: "核心训练", durationMinutes: 40, notes: "保留实际记录", createdAt: "", updatedAt: "" };
+const matchTraining = (logs = [training], calendars = [workoutCalendar], rules: TimelineAssociationRule[] = [trainingRule], entries: TrackerEntry[] = []) => matchTimelineAssociations({ ...settings, rules }, calendars, entries, [tracker], true, logs);
+
+test("calendar and training use the calendar card and preserve the address, duration and notes of the workout", () => {
+  assert.deepEqual(parseTimelineAssociation({ ...settings, rules: [rule, trainingRule] }).rules, [rule, trainingRule]);
+  const range = dateRange("2026-10-30");
+  const raw = [...buildCalendarTimelineEvents([workoutCalendar], range), ...buildTrainingTimelineEvents([training])];
+  const before = JSON.stringify({ raw, training, workoutCalendar });
+  const combined = projectTimelineAssociations(raw, matchTraining(), range);
+  assert.equal(combined.length, 1);
+  const merged = combined[0];
+  assert.equal(merged.title, workoutCalendar.title);
+  assert.equal(merged.endAt, workoutCalendar.endAt);
+  assert.equal(merged.association?.type, "calendar_training");
+  if (merged.association?.type !== "calendar_training") throw new Error("Training missing");
+  assert.equal(merged.association.training.href, "/health?training=9");
+  assert.equal(merged.association.training.endAt, "2026-10-30T02:42:00.000Z");
+  assert.equal(merged.association.training.metadata.notes, training.notes);
+  assert.deepEqual(summarizeTimelineDays(combined)["2026-10-30"], { count: 1, highlighted: true });
+  assert.equal(JSON.stringify({ raw, training, workoutCalendar }), before);
+});
+
+test("training merges only on a unique timed match, including competition with a Tracker", () => {
+  assert.equal(matchTraining([training, { ...training, id: 10 }]).length, 0);
+  assert.equal(matchTraining([training], [workoutCalendar, { ...workoutCalendar, id: 89 }]).length, 0);
+  for (const log of [{ ...training, occurredHasExplicitTime: false }, { ...training, durationMinutes: null }, { ...training, workoutDeleted: true }, { ...training, occurredAt: "2026-10-30T08:00:00+08:00" }]) assert.equal(matchTraining([log]).length, 0);
+  assert.equal(matchTraining([training], [{ ...workoutCalendar, isAllDay: true }]).length, 0);
+  assert.equal(matchTraining([training], [{ ...workoutCalendar, title: "会议" }]).length, 0);
+  assert.equal(matchTraining([training], [workoutCalendar], [{ ...trainingRule, enabled: false }]).length, 0);
+  assert.equal(matchTraining([training], [workoutCalendar], [trainingRule, { ...rule, calendarTitle: workoutCalendar.title }], [{ ...entry, id: training.id, occurredAt: workoutCalendar.endAt }]).length, 0);
+  assert.deepEqual(matchTraining([training], [workoutCalendar], [trainingRule, { ...trainingRule, id: "alias" }])[0].ruleIds, ["alias", "training"]);
+});
+
+test("linked Apple Health segments match as one saved training and use actual bounds including midnight", () => {
+  const cross = { ...workoutCalendar, startAt: "2026-10-31T23:40:00+08:00", endAt: "2026-11-01T00:05:00+08:00" };
+  const first = { ...training, id: 11, course: "", occurredAt: cross.startAt, workout: { endAt: "2026-10-31T23:55:00+08:00" } } as TrainingLog;
+  const second = { ...training, id: 12, course: "", occurredAt: "2026-11-01T00:00:00+08:00", workout: { endAt: "2026-11-01T00:08:00+08:00" } } as TrainingLog;
+  const saved = { ...training, occurredAt: first.occurredAt, durationMinutes: 120, sessionDetails: { plan: null, workoutLogIds: [11, 12], exercises: [], videos: [] } };
+  const pairs = matchTraining([first, second, saved], [cross]);
+  assert.equal(pairs.length, 1);
+  assert.equal(pairs[0].type === "calendar_training" && pairs[0].training.href, "/health?training=9");
+  assert.equal(matchTraining([first, saved], [cross]).length, 0);
+  const range = dateRange("2026-11-01");
+  const day = projectTimelineAssociations([...buildCalendarTimelineEvents([cross], range), ...buildTrainingTimelineEvents([second])], pairs, range);
+  assert.equal(day.length, 1);
+  assert.equal(day[0].metadata.timelineDate, "2026-11-01");
+  assert.equal(day[0].association?.type, "calendar_training");
 });

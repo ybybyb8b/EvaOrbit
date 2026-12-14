@@ -63,7 +63,7 @@ try{
     await page.waitForFunction(token=>document.documentElement.dataset.chineseFont===token,token);
   }
   await page.getByRole("button",{name:/^仓耳华新体/}).click();
-  for(const [label,token,family] of [["ZEN Serif","zen","EO Zen Serif"],["Polyamine","polyamine","EO Polyamine"],["Cormorant Garamond","cormorant","Cormorant Garamond"],["August","ibm","EO August Stories"]]){
+  for(const [label,token,family] of [["Nunito","nunito","EO Nunito"],["Polyamine","polyamine","EO Polyamine"],["Cormorant Garamond","cormorant","Cormorant Garamond"],["August","ibm","EO August Stories"]]){
     await page.getByRole("button",{name:new RegExp("^"+label)}).click();
     await page.waitForFunction(token=>document.documentElement.dataset.englishFont===token,token);
     assert((await page.evaluate(async family=>{await document.fonts.load('400 24px "'+family+'"');return Array.from(document.fonts).some(font=>font.family.replaceAll('"','')===family&&font.status==="loaded");},family)),family);

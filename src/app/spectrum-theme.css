@@ -217,7 +217,7 @@ html[data-design-theme="spectrum"] .spectrum-weather-main {display:flex;justify-
 html[data-design-theme="spectrum"] .spectrum-weather-main .spectrum-weather-icon {width:24px;height:24px;color:var(--text-secondary);}
 html[data-design-theme="spectrum"] .home-page .spectrum-weather-reading {overflow:visible;white-space:normal;}
 html[data-design-theme="spectrum"][lang^="en"] .home-page .home-masthead h1 {font-size:clamp(19px,6.15vw,28px)!important;line-height:1.1;overflow-wrap:break-word;text-wrap:balance;}
-html[data-design-theme="spectrum"] .home-page .home-calendar-grid button.selected .home-date-pill {background:#dfe2e2;width:min(44px,100%);margin-inline:auto;border-radius:999px;}
+html[data-design-theme="spectrum"] .home-page .home-calendar-grid button.selected .home-date-pill {background:#dfe2e2;width:min(44px,100%);margin-inline:auto;}
 html[data-design-theme="spectrum"][data-mode="dark"] .home-page .home-calendar-grid button.selected .home-date-pill {background:var(--palette-date-selected,#414448);}
 html[data-design-theme="spectrum"] .home-page .home-tasks-pane header h3,html[data-design-theme="spectrum"] .home-page .home-day-heading h2 {font:500 18px/1.3 var(--font-ui);}
 

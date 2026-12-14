@@ -54,6 +54,14 @@ export function validateHealthSnapshot(value:HealthReadonlySnapshot,accountId:st
     const dates=new Set<string>();
     for(const row of value.sleepHistory){
       if(!row||!day(row.date)||row.date>value.today||dates.has(row.date)||!nullableNumber(row.durationMinutes)||(row.durationMinutes!==null&&row.durationMinutes<0))fail();
+      if(row.episodes!==undefined){
+        if(!Array.isArray(row.episodes)||row.episodes.length===0||row.durationMinutes===null)fail();
+        for(const episode of row.episodes){
+          if(!episode||!stamp(episode.startAt)||!stamp(episode.endAt)||Date.parse(episode.endAt)<=Date.parse(episode.startAt)||!number(episode.durationMinutes)||episode.durationMinutes<=0||!text(episode.timeZone)||!text(episode.sourceName)||!text(episode.sourceBundle)||!["metadata","device"].includes(episode.timeZoneSource))fail();
+          try{new Intl.DateTimeFormat("en",{timeZone:episode.timeZone});}catch{fail();}
+        }
+        if(row.episodes[0].durationMinutes!==row.durationMinutes)fail();
+      }
       dates.add(row.date);
     }
   }

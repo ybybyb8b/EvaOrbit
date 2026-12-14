@@ -82,7 +82,7 @@ export function HomeWeather({cacheScope, english, spectrum=false}: {cacheScope: 
     const carousel=carouselRef.current;
     carousel?.scrollTo({left:value==="weather"?0:carousel.clientWidth});
   }
-  const trigger=<button type="button" className={styles.trigger} onClick={()=>{setSection("weather");setOpen(true);void refresh();}} aria-haspopup="dialog" aria-label={t("Open weather and refresh","打开天气并刷新")} aria-busy={busy}>
+  const trigger=<button type="button" className={styles.trigger} data-home-weather-trigger onClick={()=>{setSection("weather");setOpen(true);void refresh();}} aria-haspopup="dialog" aria-label={t("Open weather and refresh","打开天气并刷新")} aria-busy={busy}>
       {!spectrum ? <WeatherIcon code={data?.realtime.skycon??"CLOUDY"} size={20}/> : !data ? <DotWeatherIcon code="CLOUDY"/> : null}
       {spectrum && data ? <span className="spectrum-weather-reading"><span className="spectrum-weather-main"><DotWeatherIcon code={data.realtime.skycon}/><strong>{degrees(data.realtime.temperature)}</strong></span><small>{weatherLabel(data.realtime.skycon,english)}{data.realtime.apparent_temperature!=null?` · ${t("Feels ","体感 ")}${degrees(data.realtime.apparent_temperature)}`:""}</small></span> : <span>{data?`${weatherLabel(data.realtime.skycon,english)} ${range?`${Math.round(range.min)}～${Math.round(range.max)}°C`:degrees(data.realtime.temperature)}`:busy?t("Locating · loading weather…","定位并获取天气…"):t("Tap for local weather","点击获取当地天气")}</span>}
       {data&&(error||stale)&&<span className={styles.cached}>{t("cached","缓存")}</span>}

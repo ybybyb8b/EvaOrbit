@@ -30,3 +30,46 @@
 @media(prefers-reduced-motion:reduce) {
   :global(html[data-design-theme="spectrum"]) .main {animation:none;}
 }
+.history { margin-top:24px; }
+.history > :global(.section-heading) { margin-bottom:10px; }
+.history > :global(.section-heading) h2 { margin:0; font-size:17px; font-weight:550; line-height:1.4; }
+.trendPanel { --sleep-chart-height:136px; padding:16px 14px 12px; border-radius:var(--radius-content); background:var(--surface-soft); }
+.chartCaption { margin:0 0 8px; font-size:13px; font-weight:500; }
+.chart { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:4px; font-variant-numeric:tabular-nums; color:var(--text-secondary); }
+.chartScale { display:flex; flex-direction:column; justify-content:space-between; height:var(--sleep-chart-height); font-size:11px; }
+.chartDays { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; }
+.chartDay { min-width:0; display:grid; grid-template-rows:var(--sleep-chart-height) 24px; align-items:center; gap:2px; padding:0; border:0; border-radius:8px; background:none; color:inherit; text-align:center; font:inherit; cursor:pointer; }
+.chartDay:hover, .chartDay:active { background:var(--surface-card); }
+.chartDay:focus-visible { outline:2px solid var(--focus-ring); outline-offset:1px; }
+.chartDay time { white-space:nowrap; font-size:11px; }
+.chartTrack { align-self:stretch; display:flex; justify-content:center; align-items:flex-end; }
+.chartBar {
+  width:min(54%,22px); min-height:2px; border-radius:6px 6px 3px 3px;
+  background:var(--text-secondary);
+}
+:global(html[data-design-theme="vintage"]) .chartBar {
+  --sleep-bar-plum:#9077a0;
+  background:linear-gradient(180deg,rgb(255 255 255 / .15),transparent 34%),
+    color-mix(in srgb,var(--sleep-bar-plum) 72%,var(--accent-primary));
+}
+:global(html[data-design-theme="vintage"][data-mode="dark"]) .chartBar {
+  --sleep-bar-plum:#b39abf;
+}
+:global(html[data-design-theme="spectrum"]) .chartBar {
+  box-shadow:none; border-radius:5px 5px 2px 2px;
+  --sleep-bar-base:color-mix(in srgb,var(--text-secondary) 54%,#9b93bf);
+  background:
+    linear-gradient(120deg,rgb(255 255 255 / .20),transparent 58%,rgb(23 18 44 / .23)),
+    linear-gradient(180deg,rgb(255 255 255 / .30),transparent 43%,rgb(37 29 61 / .38)),
+    var(--sleep-bar-base);
+}
+:global(html[data-design-theme="spectrum"][data-mode="light"]) .chartBar {
+  --sleep-bar-base:color-mix(in srgb,var(--text-secondary) 68%,#8b81aa);
+}
+.chartMissing { line-height:1; padding-bottom:2px; }
+.nightSheet :global(.form-sheet-panel) { width:min(430px,100%); }
+.nightSheet :global(.form-sheet-panel:focus) { outline:none; }
+.episodes { display:grid; gap:16px; margin:0; padding:0; list-style:none; }
+.episodes li, .cachedDetail { display:grid; gap:4px; font-size:13px; color:var(--text-secondary); }
+.episodes strong, .cachedDetail strong { color:var(--text-primary); font-size:15px; font-weight:550; }
+.noNight, .cachedDetail p { margin:0; font-size:13px; color:var(--text-secondary); }
