@@ -1,3 +1,5 @@
+const shortVideoHosts = new Set(["b23.tv", "bili2233.cn"]);
+
 /** Accept a link or Bilibili's copied share text, retaining the selected part. */
 export function trainingVideoInput(text: string): { url: string; title?: string } {
   let url = (text.match(/https?:\/\/[^\s<>]+/i)?.[0] ?? text.trim()).replace(/[）)】。，,]+$/, "");
@@ -9,8 +11,8 @@ export function trainingVideoInput(text: string): { url: string; title?: string 
     if (part && /^\d+$/.test(part)) clean.searchParams.set("p", part);
     url = clean.href;
   }
-  const shared = text.match(/^\s*【([\s\S]+?)[-－—]哔哩哔哩】/);
-  return { url, ...(shared ? { title: shared[1].trim().slice(0, 300) } : {}) };
+  const shared = isBilibiliVideoUrl(url) ? text.match(/^\s*【([^】]+)】/) : null;
+  return { url, ...(shared ? { title: shared[1].replace(/\s*[-－—]\s*哔哩哔哩\s*$/, "").trim().slice(0, 300) } : {}) };
 }
 
 export function isBilibiliVideoUrl(value: string): boolean {
@@ -19,7 +21,7 @@ export function isBilibiliVideoUrl(value: string): boolean {
     return url.protocol === "https:" && !url.username && !url.password && !url.port &&
       (["www.bilibili.com", "m.bilibili.com", "bilibili.com"].includes(url.hostname)
         ? /^\/video\/(?:BV[a-zA-Z0-9]{10}|av\d+)(?:\/|$)/i.test(url.pathname)
-        : url.hostname === "b23.tv" && /^\/[a-zA-Z0-9]+\/?$/.test(url.pathname));
+        : shortVideoHosts.has(url.hostname) && /^\/[a-zA-Z0-9]+\/?$/.test(url.pathname));
   } catch { return false; }
 }
 
@@ -38,7 +40,7 @@ export function trainingVideoCover(value: unknown): string | undefined {
 export async function resolveTrainingVideo(value: string, request: typeof fetch = fetch) {
   let url = new URL(value);
   // Every redirect is checked before requesting it; this endpoint is not a general URL proxy.
-  for (let hops = 0; url.hostname === "b23.tv"; hops++) {
+  for (let hops = 0; shortVideoHosts.has(url.hostname); hops++) {
     if (hops >= 4 || !isBilibiliVideoUrl(url.href)) throw new Error("Invalid video redirect");
     const response = await request(url.href, { redirect: "manual", signal: AbortSignal.timeout(5000) });
     await response.body?.cancel();

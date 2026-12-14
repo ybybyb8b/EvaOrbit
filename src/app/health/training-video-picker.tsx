@@ -14,13 +14,13 @@ import styles from "./training-library.module.css";
 
 type CoverCache = Map<string, Promise<string | undefined>>;
 
-function VideoCover({ url, cache }: { url: string; cache: CoverCache }) {
+function VideoCover({ url, custom, cache }: { url: string; custom?: string; cache: CoverCache }) {
   const { read } = useHealthData();
   const preview = useFormPreview();
   const target = useRef<HTMLSpanElement>(null);
   const [cover, setCover] = useState<string>();
   useEffect(() => {
-    if (!target.current || preview || !isBilibiliVideoUrl(url)) return;
+    if (!target.current || custom || preview || !isBilibiliVideoUrl(url)) return;
     let active = true;
     const load = async () => {
       let pending = cache.get(url);
@@ -46,11 +46,11 @@ function VideoCover({ url, cache }: { url: string; cache: CoverCache }) {
     if (observer) observer.observe(target.current);
     else void load();
     return () => { active = false; observer?.disconnect(); };
-  }, [url, cache, preview, read]);
+  }, [url, custom, cache, preview, read]);
 
   return <span className={styles.videoCover} ref={target} aria-hidden="true">
     <Icon name="media" variant="stroke" />
-    {cover && <img src={cover} alt="" width={320} height={180} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setCover(undefined)} />}
+    {(custom || cover) && <img src={custom || cover} alt="" width={320} height={180} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setCover(undefined)} />}
   </span>;
 }
 
@@ -81,7 +81,7 @@ export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit,onManag
         const added=occupied.has(video.url);
         const checked=picked.some(item=>item.url===video.url);
         const caption=<span className={styles.videoCaption}><strong>{video.title}</strong><small>{[video.teacher||(!video.group?(english?"Saved finds":"随手收藏"):""),added?(english?"Already added":"已加入"):""].filter(Boolean).join(" · ")}</small></span>;
-        const cover = <VideoCover url={video.url} cache={covers.current} />;
+        const cover = <VideoCover url={video.url} custom={video.coverImage} cache={covers.current} />;
         return onAdd?<label className={`training-picker-row ${styles.videoChoice}`} key={video.url}><input type="checkbox" checked={added||checked} disabled={added||(!checked&&picked.length>=capacity)} onChange={()=>setSelected(checked?picked.filter(item=>item.url!==video.url):[...picked,video])}/>{cover}{caption}<Icon name="check"/></label>
           :<button type="button" className={`training-log-main ${styles.videoCard}`} key={video.url} onClick={()=>onEdit?.(video)}>{cover}{caption}</button>;
       })}

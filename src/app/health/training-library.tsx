@@ -27,8 +27,8 @@ type SavedExercise = Extract<TrainingLibraryItem, { kind: "exercise" }>;
 function actionChoice(item:Extract<TrainingLibraryItem,{kind:"exercise"}>) {
   return {name:item.name,sets:null,target:"",phase:item.exercise.phase,image:item.exercise.image,libraryId:item.id};
 }
-const exerciseImageMaxBytes=12*1024*1024;
-async function readExerciseImage(file:File) {
+const libraryImageMaxBytes=12*1024*1024;
+async function readLibraryImage(file:File) {
   const image=await createImageBitmap(file);
   try {
     const canvas=document.createElement("canvas");
@@ -253,7 +253,15 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
     if(!file)return;
     const request=++imageRequest.current;
     setImageBusy(true);setImageError("");
-    try{const image=await readExerciseImage(file);if(request===imageRequest.current)setEditing(current=>current?.input.kind==="exercise"?{...current,input:{...current.input,exercise:{...current.input.exercise,image}}}:current);}
+    try {
+      const image=await readLibraryImage(file);
+      if(request===imageRequest.current)setEditing(current=>{
+        if(!current)return current;
+        const {input}=current;
+        if(input.kind==="exercise")return {...current,input:{...input,exercise:{...input.exercise,image}}};
+        return input.course.videoEntry?{...current,input:{...input,course:{...input.course,coverImage:image}}}:current;
+      });
+    }
     catch{if(request===imageRequest.current)setImageError(t("Could not prepare this image. Try a different JPG, PNG or WebP.","无法处理这张图，换一张 JPG、PNG 或 WebP 试试。"));}
     finally{if(request===imageRequest.current)setImageBusy(false);}
   }
@@ -358,7 +366,7 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
         </div>
         <div className={styles.imageReference}>
         <ImageUploadField title={t("Reference photo · Optional","参考图 · 可选")} source={exercise.image}
-          maxBytes={exerciseImageMaxBytes} disabled={busy||preview} busy={imageBusy} error={imageError}
+          maxBytes={libraryImageMaxBytes} disabled={busy||preview} busy={imageBusy} error={imageError}
           onSelect={file=>void pickImage(file)} removeLabel={t("Remove photo","移除参考图")}
           onRemove={exercise.image?()=>{setImageExpanded(false);setImageError("");change({...draft,exercise:{...exercise,image:undefined}});}:undefined}/>
         {exercise.image&&<button type="button" className="text-button" aria-expanded={imageExpanded} onClick={()=>setImageExpanded(value=>!value)}>{imageExpanded?t("Shrink reference photo","缩小参考图"):t("Enlarge reference photo","放大参考图")}</button>}
@@ -369,6 +377,10 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
         <TrainingVideoField url={course.videos[0]?.url ?? ""} title={course.videos[0]?.title} label={t("Video link","视频链接")}
           onChange={(url,title)=>setEditing(current=>current?.input.kind==="course"?{...current,input:{...current.input,name:current.input.name||title?.slice(0,120)||"",course:{...current.input.course,videos:[{url,title:title??(current.input.course.videos[0]?.url===url?current.input.course.videos[0]?.title:undefined)}]}}}:current)}
           onResolved={(source,title)=>setEditing(current=>current?.input.kind==="course"&&current.input.course.videos[0]?.url===source&&!current.input.course.videos[0]?.title?{...current,input:{...current.input,name:current.input.name||title.slice(0,120),course:{...current.input.course,videos:[{url:source,title}]}}}:current)} />
+        <ImageUploadField title={t("Custom cover","自定义封面")} source={course.coverImage} shape="landscape"
+          maxBytes={libraryImageMaxBytes} disabled={busy||preview} busy={imageBusy} error={imageError}
+          onSelect={file=>void pickImage(file)} removeLabel={t("Remove custom cover","移除自定义封面")}
+          onRemove={course.coverImage?()=>{setImageError("");changeCourse(value=>({...value,coverImage:undefined}));}:undefined}/>
         <div className="field"><span>{t("Teacher · Optional","老师 · 可选")}</span><SuggestedInput suggestionLabel={t("Teacher · Optional","老师 · 可选")} recommendationStyle="list" suggestions={teachers.map(teacher=>teacher.name)} maxLength={120} value={course.teacher} onValueChange={teacher=>changeCourse(value=>({...value,teacher,regularTeacher:teachers.some(group=>group.key===trainingLibraryNameKey(teacher)&&group.regular),videos:value.videos.map(video=>({...video,teacher:undefined}))}))} /></div>
       </>}
       {draft.kind==="course" && course && !isVideo && <>

@@ -18,6 +18,23 @@ const { parseNewTrainingLog }=await import("../src/lib/validation.ts");
 const { normalizeBackupRowForSqlite,sanitizeExportRow,toSqliteValue }=await import("../src/lib/data-backup.ts");
 const exercise=parseTrainingLibraryItem({kind:"exercise",name:" Plank ",exercise:{sets:3,target:"30s"}});
 const course=parseTrainingLibraryItem({kind:"course",name:"Core flow",course:{trainingType:"strength",teacher:"Anna",durationMinutes:12,bodyParts:["核心"],exercises:[{id:"first",name:"Plank",sets:3,target:"30s"}],videos:[{url:"https://example.test/video",title:"Follow along"}]}});
+test("custom video cover round-trips through storage and stays out of copied workouts", async () => {
+  const coverImage="data:image/png;base64,iVBORw0KGgo=";
+  const entry={kind:"course",name:"Video cover canary",course:{...course.course,videoEntry:true,coverImage,videos:[{url:"https://bili2233.cn/fQxReoK"}]}};
+  assert.throws(()=>parseTrainingLibraryItem({...entry,course:{...entry.course,coverImage:"https://example.test/unsafe.png"}}));
+  assert.throws(()=>parseTrainingLibraryItem({...entry,course:{...entry.course,coverImage:"data:image/png;base64,"+"A".repeat(120000)}}));
+  const repo=await getRepository();
+  const saved=await repo.saveTrainingLibraryItem(null,parseTrainingLibraryItem(entry));
+  try {
+    const item=(await repo.listTrainingLibrary()).find(row=>row.id===saved.id);
+    const [video]=libraryVideos([item]);
+    assert.equal(video.coverImage,coverImage);
+    assert.equal(appendTrainingVideos([], [video])[0].coverImage,undefined);
+    const cleared=await repo.saveTrainingLibraryItem(saved.id,parseTrainingLibraryItem({...entry,course:{...entry.course,coverImage:undefined}}));
+    assert.equal(libraryVideos([cleared])[0].coverImage,undefined);
+  } finally {await repo.deleteTrainingLibraryItem(saved.id);}
+});
+
 test("validates video-only courses, exercise limits and safe links",()=>{
   const videoOnly=parseTrainingLibraryItem({kind:"course",name:"Stretch",course:{videos:[{url:"https://example.test/stretch"}]}});
   assert.deepEqual(videoOnly.course.bodyParts,[]);

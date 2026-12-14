@@ -16,6 +16,17 @@ test("share text, safe redirects, part titles and snapshots work without changin
   };
   assert.deepEqual(await resolveTrainingVideo("https://b23.tv/abc", request), { url, title: "核心训练 · P2 拉伸", cover: "https://i2.hdslb.com/bfs/archive/abc123.jpg@320w_180h_1c.webp" });
   assert.equal(calls.length, 2);
+  const short = "https://bili2233.cn/fQxReoK";
+  assert.equal(isBilibiliVideoUrl(short), true);
+  assert.equal(isBilibiliVideoUrl("https://bili2233.cn.example.com/a"), false);
+  assert.deepEqual(trainingVideoInput(`【跟练分享】 ${short}`), { url: short, title: "跟练分享" });
+  calls.length = 0;
+  assert.equal((await resolveTrainingVideo(short, request)).url, url);
+  assert.equal(calls[0], short);
+  await assert.rejects(resolveTrainingVideo(short, async input => {
+    assert.equal(String(input), short);
+    return new Response(null, { status: 302, headers: { location: "https://169.254.169.254/private" } });
+  }));
   let redirects = 0;
   await assert.rejects(resolveTrainingVideo("https://b23.tv/abc", async () => { redirects++; return new Response(null, { status: 302, headers: { location: "https://127.0.0.1/private" } }); }));
   assert.equal(redirects, 1);

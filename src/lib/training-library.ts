@@ -11,6 +11,7 @@ export type TrainingCourseTemplate = {
   exercises: TrainingExercise[];
   videos: TrainingVideoRef[];
   videoEntry?: true;
+  coverImage?: string;
   teacherEntry?: true;
   regularTeacher?: boolean;
 };
@@ -26,6 +27,12 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+function libraryImage(value: unknown, label: string): string | undefined {
+  if (value === undefined) return;
+  if (typeof value !== "string" || value.length > 120000 || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) throw new ValidationError(label + "格式不正确或过大");
+  return value;
+}
+
 export function parseTrainingLibraryItem(value: unknown): TrainingLibraryInput {
   const item = object(value);
   if (typeof item.name !== "string" || !item.name.trim() || item.name.trim().length > 120) throw new ValidationError("名称须为 1–120 个字符");
@@ -33,8 +40,7 @@ export function parseTrainingLibraryItem(value: unknown): TrainingLibraryInput {
   if (item.kind === "exercise") {
     const exercise = object(item.exercise ?? {});
     const {sets,target,phase} = parseTrainingExercises([{ ...exercise, id: "exercise", name }])[0];
-    const image=exercise.image;
-    if(image!==undefined && (typeof image!=="string" || image.length>120000 || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image))) throw new ValidationError("动作参考图格式不正确或过大");
+    const image=libraryImage(exercise.image,"动作参考图");
     return { kind: "exercise", name, exercise: { sets, target, phase, ...(image?{image}:{}) } };
   }
   if (item.kind !== "course") throw new ValidationError("请选择动作或课程");
@@ -53,11 +59,12 @@ export function parseTrainingLibraryItem(value: unknown): TrainingLibraryInput {
   });
   if (fields.durationMinutes !== null && !Number.isInteger(fields.durationMinutes)) throw new ValidationError("课程时长须为整数分钟");
   if ((fields.trainingContent?.length ?? 0) > 2500) throw new ValidationError("课程说明最多 2500 个字符");
+  const coverImage=course.videoEntry===true?libraryImage(course.coverImage,"视频封面"):undefined;
   const details = parseTrainingSessionDetails({ plan: null, exercises: course.exercises ?? [], videos: course.videos ?? [] })!;
   const exercises = details.exercises.map(({id,name,sets,target,phase}) => ({id,name,sets,target,phase}));
   const videos = [...new Map(details.videos.map(({url,title,teacher}) => [url,{url,...(title?{title}:{}),...(teacher?{teacher}:{})}])).values()];
   if (course.videoEntry === true && videos.length !== 1) throw new ValidationError("每条视频收藏须填一个有效视频链接");
-  return { kind:"course", name, course: { trainingType: fields.trainingType ?? null, bodyParts: fields.bodyParts ?? [], durationMinutes: fields.durationMinutes ?? null, teacher: fields.teacher ?? "", notes: fields.trainingContent ?? "", exercises, videos, ...(course.videoEntry===true ? { videoEntry:true,regularTeacher:course.regularTeacher===true && Boolean(fields.teacher) } : {}) } };
+  return { kind:"course", name, course: { trainingType: fields.trainingType ?? null, bodyParts: fields.bodyParts ?? [], durationMinutes: fields.durationMinutes ?? null, teacher: fields.teacher ?? "", notes: fields.trainingContent ?? "", exercises, videos, ...(course.videoEntry===true ? { videoEntry:true,regularTeacher:course.regularTeacher===true && Boolean(fields.teacher),...(coverImage?{coverImage}:{}) } : {}) } };
 }
 
 export function searchTrainingLibrary(items: TrainingLibraryItem[], kind: TrainingLibraryInput["kind"], query: string) {
@@ -75,7 +82,7 @@ export function trainingCourseFromLog(log: TrainingLog): TrainingLibraryInput {
   } };
 }
 
-export type LibraryVideo = TrainingVideoRef & { title: string; group: string; entryId?: number };
+export type LibraryVideo = TrainingVideoRef & { title: string; group: string; entryId?: number; coverImage?: string };
 export const libraryVideoKey = (url:string) => trainingVideoInput(url).url;
 export const trainingLibraryStorageKey=(item:TrainingLibraryInput)=>item.kind==="course"&&item.course.videoEntry
   ? `video:${libraryVideoKey(item.course.videos[0].url)}` : item.kind==="course"&&item.course.teacherEntry
@@ -95,7 +102,7 @@ export function libraryVideos(items: TrainingLibraryItem[]): LibraryVideo[] {
       const url=libraryVideoKey(video.url);
       if(byUrl.has(url))return;
       const teacher=video.teacher||item.course.teacher;
-      byUrl.set(url,{url,title:video.title || (item.course.videos.length>1?`${item.name} · ${index+1}`:item.name),...(teacher?{teacher}:{}),group:regular.has(trainingLibraryNameKey(teacher))?trainingLibraryNameKey(teacher):"",...(item.course.videoEntry?{entryId:item.id}:{})});
+      byUrl.set(url,{url,title:video.title || (item.course.videos.length>1?`${item.name} · ${index+1}`:item.name),...(teacher?{teacher}:{}),group:regular.has(trainingLibraryNameKey(teacher))?trainingLibraryNameKey(teacher):"",...(item.course.videoEntry?{entryId:item.id,...(item.course.coverImage?{coverImage:item.course.coverImage}:{})}:{})});
     });
   }
   return [...byUrl.values()];
