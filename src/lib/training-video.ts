@@ -37,6 +37,26 @@ export function trainingVideoCover(value: unknown): string | undefined {
   } catch { return; }
 }
 
+
+// The bookmark runs only on a public Bilibili video page. The draft travels
+// in a fragment, never in EvaOrbit server logs or a third-party request.
+export function trainingVideoBookmark(origin: string) {
+  const destination = new URL("/health?view=training-library", origin);
+  return `javascript:(()=>{const u=new URL(location.href);if(u.protocol!=="https:"||!["www.bilibili.com","bilibili.com","m.bilibili.com"].includes(u.hostname)||!/^\\/video\\/(?:BV[a-z0-9]{10}|av[0-9]+)(?:\\/|$)/i.test(u.pathname)){alert("请先打开 B 站视频页 / Open a Bilibili video first.");return}const meta=k=>document.querySelector('meta[property="'+k+'"]')?.content||"";const d=new URL(${JSON.stringify(destination.href)});const p=u.searchParams.get("p");const video=new URL("https://www.bilibili.com"+u.pathname);if(p&&/^\\d+$/.test(p))video.searchParams.set("p",p);d.hash=new URLSearchParams({eoVideo:video.href,title:(meta("og:title")||document.title).replace(/_哔哩哔哩_bilibili$/i,"").trim().slice(0,300),cover:meta("og:image").slice(0,500)}).toString();location.assign(d.href)})()`;
+}
+
+export function readTrainingVideoBookmark(hash: string) {
+  if (!hash.startsWith("#eoVideo=") || hash.length > 6000) return;
+  const params = new URLSearchParams(hash.slice(1));
+  const input = params.get("eoVideo") ?? "";
+  if (input.length > 1000 || !isBilibiliVideoUrl(input)) return;
+  const source = new URL(input);
+  if (shortVideoHosts.has(source.hostname)) return;
+  const url = trainingVideoInput(source.href).url;
+  const title = params.get("title")?.trim().slice(0, 300) || "";
+  const cover = trainingVideoCover(params.get("cover")?.replace(/@[^/?#]+(?=[?#]|$)/, ""));
+  return { url, title, cover };
+}
 export async function resolveTrainingVideo(value: string, request: typeof fetch = fetch) {
   let url = new URL(value);
   // Every redirect is checked before requesting it; this endpoint is not a general URL proxy.
@@ -90,5 +110,7 @@ export async function importTrainingVideoCover(cover: string, request: typeof fe
   } finally { await reader.cancel().catch(() => undefined); }
   if (size < 12 || String.fromCharCode(...bytes.subarray(0, 4)) !== "RIFF" ||
     String.fromCharCode(...bytes.subarray(8, 12)) !== "WEBP") throw new Error("Invalid cover");
-  return "data:image/webp;base64," + Buffer.from(bytes.subarray(0, size)).toString("base64");
+  let binary = "";
+  for (let index = 0; index < size; index += 8192) binary += String.fromCharCode(...bytes.subarray(index, Math.min(size, index + 8192)));
+  return "data:image/webp;base64," + btoa(binary);
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Disclosure } from "@/components/disclosure";
 import { FormSheet } from "@/components/form-sheet";
 import { useFormPreview } from "@/components/form-preview";
@@ -12,7 +12,7 @@ import { ImageUploadField } from "@/components/image-upload-field";
 import { ErrorNotice } from "@/components/error-notice";
 import { Icon } from "@/components/icons";
 import { searchTrainingLibrary, parseTrainingLibraryItem, trainingCourseFromLog, trainingLibraryNameKey, libraryVideos, type LibraryVideo, type TrainingLibraryInput, type TrainingLibraryItem } from "@/lib/training-library";
-import { isBilibiliVideoUrl } from "@/lib/training-video";
+import { importTrainingVideoCover, isBilibiliVideoUrl, readTrainingVideoBookmark, trainingVideoBookmark } from "@/lib/training-video";
 import { reuseTrainingExercises } from "@/lib/training-session";
 import { TRAINING_BODY_PARTS, type TrainingInputSuggestions, type TrainingExerciseLog, type TrainingExercisePreset, type TrainingLog, type TrainingType, type TrainingVideoRef } from "@/lib/types";
 import { dateInEvaOrbit } from "@/lib/time";
@@ -212,12 +212,13 @@ export function TrainingLibraryPicker({onSelect, exercises, onExercises, videos,
 
 export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:TrainingInputSuggestions;history?:TrainingLog[]}) {
   const library = useLibrary(true);
-  const {read} = useHealthData();
+  const {read,local} = useHealthData();
   const preview = useFormPreview();
   const {english} = useLocale();
   const t=(en:string,zh:string)=>english?en:zh;
   const [kind,setKind] = useState<LibraryKind>("video");
   const [editing,setEditing] = useState<{ id:number|null; input:TrainingLibraryInput }|null>(null);
+  const [bookmarkStatus,setBookmarkStatus]=useState<"copied"|"failed"|null>(null);
   const [viewingExercise,setViewingExercise] = useState<SavedExercise | null>(null);
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
@@ -247,7 +248,36 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
     setEditing(current=>current?.input.kind==="course" ? {...current,input:{...current.input,course:transform(current.input.course)}} : current);
   }
   function change(input:TrainingLibraryInput) { setEditing(current=>current?{...current,input}:null); }
-  function open(input:TrainingLibraryInput,id:number|null=null,previousUrl?:string) {setOriginalVideo({url:previousUrl??(id!==null&&input.kind==="course"?input.course.videos[0]?.url??"":""),cover:input.kind==="course"?input.course.sourceCoverImage:undefined});imageRequest.current++;setImageBusy(false);setImageExpanded(false);setImageError("");setCoverSettled("");setError("");setEditing({id,input:structuredClone(input)});}
+  const open=useCallback((input:TrainingLibraryInput,id:number|null=null,previousUrl?:string)=>{setOriginalVideo({url:previousUrl??(id!==null&&input.kind==="course"?input.course.videos[0]?.url??"":""),cover:input.kind==="course"?input.course.sourceCoverImage:undefined});imageRequest.current++;setImageBusy(false);setImageExpanded(false);setImageError("");setCoverSettled("");setError("");setEditing({id,input:structuredClone(input)});},[]);
+  useEffect(()=>{
+    if(preview || !window.location.hash.startsWith("#eoVideo="))return;
+    const frame=requestAnimationFrame(()=>{
+      const bookmark=readTrainingVideoBookmark(window.location.hash);
+      window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);
+      if(!bookmark)return;
+      const draft=videoEntry({url:bookmark.url,title:bookmark.title,group:""});
+      open({...draft,course:{...draft.course,videos:[{url:bookmark.url,title:bookmark.title}]}},null,bookmark.url);
+      if(!bookmark.cover)return;
+      const current=++imageRequest.current;
+      setImageBusy(true);
+      void importTrainingVideoCover(bookmark.cover,(url,init)=>fetch(url,{...init,credentials:"omit",referrerPolicy:"no-referrer"}))
+        .then(image=>{
+          if(imageRequest.current!==current)return;
+          setOriginalVideo(previous=>previous.url===bookmark.url?{...previous,cover:image}:previous);
+          setEditing(previous=>previous?.id===null&&previous.input.kind==="course"&&previous.input.course.videos[0]?.url===bookmark.url
+            ?{...previous,input:{...previous.input,course:{...previous.input.course,sourceCoverImage:image}}}:previous);
+        })
+        .catch(()=>{
+          if(imageRequest.current===current) setImageError(english?"Cover unavailable. You can upload one manually.":"暂未导入封面，可以手动上传。");
+        })
+        .finally(()=>{if(imageRequest.current===current)setImageBusy(false);});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[open,preview,english]);
+  async function copyVideoBookmark() {
+    try { await navigator.clipboard.writeText(trainingVideoBookmark(window.location.origin));setBookmarkStatus("copied"); }
+    catch {setBookmarkStatus("failed");}
+  }
   function openVideo(video:LibraryVideo) {
     const saved=library.items.find(item=>item.id===video.entryId);
     if(saved)open(saved,saved.id);else open(videoEntry(video),null,video.url);
@@ -328,6 +358,12 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
   }
   const management = <section className={`health-section vintage-recessed-fields ${styles.management}`} aria-label={t("Training library templates","训练库模板")}>
     <LibraryList data={library} kind={kind} setKind={setKind} onSelect={item=>open(item,item.id)} onExerciseImage={setViewingExercise} onVideoEdit={openVideo} onManageTeachers={!preview&&!library.loading&&!library.error?()=>{setError("");savedTeacherIds.current.clear();setTeacherGroup(true);setTeacherDraft(teachers);}:undefined} addDisabled={preview} onAdd={kind==="course"?undefined:phase=>open(kind==="exercise"?emptyExercise(phase):videoEntry())} />
+    {!local && !preview && kind==="video" && <>
+      <button type="button" className="text-button" onClick={()=>void copyVideoBookmark()}>{t("Copy Bilibili import bookmark","复制 B 站导入书签")}</button>
+      {bookmarkStatus&&<span role="status" className="training-plan-hint">{bookmarkStatus==="copied"
+        ?t("Copied. Create a browser bookmark named Save to EvaOrbit and paste into its URL field.","已复制。新建书签「存到 EvaOrbit」，粘贴到网址栏。")
+        :t("Could not copy. Check browser clipboard permission.","无法复制，请检查浏览器剪贴板权限。")}</span>}
+    </>}
     {!preview && !library.loading && !library.error && kind==="course"&&historicalCourses.length>0 && <Disclosure className="training-flat-picker" title={t("Save from training history","从训练历史存入")}>
       <div className="training-workout-options">
         {historicalCourses.map(item=><button key={item.id} type="button" className="training-picker-row" onClick={()=>open(trainingCourseFromLog(item))}><span className={styles.itemCopy}><strong>{item.course}</strong><small>{[dateInEvaOrbit(new Date(item.occurredAt)),item.teacher,item.durationMinutes ? t(`${item.durationMinutes} min`,`${item.durationMinutes} 分钟`) : ""].filter(Boolean).join(" · ")}</small></span></button>)}

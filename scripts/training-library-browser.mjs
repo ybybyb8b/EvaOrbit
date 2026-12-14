@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
+import {trainingVideoBookmark} from "../src/lib/training-video.ts";
 import {createServer} from "node:http";
 import {createRequire} from "node:module";
 const resolveVite = createRequire(createRequire(import.meta.url).resolve("vite/package.json"));
@@ -26,7 +27,7 @@ import {trainingTemplate} from "../../src/lib/training-plan";
 const suggestions={teachers:["Anna"],courses:["Pull day"],exercises:["Dumbbell row"],presets:[],exercisePresets:[{name:"平板支撑",sets:3,target:"30 秒"},{name:"肩部热身",sets:2,target:"15 秒",phase:"warmup"},{name:"哑铃划船",sets:3,target:"单侧 · 10 次",phase:"training"}]};
 const history=[{id:71,course:"历史跟练",teacher:"历史教练",occurredAt:"2026-12-08T10:00:00Z",trainingType:"strength",durationMinutes:18,bodyParts:["核心"],trainingContent:"历史课程说明",sessionDetails:{exercises:[{id:"history-a",name:"历史侧撑",sets:3,target:"15 秒",phase:"warmup",completed:true,completedSets:3}],videos:[{url:"https://example.test/history",title:"历史视频",completed:true}]}}];
 function App(){
- const [view,setView]=useState("");
+ const [view,setView]=useState(location.pathname==="/health"?"library":"");
  const close=()=>setView("");
  return <LocaleController localOnly><HealthDataProvider read={fetch} Link={props=><a {...props}/>}><main className="page" style={{padding:16}}>
  <div id="fixture-controls"><button type="button" onClick={()=>setView("library")}>打开训练库</button> <button type="button" onClick={()=>setView("log")}>临时训练</button> <button type="button" onClick={()=>setView("plan")}>查看计划</button> <button type="button" onClick={()=>setView("compact")}>预览动作卡</button></div>
@@ -43,7 +44,7 @@ await build({entryPoints:[path.join(directory,"fixture.tsx")],outfile:path.join(
 const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><div id="root"></div><script defer src="/app.js"></script>';
 const server=createServer(async(req,res)=>{
  const route=new URL(req.url??"/","http://localhost").pathname;
- if(route==="/"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end(html);return;}
+ if(route==="/"||route==="/health"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end(html);return;}
  const entry=route==="/app.js"||route==="/app.css"||route.startsWith("/fixture-assets/");
  const asset=route.startsWith("/fonts/")||route.startsWith("/icons/")||route.startsWith("/textures/")||route==="/eva-home-cat.png";
  if(!entry&&!asset){res.writeHead(404);res.end();return;}
@@ -642,6 +643,37 @@ try {
  await removeTemplate.click();
  await dialog.waitFor({state:"detached"});
  assert(!rows.some(row=>row.name==="另一支跟练"));
+ const sourcePage="https://www.bilibili.com/video/BV1PeLm6JEFw/?p=2&share_source=copy";
+ const coverUrl="https://i2.hdslb.com/bfs/archive/bookmark.jpg";
+ await page.route("https://www.bilibili.com/video/**", route=>route.fulfill({contentType:"text/html",body:
+   '<meta property="og:title" content="Imported workout"><meta property="og:image" content="'+coverUrl+'@1200w_630h">'}));
+ let bookmarkCoverCalls=0;
+ await page.route("https://i2.hdslb.com/bfs/archive/bookmark.jpg@320w_180h_1c.webp", route=>{
+   bookmarkCoverCalls++;
+   return route.fulfill({contentType:"image/webp",headers:{"Access-Control-Allow-Origin":"*"},body:Buffer.from(autoCover.split(",")[1],"base64")});
+ });
+ const metadataBefore=metadataRequests.length, writesBefore=writes;
+ await page.goto(sourcePage);
+ await Promise.all([
+   page.waitForURL(url=>url.pathname==="/health"&&url.searchParams.get("view")==="training-library"),
+   page.evaluate(bookmark=>{location.href=bookmark;},trainingVideoBookmark("http://127.0.0.1:"+port)),
+ ]);
+ await waitForSheet();
+ assert.equal(await dialog.getByRole("textbox",{name:"名称",exact:true}).inputValue(),"Imported workout");
+ assert.equal(await dialog.getByRole("textbox",{name:"视频链接",exact:true}).inputValue(),"https://www.bilibili.com/video/BV1PeLm6JEFw/?p=2");
+ await dialog.locator('img[src^="data:image/webp;base64,"]').waitFor();
+ assert.equal(new URL(page.url()).hash,"");
+ assert.equal(writes,writesBefore,"A bookmark only prefills until explicitly saved");
+ await button("保存模板",dialog).click();
+ await dialog.waitFor({state:"detached"});
+ const bookmarkVideo=rows.find(row=>row.name==="Imported workout");
+ assert.equal(bookmarkVideo.course.sourceCoverImage,autoCover);
+ await page.reload();
+ await management.getByText("Imported workout",{exact:true}).click();
+ await waitForSheet();
+ await dialog.locator('img[src^="data:image/webp;base64,"]').waitFor();
+ assert.equal(bookmarkCoverCalls,1,"Already stored, do not re-fetch when editing");
+ assert.equal(metadataRequests.length,metadataBefore);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({pass:true,historyImport:true,search:true,temporaryTraining:true,plannedDay:true,copyIsolation:true,batchAcrossSearch:true,replacedCourses:true,videoShareAndBlank:true,zeroSilentType:true,output}));
 } catch(error) {
