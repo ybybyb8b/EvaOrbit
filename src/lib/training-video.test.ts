@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isBilibiliVideoUrl, resolveTrainingVideo, trainingVideoCover, trainingVideoInput } from "./training-video.ts";
+import { importTrainingVideoCover, isBilibiliVideoUrl, resolveTrainingVideo, trainingVideoCover, trainingVideoInput } from "./training-video.ts";
 import { parseTrainingPlanWrite, trainingDayDraft, trainingTemplate } from "./training-plan.ts";
 import { parseTrainingSessionDetails } from "./validation.ts";
 
@@ -47,4 +47,19 @@ test("share text, safe redirects, part titles and snapshots work without changin
 test("training video covers only use HTTPS Bilibili artwork", () => {
   assert.equal(trainingVideoCover("//i0.hdslb.com/bfs/archive/cover123.png#discard"), "https://i0.hdslb.com/bfs/archive/cover123.png@320w_180h_1c.webp");
   for (const value of [undefined, "https://i0.hdslb.com.evil.com/bfs/archive/a.jpg", "https://i0.hdslb.com:8100/bfs/archive/a.jpg", "https://i0.hdslb.com/private/a.jpg", "https://user@i0.hdslb.com/bfs/archive/a.jpg", "ftp://i0.hdslb.com/bfs/archive/a.jpg"]) assert.equal(trainingVideoCover(value), undefined);
+});
+
+
+test("cover import accepts only a bounded Bilibili thumbnail", async () => {
+  const cover = "https://i2.hdslb.com/bfs/archive/a.jpg@320w_180h_1c.webp";
+  const image = "UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAkAAUAmJYgAA3AA/vNLN/9qflZ7vuAAAA==";
+  const bytes = Uint8Array.from(Buffer.from(image,"base64"));
+  assert.equal(await importTrainingVideoCover(cover,async(url,init)=>{
+    assert.equal(url,cover);
+    assert.equal(init?.redirect,"error");
+    return new Response(bytes);
+  }),"data:image/webp;base64,"+image);
+  await assert.rejects(importTrainingVideoCover("https://example.test/a.webp",async()=>{assert.fail("Unexpected request");}));
+  await assert.rejects(importTrainingVideoCover(cover,async()=>new Response(new Uint8Array(90_000))),/too large/);
+  await assert.rejects(importTrainingVideoCover(cover,async()=>new Response("not webp")),/Invalid cover/);
 });

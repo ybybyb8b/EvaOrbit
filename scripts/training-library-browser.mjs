@@ -67,17 +67,22 @@ try {
  const errors=[]; page.on("pageerror",error=>{errors.push(String(error));console.error(error.stack);});
  page.on("console",message=>{if(message.type()==="error")console.error(message.text())});
  const rows=[{id:1,kind:"course",name:"核心跟练",course:{trainingType:"strength",bodyParts:["核心"],durationMinutes:12,teacher:"Anna",notes:"一组短练习",exercises:[{id:"template-plank",name:"前臂平板支撑",sets:3,target:"30 秒"}],videos:[{url:"https://example.test/core",title:"跟练视频"}]}}];
- const coverUrl="https://i2.hdslb.com/bfs/archive/cover123.jpg@320w_180h_1c.webp";
+ const autoCover="data:image/webp;base64,UklGRiwAAABXRUJQVlA4ICAAAAAwAQCdASoQAAkAAUAmJYgAA3AA/vNLN/9qflZ7vuAAAA==";
+ const changedVideoUrl="https://bili2233.cn/changed";
+ const addedVideoUrl="https://b23.tv/newvideo";
  const videoUrl="https://bili2233.cn/fQxReoK";
  const videoTitle="30 分钟站立有氧跟练 · 全身训练、低冲击无跳跃";
- const fixtureVideo={id:804,kind:"course",name:videoTitle,course:{...rows[0].course,teacher:"Eleni Fit",regularTeacher:true,notes:"",exercises:[],videos:[{url:videoUrl}],videoEntry:true}};
- let coverReads=0;
- await page.route(coverUrl,async route=>route.fulfill({body:process.env.EVAORBIT_VIDEO_PREVIEW_COVER ? await fs.readFile(process.env.EVAORBIT_VIDEO_PREVIEW_COVER) : Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAFUlEQVQYlWNYtWgLSYhhVMOiwRBKABqhIBB0kVQ6AAAAAElFTkSuQmCC","base64"),contentType:process.env.EVAORBIT_VIDEO_PREVIEW_COVER ? "image/webp" : "image/png"}));
+ const fixtureVideo={id:804,kind:"course",name:videoTitle,course:{...rows[0].course,teacher:"Eleni Fit",regularTeacher:true,notes:"",exercises:[],videos:[{url:videoUrl}],videoEntry:true,sourceCoverImage:autoCover}};
+ const metadataRequests=[];
  let lastLog,lastPlan, writes=0;
  await page.route("**/api/**",async route=>{
    const req=route.request(),url=new URL(req.url()),method=req.method();
    const json=value=>route.fulfill({json:value});
-   if(url.pathname==="/api/health/training/video"&&url.searchParams.get("url")===videoUrl){coverReads++;return json({url:videoUrl,title:videoTitle,cover:coverUrl});}
+   if(url.pathname==="/api/health/training/video"&&[videoUrl,changedVideoUrl,addedVideoUrl].includes(url.searchParams.get("url"))){
+     const link=url.searchParams.get("url"), skipTitle=url.searchParams.get("skipTitle")==="1";
+     metadataRequests.push({link,skipTitle});
+     return json({url:link,...(!skipTitle?{title:"新视频自动标题"}:{}),...(url.searchParams.get("importCover")==="1"?{coverImage:autoCover}:{})});
+   }
    if(url.pathname.endsWith("/suggestions"))return json({teachers:[],courses:[],presets:[]});
    if(url.pathname==="/api/health/training/library") {
      if(method==="GET")return json(rows);
@@ -124,7 +129,7 @@ try {
  assert.equal(await button("视频",tabs).getAttribute("aria-pressed"),"true");
  const video=button(/30 分钟站立有氧跟练/,management);
  await video.locator("img").waitFor();
- await page.waitForFunction(()=>[...document.images].some(img=>img.naturalWidth>0&&img.src.includes("cover123")));
+ await page.waitForFunction(()=>[...document.images].some(img=>img.naturalWidth>0&&img.src.startsWith("data:image/webp;")));
  const fallback=button(/跟练视频/,management);
  await fallback.waitFor();
  assert.equal(await fallback.locator("img").count(),0);
@@ -141,14 +146,13 @@ try {
  await video.waitFor();
  await button("全部",management).click();
  await video.waitFor();
- assert.equal(coverReads,1);
+ assert.deepEqual(metadataRequests,[]);
  await video.click();
  const coverDialog=page.getByRole("dialog");
  const linkInput=coverDialog.locator('input[type="url"]');
  assert.equal(await linkInput.inputValue(),videoUrl);
  assert(await linkInput.evaluate(input=>input.getBoundingClientRect().height>=44));
- await coverDialog.locator(".training-video-caption").filter({hasText:videoTitle}).waitFor();
- const coverField=coverDialog.getByRole("group",{name:"自定义封面"});
+ const coverField=coverDialog.getByRole("group",{name:"视频封面"});
  const coverInput=coverField.locator('input[type="file"]');
  await coverInput.setInputFiles({name:"cover.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAFUlEQVQYlWNYtWgLSYhhVMOiwRBKABqhIBB0kVQ6AAAAAElFTkSuQmCC","base64")});
  await button("更换图片",coverField).waitFor();
@@ -160,8 +164,31 @@ try {
  await button("移除自定义封面",coverDialog).click();
  await button("保存模板").click();
  await coverDialog.waitFor({state:"detached"});
- await video.locator('img[src*="cover123"]').waitFor();
+ await video.locator('img[src^="data:image/webp"]').waitFor();
+ assert.deepEqual(metadataRequests,[]);
+ await video.click();
+ await linkInput.fill(changedVideoUrl);
+ await coverField.locator('img[src^="data:image/webp"]').waitFor();
+ await button("保存模板").click();
+ await coverDialog.waitFor({state:"detached"});
+ assert.equal(rows.find(item=>item.id===fixtureVideo.id).course.videos[0].url,changedVideoUrl);
+ assert.equal(rows.find(item=>item.id===fixtureVideo.id).course.sourceCoverImage,autoCover);
+ assert.deepEqual(metadataRequests,[{link:changedVideoUrl,skipTitle:true}]);
+ await video.click();
+ await dismiss();
+ assert.deepEqual(metadataRequests,[{link:changedVideoUrl,skipTitle:true}]);
+ await button("新增视频",management).click();
+ await linkInput.fill(addedVideoUrl);
+ await coverField.locator('img[src^="data:image/webp"]').waitFor();
+ await button("保存模板").click();
+ await coverDialog.waitFor({state:"detached"});
+ await button(/新视频自动标题/,management).locator('img[src^="data:image/webp"]').waitFor();
+ const addedIndex=rows.findIndex(item=>item.name==="新视频自动标题");
+ assert.equal(rows[addedIndex].course.sourceCoverImage,autoCover);
+ assert.deepEqual(metadataRequests,[{link:changedVideoUrl,skipTitle:true},{link:addedVideoUrl,skipTitle:false}]);
+ rows.splice(addedIndex,1);
  rows.splice(rows.findIndex(item=>item.id===fixtureVideo.id),1);
+ const coverWrites=writes;
  await button("动作",management).click();
  const mainActions=management.getByRole("region",{name:"正式动作",exact:true});
  const phase=management.getByRole("group",{name:"动作分组"});
@@ -235,7 +262,7 @@ try {
  await button("保存模板",dialog).click();
  await button("热身",phase).click();
  await management.getByRole("region",{name:"热身",exact:true}).getByText("平板支撑",{exact:true}).waitFor();
- assert.equal(writes,3);
+ assert.equal(writes,coverWrites+1);
  await button("旧课程",management).click();
  const search=management.getByRole("searchbox",{name:"搜索训练库"});
  await search.fill("missing"); await management.getByText("找不到匹配的模板。").waitFor();
@@ -290,7 +317,7 @@ try {
  assert.equal(lastPlan.days[0].courseName,"核心跟练");
  assert.equal(lastPlan.days[0].exercises[0].sets,3);
  assert.equal(lastPlan.days[0].videoUrls[0],"https://example.test/core");
- assert.equal(writes,3);
+ assert.equal(writes,coverWrites+1);
  rows.push({id:11,kind:"course",name:"有氧跟练",course:{trainingType:"cardio",bodyParts:["腿"],durationMinutes:24,teacher:"Bea",notes:"跟练说明",exercises:[{id:"step",name:"踏步",sets:2,target:"1 分钟"}],videos:[{url:"https://example.test/step",title:"踏步视频"}]}},
    {id:13,kind:"exercise",name:"肩部热身",exercise:{sets:2,target:"15 秒",phase:"warmup"}},
    {id:14,kind:"exercise",name:"哑铃划船",exercise:{sets:3,target:"10 次",phase:"training"}},

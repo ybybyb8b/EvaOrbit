@@ -12,6 +12,7 @@ export type TrainingCourseTemplate = {
   videos: TrainingVideoRef[];
   videoEntry?: true;
   coverImage?: string;
+  sourceCoverImage?: string;
   teacherEntry?: true;
   regularTeacher?: boolean;
 };
@@ -60,11 +61,12 @@ export function parseTrainingLibraryItem(value: unknown): TrainingLibraryInput {
   if (fields.durationMinutes !== null && !Number.isInteger(fields.durationMinutes)) throw new ValidationError("课程时长须为整数分钟");
   if ((fields.trainingContent?.length ?? 0) > 2500) throw new ValidationError("课程说明最多 2500 个字符");
   const coverImage=course.videoEntry===true?libraryImage(course.coverImage,"视频封面"):undefined;
+  const sourceCoverImage=course.videoEntry===true?libraryImage(course.sourceCoverImage,"视频封面"):undefined;
   const details = parseTrainingSessionDetails({ plan: null, exercises: course.exercises ?? [], videos: course.videos ?? [] })!;
   const exercises = details.exercises.map(({id,name,sets,target,phase}) => ({id,name,sets,target,phase}));
   const videos = [...new Map(details.videos.map(({url,title,teacher}) => [url,{url,...(title?{title}:{}),...(teacher?{teacher}:{})}])).values()];
   if (course.videoEntry === true && videos.length !== 1) throw new ValidationError("每条视频收藏须填一个有效视频链接");
-  return { kind:"course", name, course: { trainingType: fields.trainingType ?? null, bodyParts: fields.bodyParts ?? [], durationMinutes: fields.durationMinutes ?? null, teacher: fields.teacher ?? "", notes: fields.trainingContent ?? "", exercises, videos, ...(course.videoEntry===true ? { videoEntry:true,regularTeacher:course.regularTeacher===true && Boolean(fields.teacher),...(coverImage?{coverImage}:{}) } : {}) } };
+  return { kind:"course", name, course: { trainingType: fields.trainingType ?? null, bodyParts: fields.bodyParts ?? [], durationMinutes: fields.durationMinutes ?? null, teacher: fields.teacher ?? "", notes: fields.trainingContent ?? "", exercises, videos, ...(course.videoEntry===true ? { videoEntry:true,regularTeacher:course.regularTeacher===true && Boolean(fields.teacher),...(coverImage?{coverImage}:{}),...(sourceCoverImage?{sourceCoverImage}:{}) } : {}) } };
 }
 
 export function searchTrainingLibrary(items: TrainingLibraryItem[], kind: TrainingLibraryInput["kind"], query: string) {
@@ -102,7 +104,7 @@ export function libraryVideos(items: TrainingLibraryItem[]): LibraryVideo[] {
       const url=libraryVideoKey(video.url);
       if(byUrl.has(url))return;
       const teacher=video.teacher||item.course.teacher;
-      byUrl.set(url,{url,title:video.title || (item.course.videos.length>1?`${item.name} · ${index+1}`:item.name),...(teacher?{teacher}:{}),group:regular.has(trainingLibraryNameKey(teacher))?trainingLibraryNameKey(teacher):"",...(item.course.videoEntry?{entryId:item.id,...(item.course.coverImage?{coverImage:item.course.coverImage}:{})}:{})});
+      byUrl.set(url,{url,title:video.title || (item.course.videos.length>1?`${item.name} · ${index+1}`:item.name),...(teacher?{teacher}:{}),group:regular.has(trainingLibraryNameKey(teacher))?trainingLibraryNameKey(teacher):"",...(item.course.videoEntry?{entryId:item.id,coverImage:item.course.coverImage??item.course.sourceCoverImage}:{})});
     });
   }
   return [...byUrl.values()];

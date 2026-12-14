@@ -12,6 +12,7 @@ import { ImageUploadField } from "@/components/image-upload-field";
 import { ErrorNotice } from "@/components/error-notice";
 import { Icon } from "@/components/icons";
 import { searchTrainingLibrary, parseTrainingLibraryItem, trainingCourseFromLog, trainingLibraryNameKey, libraryVideos, type LibraryVideo, type TrainingLibraryInput, type TrainingLibraryItem } from "@/lib/training-library";
+import { isBilibiliVideoUrl } from "@/lib/training-video";
 import { reuseTrainingExercises } from "@/lib/training-session";
 import { TRAINING_BODY_PARTS, type TrainingInputSuggestions, type TrainingExerciseLog, type TrainingExercisePreset, type TrainingLog, type TrainingType, type TrainingVideoRef } from "@/lib/types";
 import { dateInEvaOrbit } from "@/lib/time";
@@ -222,6 +223,8 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
   const [busy,setBusy] = useState(false);
   const [imageBusy,setImageBusy] = useState(false);
   const [imageError,setImageError] = useState("");
+  const [coverSettled,setCoverSettled]=useState("");
+  const [originalVideo,setOriginalVideo]=useState<{url:string;cover?:string}>({url:""});
   const [imageExpanded,setImageExpanded] = useState(false);
   const imageRequest=useRef(0);
   const lock=useRef(false);
@@ -244,10 +247,10 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
     setEditing(current=>current?.input.kind==="course" ? {...current,input:{...current.input,course:transform(current.input.course)}} : current);
   }
   function change(input:TrainingLibraryInput) { setEditing(current=>current?{...current,input}:null); }
-  function open(input:TrainingLibraryInput,id:number|null=null) {imageRequest.current++;setImageBusy(false);setImageExpanded(false);setImageError("");setError("");setEditing({id,input:structuredClone(input)});}
+  function open(input:TrainingLibraryInput,id:number|null=null,previousUrl?:string) {setOriginalVideo({url:previousUrl??(id!==null&&input.kind==="course"?input.course.videos[0]?.url??"":""),cover:input.kind==="course"?input.course.sourceCoverImage:undefined});imageRequest.current++;setImageBusy(false);setImageExpanded(false);setImageError("");setCoverSettled("");setError("");setEditing({id,input:structuredClone(input)});}
   function openVideo(video:LibraryVideo) {
     const saved=library.items.find(item=>item.id===video.entryId);
-    if(saved)open(saved,saved.id);else open(videoEntry(video));
+    if(saved)open(saved,saved.id);else open(videoEntry(video),null,video.url);
   }
   async function pickImage(file?:File) {
     if(!file)return;
@@ -276,9 +279,13 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
     } catch(e) {setError(e instanceof Error?e.message:t("Could not update training library.","训练库修改失败。"));}
     finally {lock.current=false;setBusy(false);}
   }
+  const draftVideo = editing?.input.kind==="course" && editing.input.course.videoEntry ? editing.input.course : undefined;
+  const draftVideoUrl = draftVideo?.videos[0]?.url ?? "";
+  const allowVideoLookup = draftVideoUrl !== originalVideo.url;
+  const coverPending = Boolean(draftVideo && allowVideoLookup && !draftVideo.coverImage && !draftVideo.sourceCoverImage && isBilibiliVideoUrl(draftVideoUrl) && coverSettled !== draftVideoUrl);
   function submit(event:FormEvent) {
     event.preventDefault();
-    if(!editing||imageBusy) return;
+    if(!editing||imageBusy||coverPending) return;
     try { void write(editing.id===null?"POST":"PATCH",editing.id,parseTrainingLibraryItem(editing.input.kind==="course" ? {...editing.input,course:{...editing.input.course,videos:editing.input.course.videos.filter(video=>video.url.trim()).map(({url,title,teacher})=>({url,...(title?.trim()?{title}:{}),...(teacher?.trim()?{teacher}:{})}))}} : editing.input)); }
     catch(e) {setError(e instanceof Error?e.message:t("Check the template fields.","检查模板中填写的内容。"));}
   }
@@ -355,7 +362,7 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
   const isVideo=Boolean(course?.videoEntry);
   const courseExercises=course?.exercises.map(item=>({...item,completed:false,completedSets:0})) ?? [];
   const savedExercises=library.items.flatMap(item=>item.kind==="exercise"?[actionChoice(item)]:[]);
-  return <>{management}<FormSheet key={editing.id??"new"} title={isVideo?(editing.id?t("Edit video","编辑视频"):t("New video","新增视频")):editing.id?t("Edit template","编辑模板"):draft.kind==="exercise"?t("New exercise","新增动作"):t("New course","新增课程")} onClose={()=>{imageRequest.current++;setImageBusy(false);setEditing(null);setError("");}} formId={formId} submitLabel={t("Save template","保存模板")} busy={busy} submitDisabled={preview||imageBusy}>
+  return <>{management}<FormSheet key={editing.id??"new"} title={isVideo?(editing.id?t("Edit video","编辑视频"):t("New video","新增视频")):editing.id?t("Edit template","编辑模板"):draft.kind==="exercise"?t("New exercise","新增动作"):t("New course","新增课程")} onClose={()=>{imageRequest.current++;setImageBusy(false);setEditing(null);setError("");}} formId={formId} submitLabel={t("Save template","保存模板")} busy={busy} submitDisabled={preview||imageBusy||coverPending}>
     <form id={formId} className="training-form vintage-recessed-fields" onSubmit={submit}>
       <label className="field"><span>{t("Name","名称")}</span><input required maxLength={120} value={draft.name} onChange={event=>change({...draft,name:event.target.value})}/></label>
       {draft.kind==="exercise" && exercise && <>
@@ -375,9 +382,14 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
       </div></>}
       {draft.kind==="course" && course && isVideo && <>
         <TrainingVideoField url={course.videos[0]?.url ?? ""} title={course.videos[0]?.title} label={t("Video link","视频链接")}
-          onChange={(url,title)=>setEditing(current=>current?.input.kind==="course"?{...current,input:{...current.input,name:current.input.name||title?.slice(0,120)||"",course:{...current.input.course,videos:[{url,title:title??(current.input.course.videos[0]?.url===url?current.input.course.videos[0]?.title:undefined)}]}}}:current)}
+          sourceCover={course.sourceCoverImage} allowLookup={allowVideoLookup} skipAutoTitle={Boolean(draft.name.trim())}
+          onCoverResolved={(source,image)=>{
+            setCoverSettled(source);
+            if(image)setEditing(current=>current?.input.kind==="course"&&current.input.course.videos[0]?.url===source?{...current,input:{...current.input,course:{...current.input.course,sourceCoverImage:image}}}:current);
+          }}
+          onChange={(url,title)=>{if(url!==draftVideoUrl)setCoverSettled("");setEditing(current=>current?.input.kind==="course"?{...current,input:{...current.input,name:current.input.name||title?.slice(0,120)||"",course:{...current.input.course,sourceCoverImage:current.input.course.videos[0]?.url===url?current.input.course.sourceCoverImage:url===originalVideo.url?originalVideo.cover:undefined,videos:[{url,title:title??(current.input.course.videos[0]?.url===url?current.input.course.videos[0]?.title:undefined)}]}}}:current);}}
           onResolved={(source,title)=>setEditing(current=>current?.input.kind==="course"&&current.input.course.videos[0]?.url===source&&!current.input.course.videos[0]?.title?{...current,input:{...current.input,name:current.input.name||title.slice(0,120),course:{...current.input.course,videos:[{url:source,title}]}}}:current)} />
-        <ImageUploadField title={t("Custom cover","自定义封面")} source={course.coverImage} shape="landscape"
+        <ImageUploadField title={t("Video cover","视频封面")} source={course.coverImage??course.sourceCoverImage} shape="landscape"
           maxBytes={libraryImageMaxBytes} disabled={busy||preview} busy={imageBusy} error={imageError}
           onSelect={file=>void pickImage(file)} removeLabel={t("Remove custom cover","移除自定义封面")}
           onRemove={course.coverImage?()=>{setImageError("");changeCourse(value=>({...value,coverImage:undefined}));}:undefined}/>

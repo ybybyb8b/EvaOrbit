@@ -64,3 +64,31 @@ export async function resolveTrainingVideo(value: string, request: typeof fetch 
   const cover = trainingVideoCover(data.pic);
   return { ...(cover ? { cover } : {}), url: `https://www.bilibili.com/video/${data.bvid}/${page ? `?p=${part}` : ""}`, title: `${data.title}${page?.part ? ` · P${part} ${page.part}` : ""}`.slice(0, 300) };
 }
+
+
+/** Import one bounded thumbnail from the provider CDN; never fetch a caller URL. */
+export async function importTrainingVideoCover(cover: string, request: typeof fetch = fetch) {
+  const base = cover.replace(/@320w_180h_1c\.webp$/, "");
+  if (trainingVideoCover(base) !== cover) throw new Error("Unexpected cover URL");
+  const response = await request(cover, { redirect: "error", signal: AbortSignal.timeout(5000) });
+  const limit = 89_000;
+  if (!response.ok || !response.body || Number(response.headers.get("content-length")) > limit) {
+    await response.body?.cancel();
+    throw new Error("Cover unavailable");
+  }
+  const reader = response.body.getReader();
+  const bytes = new Uint8Array(limit);
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (size + value.length > limit) throw new Error("Cover too large");
+      bytes.set(value, size);
+      size += value.length;
+    }
+  } finally { await reader.cancel().catch(() => undefined); }
+  if (size < 12 || String.fromCharCode(...bytes.subarray(0, 4)) !== "RIFF" ||
+    String.fromCharCode(...bytes.subarray(8, 12)) !== "WEBP") throw new Error("Invalid cover");
+  return "data:image/webp;base64," + Buffer.from(bytes.subarray(0, size)).toString("base64");
+}
