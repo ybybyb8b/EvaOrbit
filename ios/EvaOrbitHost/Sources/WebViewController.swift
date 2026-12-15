@@ -432,6 +432,16 @@ extension WebViewController: WKNavigationDelegate {
             return
         }
 
+        if navigationAction.navigationType == .linkActivated,
+           navigationAction.sourceFrame.isMainFrame,
+           navigationAction.targetFrame?.isMainFrame == true,
+           let source = navigationAction.sourceFrame.request.url,
+           hostConfiguration.allowsOneLeafShortcut(url, from: source) {
+            decisionHandler(.cancel)
+            openOutsideApp(url)
+            return
+        }
+
         if let scheme = url.scheme?.lowercased(), ["http", "https", "mailto", "tel"].contains(scheme) {
             openOutsideApp(url)
         }

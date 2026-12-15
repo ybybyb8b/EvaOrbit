@@ -40,6 +40,33 @@ final class HostConfigurationTests: XCTestCase {
         }
     }
 
+    func testOneLeafShortcutOnlyOpensFromTrustedPagesAndAcceptsText() throws {
+        let base = try XCTUnwrap(URL(string: "https://eva-orbit.vercel.app"))
+        let configuration = try XCTUnwrap(HostConfiguration(validating: base))
+        let days = base.appendingPathComponent("days")
+        var shortcut = URLComponents()
+        shortcut.scheme = "shortcuts"
+        shortcut.host = "run-shortcut"
+        let items = [
+            URLQueryItem(name: "name", value: "存到一叶日记"),
+            URLQueryItem(name: "input", value: "text"),
+            URLQueryItem(name: "text", value: "一段回忆\n正文 & 符号")
+        ]
+        shortcut.queryItems = items
+        let url = try XCTUnwrap(shortcut.url)
+        XCTAssertTrue(configuration.allowsOneLeafShortcut(url, from: days))
+        XCTAssertFalse(configuration.allowsOneLeafShortcut(url, from: base.appendingPathComponent("settings")))
+        XCTAssertFalse(configuration.allowsOneLeafShortcut(url, from: URL(string: "https://example.com/days")!))
+        shortcut.queryItems = items + [URLQueryItem(name: "name", value: "其他快捷指令")]
+        XCTAssertFalse(configuration.allowsOneLeafShortcut(try XCTUnwrap(shortcut.url), from: days))
+        shortcut.queryItems = [URLQueryItem(name: "name", value: "其他快捷指令")] + Array(items.dropFirst())
+        XCTAssertFalse(configuration.allowsOneLeafShortcut(try XCTUnwrap(shortcut.url), from: days))
+        shortcut.queryItems = [items[0], URLQueryItem(name: "input", value: "clipboard"), items[2]]
+        XCTAssertFalse(configuration.allowsOneLeafShortcut(try XCTUnwrap(shortcut.url), from: days))
+        shortcut.queryItems = [items[0], items[1], URLQueryItem(name: "text", value: " ")]
+        XCTAssertFalse(configuration.allowsOneLeafShortcut(try XCTUnwrap(shortcut.url), from: days))
+    }
+
     func testBridgeBootstrapExposesVersionedCallSurface() {
         XCTAssertTrue(NativeBridge.bootstrapScript.contains("EvaOrbitNative"))
         XCTAssertTrue(NativeBridge.bootstrapScript.contains("version: 1"))

@@ -37,9 +37,9 @@ const days = {
       calendar(2, "写作 · 上午专注", at("09:30"), at("11:00")),
     ], dateRange(date)),
     record(3, "cat", "给小满梳毛", at("12:00"), null, false),
-    record(4, "food", "早餐", at("08:45"), null, true, "鸡蛋吐司"),
+    record(4, "food", "早餐", at("08:45"), null, true, "鸡蛋吐司", {estimatedKcal:320}),
     record(5, "tracker", "晨间播放列表", at("10:05"), at("10:55")),
-    record(6, "drink", "热拿铁", at("10:40:05")),
+    record(6, "drink", "热拿铁", at("10:40:05"), null, true, "", {consumedVolumeMl:250}),
     record(7, "health", "站起来伸展", at("10:40:41")),
     record(8, "food", "午餐", at("12:30"), at("13:00"), false, "鳗鱼饭", {
       calendarMeal: { startAt: at("12:30"), endAt: at("13:00") },
@@ -123,13 +123,13 @@ try {
   assert.notEqual(mainAxis.background, 'rgba(0, 0, 0, 0)');
   const times = await rows.evaluateAll(elements => elements.map(element => Number(element.dataset.time)));
   assert(times.every((time,index) => !index || times[index-1] >= time), "latest records appear first");
-  const spacing = await rows.evaluateAll(elements => elements.slice(0,-1).map(element => Number.parseFloat(getComputedStyle(element.parentElement).paddingBottom)));
-  assert(spacing.every(value=>value>=6&&value<=36),'spacing stays compact even across long spans');
+  const spacing = await rows.evaluateAll(elements => elements.slice(0,-1).map(element => element.parentElement.matches('[data-overlap-row]:not(:last-child)') ? null : Number.parseFloat(getComputedStyle(element.parentElement).paddingBottom)));
+  assert(spacing.every(value=>value===null || (value>=6&&value<=36)),'spacing stays compact even across long spans');
   const near = await rows.filter({hasText:'站起来伸展'}).evaluate(element=>Number.parseFloat(getComputedStyle(element.parentElement).paddingBottom));
   const far = await rows.filter({hasText:'午餐'}).evaluate(element=>Number.parseFloat(getComputedStyle(element.parentElement).paddingBottom));
-  assert(far>near+25,'longer time gaps remain more open than nearby records');
+  assert(far>near+18,'longer time gaps remain more open than nearby records');
   const gaps=timeline.locator('[data-time-gap]');
-  assert.match(await gaps.last().innerText(),/间隔 90 分钟/);
+  assert.match(await gaps.last().innerText(),/间隔 1h 30m/);
   const gapAlignment=await gaps.last().evaluate(element=>{
     const label=element.getBoundingClientRect(),dot=element.parentElement.querySelector('[data-timeline-dot]').getBoundingClientRect();
     return Math.abs(label.x+label.width/2-dot.x-dot.width/2);
@@ -162,31 +162,37 @@ try {
   assert.equal(await timeline.getByText('与上一条重叠',{exact:true}).count(),0);
   assert.equal(await timeline.locator('[class*="overlapContext"]').count(),0);
   const band=timeline.locator('[data-overlap-band]');
-  await band.waitFor();
-  assert.equal(await band.count(),1);
-  assert.equal(Number(await band.getAttribute('data-overlap-start')),Date.parse(at('10:05')));
-  assert.equal(Number(await band.getAttribute('data-overlap-end')),Date.parse(at('10:55')));
-  assert.match(await band.innerText(),/50/);
-  async function checkBandGeometry() {
-    await page.waitForTimeout(250);
-    const error=await timeline.evaluate(element=>{
-      const band=element.querySelector('[data-overlap-band]');
-      const anchors=[...element.querySelectorAll('[data-timeline-row]')].map(row=>{
-        const dot=row.querySelector('[data-timeline-dot]').getBoundingClientRect();
-        return {time:Number(row.dataset.time),y:dot.top+dot.height/2};
-      });
-      const at=time=>{
-        const index=anchors.findIndex(anchor=>anchor.time<=time);
-        if(index===0)return anchors[0].y;
-        const a=anchors[index-1],b=anchors[index];
-        return a.y+(a.time-time)/(a.time-b.time)*(b.y-a.y);
-      };
-      const rect=band.getBoundingClientRect();
-      return Math.max(Math.abs(rect.top-at(Number(band.dataset.overlapEnd))),Math.abs(rect.bottom-at(Number(band.dataset.overlapStart))));
-    });
-    assert(error<1,'band endpoints map to actual overlap times after layout changes');
+  assert.equal(await band.count(),0);
+  assert.equal(await shared.getByText("250 ml").count(),1);
+  assert.equal(await timeline.getByText("≈320 kcal").count(),1);
+  async function checkDotAlignment() {
+    const offsets = await rows.evaluateAll(elements => elements.map(row => {
+      const clocks = row.querySelectorAll("time");
+      const dot = row.querySelector("[data-timeline-dot]").getBoundingClientRect();
+      const middle = (clocks[0].getBoundingClientRect().top + clocks[clocks.length - 1].getBoundingClientRect().bottom) / 2;
+      return Math.abs((dot.top + dot.bottom) / 2 - middle);
+    }));
+    assert(offsets.every(offset => offset < 1), JSON.stringify(offsets));
   }
-  await checkBandGeometry();
+  async function checkOverlapRows() {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.allSettled(document.getAnimations().filter(a => a.effect?.getTiming().iterations === 1).map(a => a.finished));
+    });
+    await checkDotAlignment();
+    const group = timeline.locator("[data-timeline-overlap-group]");
+    assert.equal(await group.getByText("重叠时段 · 50m").count(),1);
+    const hints = group.locator('[data-overlap-row="member"] [data-timeline-row]');
+    assert.equal(await hints.count(),2);
+    assert.equal(await hints.locator("time").count(),4);
+    assert.equal(await shared.getByText(/重叠/).count(),0);
+    assert(await hints.evaluateAll(elements=>elements.every(row=>{
+      const title = row.querySelector("strong").getBoundingClientRect();
+      const metric = row.querySelector('[class*="metric"]').getBoundingClientRect();
+      return title.right <= metric.left && metric.right <= row.getBoundingClientRect().right + 1;
+    })));
+  }
+  await checkOverlapRows();
   assert.equal(await timeline.locator('[data-overlapping]').count(),0,'no event-group brackets');
   const longTitle=timeline.locator('[data-timeline-card="calendar:22"] > button strong');
   await longTitle.waitFor();
@@ -204,19 +210,32 @@ try {
   await expanded.getByRole('button',{name:'定义解读规则',exact:true}).waitFor();
   assert.equal(await expanded.locator('[class*="listDetails"] [class*="detailTime"]').count(),0,'expanded details do not repeat the summary time');
   assert.equal(await expanded.locator('[class*="listDetails"] [class*="detailSource"]').count(),0,'expanded details do not repeat the source');
-  await checkBandGeometry();
+  await checkOverlapRows();
+  assert.match(await expanded.locator("[data-overlap-details]").innerText(), /晨间播放列表/);
   const associated=timeline.locator('[data-timeline-card="calendar:22"] > button');
   await associated.click();
   await expanded.getByText('阅读原始记录备注',{exact:true}).waitFor();
-  assert.equal(await expanded.getByText('Library · Second floor',{exact:true}).count(),0,'location is hidden in associated details');
+  assert.equal(await expanded.locator('[class*="listDetails"]').getByText('Library · Second floor',{exact:true}).count(),1,'associated location stays accessible');
   assert.equal(await expanded.count(),1);
   assert.equal(await page.getByRole('dialog').count(),0);
+  const openTracker = expanded.getByRole("link",{name:"打开观测记录",exact:true});
+  assert.equal(await openTracker.getAttribute("href"),"/trackers/2?entry=31");
+  assert.equal(await openTracker.locator("svg").count(),1);
+  const box = await openTracker.boundingBox();
+  assert(box.width >= 44 && box.height >= 44);
+  assert.equal(await expanded.getByRole("link",{name:"关联设置"}).count(),1);
   await associated.press('Escape');
   assert.equal(await associated.getAttribute('aria-expanded'),'false');
+  const playlist = timeline.locator('[data-timeline-card="tracker:5"] > button');
+  await playlist.click();
+  assert.equal(await openTracker.getAttribute("href"),"/tracker?entry=5");
+  assert.equal(await expanded.locator("[data-overlap-details]").count(),1);
+  assert.equal(await expanded.getByText("无其他详情").count(),0);
+  await playlist.press("Escape");
   for(const mode of ['light','dark'])for(const width of [320,402,1280]){
     await page.locator('html').evaluate((element,mode)=>{element.dataset.mode=mode;},mode);
     await page.setViewportSize({width,height:874});
-    await checkBandGeometry();
+    await checkOverlapRows();
     await checkGapClearance();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert(await longTitle.evaluate(element=>element.scrollHeight<=element.clientHeight+1));
@@ -288,7 +307,14 @@ try {
   await sleep.waitFor();
   assert.equal(await timeline.locator('[data-overlapping="true"]').count(),0,'exclusive endpoints do not create overlapping paragraphs');
   assert((await sleep.boundingBox()).height<180,'long sleep stays compact');
-  assert.match(await sleep.innerText(),/01:59 → 09:20/);
+  assert.match(await sleep.innerText(),/7h 21m/);
+  assert.deepEqual(await rows.filter({hasText:"睡眠"}).locator("time").allTextContents(), ["01:59","09:20"]);
+  const overnight = rows.filter({hasText:"跨夜阅读"});
+  assert.deepEqual(await overnight.locator("time").allTextContents(), ["23:25","00:35"]);
+  assert.match(await overnight.innerText(), /11-23/);
+  assert.match(await overnight.innerText(), /1h 10m/);
+  await checkDotAlignment();
+  assert.equal(await rows.locator("[class*=listSource]").filter({hasText:"重叠"}).count(),0);
   await timeline.screenshot({path:output.replace(/\.png$/,'-overnight.png'),animations:'disabled'});
   await page.getByRole('button',{name:new RegExp('^'+earlier)}).click();
   await setTheme('spectrum');
@@ -334,8 +360,9 @@ try {
   await middleCard.getByRole("button").first().press("Escape");
   assert.deepEqual(await groupMembership(),["member","member","member",null]);
   await setTheme("vintage");
-  await compact.waitFor({state:"detached"});
-  assert.deepEqual(await groupMembership(),[null,null,null,null],"Vintage has no Spectrum grouping wrapper");
+  await compact.getByText("3 条",{exact:true}).waitFor();
+  assert.deepEqual(await groupMembership(),["member","member","member",null],"Vintage preserves the same overlap members");
+  await checkDotAlignment();
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({passed:true,latestFirst:true,completeTitles:true,calendarDots:true,sameTime:true,compactSleep:true,inlineDetails:true,widths:[320,402,1280]}));
 

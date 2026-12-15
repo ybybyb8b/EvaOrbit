@@ -60,6 +60,9 @@ test("groups food records into one home timeline row per meal", () => {
   assert.deepEqual(events.map((event) => event.id), ["drink:3", "food-meal:lunch:2026-08-26"]);
   assert.equal(events[1].eventType, "food.meal");
   assert.equal(events[1].metadata.count, 2);
+  assert.equal(events[1].metadata.totalEstimatedKcal, 600);
+  const [partial] = groupMealTimelineEvents(buildTimelineEvents([food, { ...secondFood, estimatedKcal: null }], []));
+  assert.equal(partial.metadata.totalEstimatedKcal, null);
   assert.deepEqual(events[1].metadata.foodItems, [{ title: "青菜", detail: "份量说明：一碟" }, { title: "午饭", detail: "份量说明：半碗饭" }]);
 });
 

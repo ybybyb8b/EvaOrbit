@@ -82,7 +82,7 @@ try {
    await card.getByText('Calendar notes',{exact:true}).waitFor();
    await card.getByText(/Strength .*10:04.*10:20/).waitFor();
    await card.getByText(/Cardio .*10:23.*10:42/).waitFor();
-   const original=card.getByRole('link',{name:design==='spectrum'?'Open training details':'Open training',exact:true});
+   const original=card.getByRole('link',{name:'Open training details',exact:true});
    assert.equal(await original.getAttribute('href'),'/health?training=9');
    await card.getByRole('button',{name:'Calendar options',exact:true}).click();
    const sheet=page.getByRole('dialog');

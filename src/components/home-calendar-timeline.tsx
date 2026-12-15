@@ -19,7 +19,7 @@ import { playNativeHaptic } from "@/lib/native-haptics";
 import { EVAORBIT_TIME_ZONE, dateInEvaOrbit, dateRange, shiftDate } from "@/lib/time";
 import { periodDayForDate } from "@/lib/timeline";
 import { buildCalendarTimelineEvents, calendarTimelineRangeLabel } from "@/lib/calendar-timeline";
-import { HomeDayTimeline, type DisplayedRange, type TimelineEntryView } from "./home-day-timeline";
+import { HomeDayTimeline, shortDuration, type DisplayedRange, type TimelineEntryView } from "./home-day-timeline";
 import type { FoodLog, CalendarEvent, TimelineEvent, TimelineMonthSummary } from "@/lib/types";
 
 import { homeCacheChanged, readHomeSnapshot as cachedRead, saveHomeSnapshot as cachedSave } from "@/lib/home-cache";
@@ -245,14 +245,30 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     const meal = item.metadata.calendarMeal as FoodLog["calendarMeal"];
     const start = meal?.startAt ?? item.occurredAt, end = meal?.endAt ?? item.endAt;
     const hasDuration = Boolean(end && Date.parse(end) > Date.parse(start));
-    const time = displayedRange ? (hasDuration ? compactDuration((Date.parse(end!) - Date.parse(start)) / 60000) : null) :
-      view === "untimed" ? null : calendar ? calendarTimelineRangeLabel(item, english, selected) :
-      [hasDuration ? timeLabel(start) + "–" + timeLabel(end!) : timeLabel(start),
-        hasDuration ? homeDurationLabel(Math.round((Date.parse(end!) - Date.parse(start)) / 60000), english) : null].filter(Boolean).join(" · ");
+    const durationMs = view === "list" && hasDuration ? Date.parse(end!) - Date.parse(start) : 0;
+    const time = durationMs ? compactDuration(durationMs / 60000) : null;
     const tentative = calendar && item.metadata.status === "tentative";
     const mealLabel = foodMealLabel(item, english);
     const dishes = item.sourceType === "food" ? (item.eventType === "food.meal" ? item.detail.trim() || item.title.trim() : item.title.trim()) : "";
     const summaryTitle = dishes || titleFor(item, english);
+    if (!spectrum) {
+      const meta = item.metadata;
+      const title = item.sourceType === "training" && item.title.trim() && item.title !== "Training" ? item.title : summaryTitle;
+      const duration = durationMs || (item.sourceType === "training" && typeof meta.durationMinutes === "number" ? meta.durationMinutes * 60000 : 0);
+      const kcal = item.eventType === "food.meal" ? meta.totalEstimatedKcal : meta.estimatedKcal;
+      const metric = item.eventType === "health.weight" && typeof meta.weightKg === "number" ? `${Number(meta.weightKg.toFixed(2))} kg`
+        : item.sourceType === "drink" && typeof meta.consumedVolumeMl === "number" ? `${Number(meta.consumedVolumeMl.toFixed(2))} ml`
+        : item.sourceType === "food" && typeof kcal === "number" ? `≈${Math.round(kcal)} kcal`
+        : duration > 0 ? shortDuration(duration) : null;
+      const location = item.association?.calendar.location || (calendar ? meta.location : meta.foodPlaceName);
+      const context = [english ? source.en : source.zh, mealLabel, item.association?.type === "calendar_training" && (english ? "Training" : "运动"),
+        tentative && (english ? "Tentative" : "待定"), typeof location === "string" && location.trim()];
+      return <span className={`${capsuleStyles.entryCopy} ${capsuleStyles.vintageCopy}`}>
+        <strong className="user-content">{title}</strong>
+        {metric && <span className={capsuleStyles.metric}>{metric}</span>}
+        <span className={capsuleStyles.listSource}>{context.filter(value => value && value !== title).join(" · ")}</span>
+      </span>;
+    }
     return <span className={capsuleStyles.entryCopy} data-inline-duration={Boolean(displayedRange && time) || undefined}>
       <span className={capsuleStyles.listSource}>{english ? source.en : source.zh}{item.association?.type === "calendar_training" && (english ? " · Training" : " · 运动")}{mealLabel && dishes && <> · {mealLabel}</>}{tentative ? english ? " · Tentative" : " · 待定" : ""}</span>
       <strong className="user-content">{summaryTitle}</strong>
@@ -270,7 +286,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     </div>;
   }
 
-  function renderTimelineDetails(item:TimelineEvent,showTitle:boolean,displayedRange?:DisplayedRange) {
+  function renderTimelineDetails(item:TimelineEvent,showTitle:boolean,displayedRange?:DisplayedRange,overlapDetails?:ReactNode) {
     const calendar=item.sourceType==='calendar',meal=item.metadata.calendarMeal as FoodLog['calendarMeal'];
     const boundary=(value:string)=>{const date=dateInEvaOrbit(new Date(value));return date===selected?timeLabel(value):`${date} ${timeLabel(value)}`;};
     const range=(start:string,end:string|null,explicit=true,includeDuration=true)=>{
@@ -290,7 +306,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
         <section>
           <h4>{english?"Calendar":"日历"}</h4>
           {!repeatsRange(linked.startAt,linked.endAt)&&<p className={capsuleStyles.detailTime}>{range(linked.startAt,linked.endAt)}</p>}
-          {spectrum&&linked.location&&<p className={`user-content ${capsuleStyles.detailSource}`}>{linked.location}</p>}
+          {linked.location&&<p className={`user-content ${capsuleStyles.detailSource}`}>{linked.location}</p>}
           {linked.notes&&<p className="user-content">{linked.notes}</p>}
           {(!spectrum||training)&&<button type="button" className="section-link" onClick={openCalendar}>{english?'Calendar options':'日历选项'}</button>}
         </section>
@@ -298,7 +314,6 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
           <h4 className="user-content">{english?"Tracker":"观测"} · {association.tracker.name}</h4>
           {!repeatsRange(association.entry.occurredAt,association.entry.endAt)&&<p className={capsuleStyles.detailTime}>{range(association.entry.occurredAt,association.entry.endAt)}</p>}
           {association.entry.note&&<p className="user-content">{association.entry.note}</p>}
-          {!spectrum&&<Link className={capsuleStyles.detailAction} href={href}>{english?'Open record':'查看记录'}</Link>}
         </section> : <section>
           <h4 className="user-content">{english?"Training":"运动"} · {titleFor(association.training,english)}</h4>
           {association.workoutSegments && association.workoutSegments.length > 1 ? (
@@ -310,21 +325,28 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
           ) : <p className={capsuleStyles.detailTime}>{range(association.training.occurredAt,association.training.endAt,true,false)}</p>}
           {association.training.detail&&<p className="user-content">{association.training.detail}</p>}
           {typeof association.training.metadata.notes === "string" && <p className="user-content home-sleep-notes">{association.training.metadata.notes}</p>}
-          {!spectrum&&<Link className={capsuleStyles.detailAction} href={href}>{english?'Open training':'查看运动记录'}</Link>}
         </section>}
       </div>;
       return <>
         {showTitle&&<h3 className="user-content">{titleFor(item,english)}</h3>}
-        {spectrum ? recordDetailsWithLink(records,href,training?"training":"tracker") : <>{records}<Link className="section-link" href="/settings/timeline-association">{english?'Association settings':'关联设置'}</Link></>}
+        {recordDetailsWithLink(records,href,training?"training":"tracker")}
+        {!spectrum&&<Link className="section-link" href="/settings/timeline-association">{english?'Association settings':'关联设置'}</Link>}
+        {overlapDetails}
       </>;
     }
     const location=calendar?String(item.metadata.location??item.detail):'';
-    const detail=calendar?'':detailFor(item,english);
+    let detail=calendar?'':detailFor(item,english);
+    if (!spectrum && item.eventType === "health.weight" && typeof item.metadata.weightKg === "number") {
+      detail = detail.replace(/^\d+(?:\.\d+)? kg · /, "");
+    }
+    if (!spectrum && item.sourceType === "drink" && typeof item.metadata.consumedVolumeMl === "number") {
+      detail = detail.split(" · ").filter(part => part !== item.metadata.foodPlaceName && !/^\d+(?:\.\d+)? ml$/.test(part)).join(" · ");
+    }
     const shownTitle=item.sourceType==='food'?(item.eventType==='food.meal'?item.detail.trim()||item.title.trim():item.title.trim()):titleFor(item,english);
-    const repeatsSummary=(value:string)=>Boolean(displayedRange&&value.trim()===shownTitle);
+    const repeatsSummary=(value:string)=>Boolean((displayedRange||!spectrum)&&value.trim()===shownTitle);
     const start=calendar?String(item.metadata.startAt):meal?.startAt??item.occurredAt;
     const end=calendar?String(item.metadata.endAt):meal?.endAt??item.endAt;
-    const time=!spectrum||repeatsRange(start,end) ? "" :
+    const time=(!spectrum&&!displayedRange)||repeatsRange(start,end) ? "" :
       calendar?calendarTimelineRangeLabel(item,english,selected,displayedRange?()=>"":compactDuration):range(start,end,item.hasExplicitTime||Boolean(meal),!displayedRange);
     const notes=String(item.metadata.notes??item.metadata.note??'');
     const showLocation=Boolean(location.trim()&&!repeatsSummary(location));
@@ -341,20 +363,26 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
       {showLocation&&<p className={`user-content ${capsuleStyles.detailSource}`}>{location}</p>}
       {detail&&!repeatsSummary(detail)&&<p className="user-content">{detail}</p>}
       {showNotes&&<p className="user-content">{notes}</p>}
-      {spectrum&&calendar&&!time&&!showLocation&&!showNotes&&<p className={capsuleStyles.detailSource}>{english?"No additional details":"无其他详情"}</p>}
-      {spectrum&&mealLocation&&<p className={`user-content ${capsuleStyles.detailSource}`}>{mealLocation}</p>}
-      {spectrum&&mealNotes&&mealNotes!==mealLocation&&mealNotes!==notes&&<p className="user-content">{mealNotes}</p>}
+      {(spectrum||(!category&&(readOnly||!RuleEditor)))&&calendar&&!time&&!showLocation&&!showNotes&&<p className={capsuleStyles.detailSource}>{english?"No additional details":"无其他详情"}</p>}
+      {mealLocation&&<p className={`user-content ${capsuleStyles.detailSource}`}>{mealLocation}</p>}
+      {mealNotes&&mealNotes!==mealLocation&&mealNotes!==notes&&<p className="user-content">{mealNotes}</p>}
     </>;
-    if(spectrum&&!calendar){
+    if(!calendar){
       const href=item.sourceType==="tracker" ? `${item.href}?entry=${item.sourceId}` : item.href;
       const noDetails=!showTitle&&!time&&!meal&&(!detail||repeatsSummary(detail))&&!showNotes;
-      return recordDetailsWithLink(noDetails ? <p className={capsuleStyles.detailSource}>{english?"No additional details":"无其他详情"}</p> : content,href,item.sourceType);
+      const empty = <p className={capsuleStyles.detailSource}>{english?"No additional details":"无其他详情"}</p>;
+      if (!spectrum && noDetails && overlapDetails) return recordDetailsWithLink(overlapDetails,href,item.sourceType);
+      return <>
+        {recordDetailsWithLink(noDetails ? empty : content,href,item.sourceType)}
+        {!spectrum&&calendarMealEvent&&<button type="button" className="section-link" onClick={()=>setCalendarDetail(calendarMealEvent)}>{english?'View Calendar event':'查看日历事项'}</button>}
+        {overlapDetails}
+      </>;
     }
     return <>
       {content}
       {category&&<p>{english?'EO meaning':'EO 解读'} · {calendarCategoryLabel(category,english)}{rule&&!rule.enabled?(english?' · Disabled':' · 已停用'):''}</p>}
-      {calendar ? (!spectrum && !readOnly && RuleEditor && <button type="button" className={capsuleStyles.ruleAction} onClick={()=>setRuleEditor({event:item,rule:rule??undefined})}>{rule ? (english?"Edit interpretation rule":"编辑解读规则") : (english?"Define interpretation rule":"定义解读规则")}</button>) : <Link className={capsuleStyles.detailAction} href={item.href}>{english?'Open record':'查看记录'}</Link>}
-      {!spectrum&&calendarMealEvent&&<button type="button" className="section-link" onClick={()=>setCalendarDetail(calendarMealEvent)}>{english?'View Calendar event':'查看日历事项'}</button>}
+      {!spectrum && !readOnly && RuleEditor && <button type="button" className={capsuleStyles.ruleAction} onClick={()=>setRuleEditor({event:item,rule:rule??undefined})}>{rule ? (english?"Edit interpretation rule":"编辑解读规则") : (english?"Define interpretation rule":"定义解读规则")}</button>}
+      {overlapDetails}
     </>;
   }
 
@@ -373,7 +401,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
       <section className="home-day-timeline" aria-busy={loadingDate === selected}>
         <header className="home-day-heading"><h2>{english ? "Timeline" : "时间轴"}</h2></header>
         {periodContext && <div className="home-period-context"><strong>{english ? "Period" : "经期"}</strong><span>{english ? `Day ${periodContext.day}` : `第 ${periodContext.day} 天`}</span>{periodFlow && typeof periodFlow.metadata.flow === "string" && flowLabels[periodFlow.metadata.flow] && <span>{english ? flowLabels[periodFlow.metadata.flow].en : flowLabels[periodFlow.metadata.flow].zh}</span>}{periodDose && <span>{english ? `${periodDose.title} recorded` : `已记录 ${periodDose.title}`}</span>}</div>}
-        {events.length ? <HomeDayTimeline key={selected} date={selected} events={events} english={english} compactOverlaps={spectrum} timeLabel={timeLabel} renderEntry={renderTimelineEntry} renderDetails={renderTimelineDetails} /> : <p className="home-today-empty">{english ? "No timeline records on this day" : "这一天还没有时间轴记录"}</p>}
+        {events.length ? <HomeDayTimeline key={selected} date={selected} events={events} english={english} spectrum={spectrum} timeLabel={timeLabel} renderEntry={renderTimelineEntry} renderDetails={renderTimelineDetails} /> : <p className="home-today-empty">{english ? "No timeline records on this day" : "这一天还没有时间轴记录"}</p>}
       </section>
     </>}
     <BottomLogScope selectedDate={selected} onSaved={refreshTasks} />

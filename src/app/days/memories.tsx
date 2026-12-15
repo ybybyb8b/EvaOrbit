@@ -6,8 +6,8 @@ import {PageHeader} from "@/components/page-header";
 import {Icon} from "@/components/icons";
 import {useLocale} from "@/components/locale-controller";
 import {useBusinessRequest} from "@/components/business-request-context";
-import {LocalRouteLink} from "@/local-trackers/routes";
-import {memorySourceSummary,memoryDay,memoryPhotoWall,photosForMemory,type DayMemory,type MemoryPhotoEntry} from "@/lib/day-memory";
+import {FormSheet} from "@/components/form-sheet";
+import {memorySourcePassages,memorySourceSummary,memoryDay,memoryPhotoWall,photosForMemory,type DayMemory,type DayMemorySource,type MemoryPhotoEntry} from "@/lib/day-memory";
 import type {ImportantDate} from "@/lib/important-dates";
 import {dateInEvaOrbit} from "@/lib/time";
 import {MemoryEditor} from "./memory-editor";
@@ -81,6 +81,7 @@ export function Timeline({item,local,onBack}:{item:ImportantDate;local:boolean;o
   const {english}=useLocale(),{rows,more,state,load}=useMemories(item.id,false);
   const [view,setView]=useState<"timeline"|"photos">("timeline");
   const [editing,setEditing]=useState<DayMemory|"new">(),[photo,setPhoto]=useState<MemoryPhotoEntry>();
+  const [excerpt,setExcerpt]=useState<DayMemorySource>();
   const memoryToReveal=useRef<number>(null);
   const appleMobile=useSyncExternalStore(subscribeToDevice,isAppleMobile,serverDevice);
   const canSendToOneLeaf=local||appleMobile;
@@ -93,7 +94,7 @@ export function Timeline({item,local,onBack}:{item:ImportantDate;local:boolean;o
   const viewerPhotos=view==="photos"?photos:sourceMemory?photosForMemory(sourceMemory):[];
   const viewerIndex=photo?viewerPhotos.findIndex(entry=>wallPhotoKey(entry)===wallPhotoKey(photo)):-1;
   const wallAutoLoad=view==="photos"&&typeof IntersectionObserver!=="undefined";
-  const watchWallTail=wallAutoLoad&&state==="ready"&&more&&!photo&&!editing;
+  const watchWallTail=wallAutoLoad&&state==="ready"&&more&&!photo&&!editing&&!excerpt;
   useEffect(()=>{
     const tail=wallTail.current;
     if(!watchWallTail||!tail)return;
@@ -125,7 +126,7 @@ export function Timeline({item,local,onBack}:{item:ImportantDate;local:boolean;o
     document.addEventListener("focusin",dismiss);
     return ()=>{document.removeEventListener("pointerdown",dismiss);document.removeEventListener("focusin",dismiss);};
   },[]);
-  const Link=local?LocalRouteLink:"a";
+  const excerptTitle=english?"Chronicle excerpt":"纪事摘录";
   return <div className={`page ${styles.timeline}`}>
     <PageNavigationBackAction onBack={onBack}/>
     <PageHeader eyebrow="" title={<MemoryTitle title={`${english?"Memories":"纪念回忆"} · ${item.title}`}/>}/>
@@ -159,8 +160,8 @@ export function Timeline({item,local,onBack}:{item:ImportantDate;local:boolean;o
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img loading="lazy" src={entry.photo.image} alt={english?`Photo ${entry.index+1}`:`照片 ${entry.index+1}`}/>
           </button>)}</div>}
-          {row.source&&<blockquote className="user-content"><span className={styles.sourceSummary}>{memorySourceSummary(row.source)}</span>
-            <Link href={`/chronicle/${row.source.id}`}>{english?"Open Chronicle":"查看纪事原文"}</Link></blockquote>}
+          {row.source&&<button type="button" className={styles.excerptPreview} aria-haspopup="dialog" aria-label={excerptTitle}
+            onClick={()=>setExcerpt(row.source??undefined)}><span className={`${styles.sourceSummary} user-content`}>{memorySourceSummary(row.source)}</span></button>}
           {row.album&&/^https?:\/\//i.test(row.album)&&<a href={row.album} target="_blank" rel="noreferrer">{english?"Open album":"打开相册"} ↗</a>}
         </article>
       </div>)}
@@ -175,6 +176,10 @@ export function Timeline({item,local,onBack}:{item:ImportantDate;local:boolean;o
     </div>
     {wallAutoLoad&&more&&<div ref={wallTail} className={styles.wallTail} aria-hidden="true"/>}
     {editing&&<MemoryEditor eventId={item.id} entry={editing==="new"?undefined:editing} initialDate={editing==="new"?dateInEvaOrbit():editing.date} onClose={()=>setEditing(undefined)}/>}
+    {excerpt&&<FormSheet className={`centered-modal ${styles.memoryReader}`} closeIcon={<Icon name="close"/>}
+      title={excerptTitle} dirty={false} onClose={()=>setExcerpt(undefined)}>
+      <div className={styles.excerptRead}>{memorySourcePassages(excerpt).map((passage,index)=><p className="user-content" key={index}>{passage}</p>)}</div>
+    </FormSheet>}
     {photo&&<MemoryPhotoViewer entry={photo} entries={viewerPhotos} title={item.title} start={item.date} english={english}
       onChange={setPhoto} onClose={()=>setPhoto(undefined)} onEditMemory={sourceMemory?()=>{
         setPhoto(undefined);setEditing(sourceMemory);

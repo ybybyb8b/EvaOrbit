@@ -109,7 +109,10 @@ export function groupMealTimelineEvents(events: TimelineEvent[]) {
       id: `food-meal:${groupKey}:${dateInEvaOrbit(new Date(first.occurredAt))}`,
       eventType: "food.meal",
       detail: ordered.map((item) => item.title).join(" · "),
-      metadata: { ...first.metadata, mealType, foodItems: ordered.map((item) => ({ title: item.title, detail: item.detail })), count: ordered.length },
+      metadata: { ...first.metadata, mealType,
+        totalEstimatedKcal: ordered.every(item => Number.isFinite(item.metadata.estimatedKcal))
+          ? ordered.reduce((sum, item) => sum + Number(item.metadata.estimatedKcal), 0) : null,
+        foodItems: ordered.map((item) => ({ title: item.title, detail: item.detail })), count: ordered.length },
     } satisfies TimelineEvent;
   });
   return [...otherEvents, ...meals].sort(compareTimelineEvents);

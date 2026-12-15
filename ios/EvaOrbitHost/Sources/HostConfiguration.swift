@@ -48,6 +48,19 @@ struct HostConfiguration: Equatable {
             && effectivePort(candidate) == effectivePort(expected)
     }
 
+    func allowsOneLeafShortcut(_ url: URL, from source: URL) -> Bool {
+        guard allowsTrackerUI(source) || (allows(source) && (source.path == "/days" || source.path.hasPrefix("/days/"))),
+              let target = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              target.scheme == "shortcuts", target.host == "run-shortcut", target.path.isEmpty,
+              target.user == nil, target.password == nil, target.port == nil, target.fragment == nil,
+              let query = target.queryItems, query.count == 3,
+              Set(query.map(\.name)) == Set(["name", "input", "text"])
+        else { return false }
+        return query.first(where: { $0.name == "name" })?.value == "存到一叶日记"
+            && query.first(where: { $0.name == "input" })?.value == "text"
+            && !(query.first(where: { $0.name == "text" })?.value ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     func navigationURL(for deepLink: URL) -> URL? {
         guard let incoming = URLComponents(url: deepLink, resolvingAgainstBaseURL: false),
               (incoming.scheme?.lowercased() == "evaorbit" || localTrackers && incoming.scheme?.lowercased() == "evaorbit-trackers-poc"), incoming.host?.lowercased() == "open",

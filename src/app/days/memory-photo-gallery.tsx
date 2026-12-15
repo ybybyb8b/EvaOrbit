@@ -124,7 +124,7 @@ export function MemoryPhotoViewer({entry,entries,title,start,english,onChange,on
     window.addEventListener("keydown",keys);
     return ()=>window.removeEventListener("keydown",keys);
   },[prev,next,onChange]);
-  return <FormSheet title={english?"Memory photo":"回忆照片"} onClose={onClose} dirty={false}
+  return <FormSheet className={`centered-modal ${styles.memoryReader}`} closeIcon={<Icon name="close"/>} title={english?"Memory photo":"回忆照片"} onClose={onClose} dirty={false}
     headerAccessory={onEditMemory&&<button type="button" className={styles.editMemory} aria-label={english?"Edit memory":"编辑回忆"}
       onClick={onEditMemory}><Icon name="edit"/></button>}>
     <div className={styles.wallViewer} onTouchStart={event=>{
