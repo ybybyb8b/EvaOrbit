@@ -2,9 +2,11 @@ import {calendarDayDifference} from "./important-dates.ts";
 
 export const photoTrial = {count:3, edge:1600, targetBytes:250*1024};
 export type DayPhoto = {image:string; taken:string|null};
+export type DayMemorySource = {id:number;excerpt:string;passages?:string[]};
+export const maxMemoryPassages=24;
 export type DayMemoryInput = {
   date:string; note:string; album:string; photos:DayPhoto[];
-  source:{id:number; excerpt:string}|null;
+  source:DayMemorySource|null;
 };
 export type DayMemory = DayMemoryInput & {id:number};
 
@@ -56,6 +58,36 @@ export function chroniclePassages(markdown:string):string[]{
     });
   });
   return passages.filter(passage=>passage&&passage!==whole);
+}
+
+export function memorySourcePassages(source:DayMemorySource){
+  return source.passages?.length?source.passages:[source.excerpt];
+}
+
+export function memorySourceSummary(source:DayMemorySource){
+  const passages=memorySourcePassages(source);
+  const chars=Array.from(passages[0].replace(/\s+/g," ").trim());
+  return chars.slice(0,120).join("")+(chars.length>120||passages.length>1?"…":"");
+}
+
+export function parseDayMemorySource(value:unknown):DayMemorySource|null|undefined{
+  if(value===null)return null;
+  if(!value||typeof value!=="object")return;
+  const {id,excerpt,passages}=value as DayMemorySource;
+  if(!Number.isSafeInteger(id)||id<1||typeof excerpt!=="string"||!excerpt.trim()||excerpt.length>1000)return;
+  if(passages===undefined)return {id,excerpt};
+  if(!Array.isArray(passages)||!passages.length||passages.length>maxMemoryPassages||passages[0]!==excerpt||
+    passages.some(p=>typeof p!=="string"||!p.trim()||p.length>700)||new Set(passages).size!==passages.length)return;
+  return {id,excerpt,passages};
+}
+
+export function matchesChronicleSource(markdown:string,source:DayMemorySource){
+  if(source.passages){
+    const options=chroniclePassages(markdown);
+    return source.passages.every(passage=>options.includes(passage));
+  }
+  const text=markdown.replaceAll("\r\n","\n");
+  return text.includes(source.excerpt)&&text.trim()!==source.excerpt.trim();
 }
 
 export function validMemoryDate(value:unknown):value is string {

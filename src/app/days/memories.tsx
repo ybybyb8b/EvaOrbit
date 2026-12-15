@@ -7,7 +7,7 @@ import {Icon} from "@/components/icons";
 import {useLocale} from "@/components/locale-controller";
 import {useBusinessRequest} from "@/components/business-request-context";
 import {LocalRouteLink} from "@/local-trackers/routes";
-import {memoryDay,memoryPhotoWall,photosForMemory,type DayMemory,type MemoryPhotoEntry} from "@/lib/day-memory";
+import {memorySourceSummary,memoryDay,memoryPhotoWall,photosForMemory,type DayMemory,type MemoryPhotoEntry} from "@/lib/day-memory";
 import type {ImportantDate} from "@/lib/important-dates";
 import {dateInEvaOrbit} from "@/lib/time";
 import {MemoryEditor} from "./memory-editor";
@@ -58,7 +58,7 @@ export function LatestMemory({item,onOpen}:{item:ImportantDate;onOpen:()=>void})
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {latest.photos.length>0&&<img src={latest.photos[0].image} alt=""/>}
         <span><small>{english?"Latest memory":"最近回忆"} · {latest.date.replaceAll("-",".")}</small>
-          <span className="user-content">{latest.note||latest.source?.excerpt}</span></span>
+          <span className="user-content">{latest.note||(latest.source?memorySourceSummary(latest.source):null)}</span></span>
       </button>}
 
   </>;
@@ -140,24 +140,27 @@ export function Timeline({item,local,onBack}:{item:ImportantDate;local:boolean;o
         {row.date.slice(0,4)!==rows[index-1]?.date.slice(0,4)&&<h3>{row.date.slice(0,4)}</h3>}
         <article id={`day-memory-${item.id}-${row.id}`} tabIndex={-1}>
           <header><time dateTime={row.date}>{row.date.replaceAll("-",".")} · {memoryDay(item.date,row.date,english)}</time>
-            <details className={styles.more} name="memory-actions"
+            <div className={styles.memoryActions}>
+              <button type="button" className={styles.editMemory} aria-label={english?"Edit memory":"编辑回忆"}
+                onClick={()=>setEditing(row)}><Icon name="edit"/></button>
+              {canSendToOneLeaf&&row.note?.trim()&&<details className={styles.more} name="memory-actions"
               onKeyDown={e=>{if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus();}}}>
               <summary aria-label={english?"More actions":"更多操作"}><Icon name="more"/></summary>
               <div className={styles.actionPanel}>
-                <button type="button" onClick={e=>{e.currentTarget.closest("details")!.open=false;setEditing(row);}}>{english?"Edit memory":"编辑回忆"}</button>
-                {canSendToOneLeaf&&row.note?.trim()&&<a
+                <a
                   href={`shortcuts://run-shortcut?name=${encodeURIComponent(oneLeafShortcut)}&input=text&text=${encodeURIComponent(row.note)}`}
                   onClick={e=>{e.currentTarget.closest("details")!.open=false;}}
-                >{english?"Save to OneLeaf Diary":"存到一叶日记"}</a>}
+                >{english?"Save to OneLeaf Diary":"存到一叶日记"}</a>
               </div>
-            </details></header>
+            </details>}
+            </div></header>
           {row.note&&<p className="user-content">{row.note}</p>}
           {!!row.photos.length&&<div className={styles.photos}>{photosForMemory(row).map(entry=><button type="button" key={entry.index} onClick={()=>setPhoto(entry)}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img loading="lazy" src={entry.photo.image} alt={english?`Photo ${entry.index+1}`:`照片 ${entry.index+1}`}/>
           </button>)}</div>}
-          {row.source&&<blockquote className="user-content">{row.source.excerpt}
-            <Link href={`/chronicle/${row.source.id}`}>{english?"Open Chronicle":"查看纪事原文"} ↗</Link></blockquote>}
+          {row.source&&<blockquote className="user-content"><span className={styles.sourceSummary}>{memorySourceSummary(row.source)}</span>
+            <Link href={`/chronicle/${row.source.id}`}>{english?"Open Chronicle":"查看纪事原文"}</Link></blockquote>}
           {row.album&&/^https?:\/\//i.test(row.album)&&<a href={row.album} target="_blank" rel="noreferrer">{english?"Open album":"打开相册"} ↗</a>}
         </article>
       </div>)}
@@ -173,7 +176,9 @@ export function Timeline({item,local,onBack}:{item:ImportantDate;local:boolean;o
     {wallAutoLoad&&more&&<div ref={wallTail} className={styles.wallTail} aria-hidden="true"/>}
     {editing&&<MemoryEditor eventId={item.id} entry={editing==="new"?undefined:editing} initialDate={editing==="new"?dateInEvaOrbit():editing.date} onClose={()=>setEditing(undefined)}/>}
     {photo&&<MemoryPhotoViewer entry={photo} entries={viewerPhotos} title={item.title} start={item.date} english={english}
-      onChange={setPhoto} onClose={()=>setPhoto(undefined)} onViewMemory={view==="photos"?()=>{
+      onChange={setPhoto} onClose={()=>setPhoto(undefined)} onEditMemory={sourceMemory?()=>{
+        setPhoto(undefined);setEditing(sourceMemory);
+      }:undefined} onViewMemory={view==="photos"?()=>{
         memoryToReveal.current=photo.memoryId;setPhoto(undefined);setView("timeline");
       }:undefined}/>}
   </div>;

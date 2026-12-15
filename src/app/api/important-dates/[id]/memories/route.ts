@@ -1,7 +1,7 @@
 import {type NextRequest,NextResponse} from "next/server";
 import sharp from "sharp";
 import {apiError,parseId} from "@/lib/api";
-import {photoTrial,validMemoryDate,type DayMemoryInput} from "@/lib/day-memory";
+import {matchesChronicleSource,memorySourcePassages,parseDayMemorySource,photoTrial,validMemoryDate,type DayMemoryInput} from "@/lib/day-memory";
 import {cleanDayMemoryPhoto} from "@/lib/day-memory-photo-server";
 import {getRepository} from "@/lib/repositories";
 import {ValidationError} from "@/lib/validation";
@@ -33,16 +33,15 @@ async function parseEntry(entry:DayMemoryInput):Promise<DayMemoryInput>{
     (entry.album&&(!URL.canParse(entry.album)||!/^https?:\/\//i.test(entry.album)))||
     !Array.isArray(entry.photos)||entry.photos.length>photoTrial.count)
     throw new ValidationError("请检查回忆日期、内容和相册链接");
-  const source=entry.source;
-  if(source!==null&&(!Number.isSafeInteger(source?.id)||source.id<1||typeof source.excerpt!=="string"||
-    !source.excerpt.trim()||source.excerpt.length>1000))throw new ValidationError("请选择纪事摘录");
+  const source=parseDayMemorySource(entry.source);
+  if(source===undefined)throw new ValidationError("请选择纪事摘录");
   if(!entry.note.trim()&&!source&&!entry.photos.length)throw new ValidationError("请填写文字或选择照片");
   const photos=[];
   for(const photo of entry.photos){
     try{photos.push(await cleanDayMemoryPhoto(photo));}
     catch(error){throw new ValidationError(error instanceof Error?error.message:"照片无效或过大");}
   }
-  return {date:entry.date,note:entry.note.trim(),album:entry.album,photos,source:source&&{id:source.id,excerpt:source.excerpt}};
+  return {date:entry.date,note:entry.note.trim(),album:entry.album,photos,source};
 }
 
 async function mutate(request:NextRequest,{params}:Context){
@@ -59,11 +58,11 @@ async function mutate(request:NextRequest,{params}:Context){
         if(!source)continue;
         if(id!==null){
           const previous=(await repo.listDayMemories(eventId,0,1,id))[0]?.source;
-          if(previous?.id===source.id&&previous.excerpt===source.excerpt)continue;
+          if(previous?.id===source.id&&JSON.stringify(memorySourcePassages(previous))===JSON.stringify(memorySourcePassages(source)))continue;
         }
         const original=await repo.getChronicleEntry(source.id);
-        if(!original?.contentMd.replaceAll("\r\n","\n").includes(source.excerpt)||original.contentMd.trim()===source.excerpt.trim())
-          throw new ValidationError("请选择原文中的一段作为摘录");
+        if(!original||!matchesChronicleSource(original.contentMd,source))
+          throw new ValidationError("请重新选择纪事原文中的摘录");
       }
       saved=await repo.saveDayMemories(eventId,id,entries);
     }

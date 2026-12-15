@@ -68,7 +68,7 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
       });
       if(!response.ok){
         const message=await responseError(response,"");
-        if(message==="请选择原文中的一段作为摘录"||message==="请选择纪事摘录")throw Error(t("Choose a passage from the Chronicle entry again.","请重新选择一段纪事原文。"));
+        if(message==="请选择原文中的一段作为摘录"||message==="请选择纪事摘录"||message==="请重新选择纪事原文中的摘录")throw Error(t("Choose the passages from the Chronicle entry again.","请重新选择纪事原文中的摘录。"));
         if(message==="无法读取照片，请选择能打开的 JPEG 或 PNG 照片")throw Error(t("This image could not be read. Choose a JPEG or PNG that opens on your device.","无法读取这张照片，请选一张可以打开的 JPEG 或 PNG 照片。"));
         if(message==="照片无效或过大"||message==="请重新选择照片")throw Error(t("Choose the photos again. An image is invalid or too large.","有照片无效或过大，请重新选择。"));
         throw Error(confirm?t("Could not delete the memory.","无法删除回忆。"):t("Could not save the memory.","无法保存回忆。"));
@@ -97,14 +97,15 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
           <option value="">{events?.length===0?t("Create a date in Days first","请先在如期添加日子"):t("Choose a date","选择日子")}</option>
           {events?.map(item=><option value={item.id} key={item.id}>{item.title} · {item.date}</option>)}
         </select></label>}
-      <label className="field"><span>{separate?t("Date for notes, excerpts and undated photos","文字、摘录和无日期照片归入"):t("Memory date","回忆日期")}</span>
-        {separate?<ChoiceSelect value={draft.date} onChange={e=>change({date:e.target.value})}>{dates.map(d=><option key={d} value={d}>{d}</option>)}</ChoiceSelect>:
-        <input type="date" required min="0100-01-01" max="9999-12-31" value={draft.date} onChange={e=>{manualDate.current=true;change({date:e.target.value});}}/>}
-      </label>
-      <div className={styles.photoInput}>
+      <div className={styles.datePhotoRow}>
+        <label className="field"><span>{separate?t("Date for notes, excerpts and undated photos","文字、摘录和无日期照片归入"):t("Memory date","回忆日期")}</span>
+          {separate?<ChoiceSelect value={draft.date} onChange={e=>change({date:e.target.value})}>{dates.map(d=><option key={d} value={d}>{d}</option>)}</ChoiceSelect>:
+          <input type="date" required min="0100-01-01" max="9999-12-31" value={draft.date} onChange={e=>{manualDate.current=true;change({date:e.target.value});}}/>}
+        </label>
         {draft.photos.length<photoTrial.count&&<label className={styles.upload}>{t("Choose photos","选择照片")} · {draft.photos.length}/{photoTrial.count}
           <input type="file" accept="image/*" multiple disabled={busy||preview} onChange={e=>{void addPhotos(Array.from(e.target.files??[]));e.target.value="";}}/></label>}
-        {draft.photos.length>0&&<ul className={styles.photoThumbs}>{draft.photos.map((p,i)=><li key={i}>
+      </div>
+      {draft.photos.length>0&&<ul className={styles.photoThumbs}>{draft.photos.map((p,i)=><li key={i}>
           <div className={styles.photoThumb}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={p.image} alt={t("Selected photo","已选照片")}/>
@@ -118,7 +119,6 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
           </div>
           {p.taken&&<time dateTime={p.taken}>{p.taken}</time>}
         </li>)}</ul>}
-      </div>
       {!entry&&dates.length>1&&<label className="field"><span>{t("Photos from different dates","照片跨天")}</span>
         <ChoiceSelect value={separate?"split":"merge"} onChange={e=>{
           setSplit(e.target.value==="split");

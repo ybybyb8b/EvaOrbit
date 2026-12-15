@@ -6,6 +6,10 @@
   :global(.mobile-global-header):has(.title) { height:auto;min-height:calc(max(8px,env(safe-area-inset-top)) + 52px); }
   :global(.app-shell .main-content.has-page-back):has(> .timeline) { padding-top:var(--days-navigation-height,var(--page-navigation-height)); }
 }
+.memoryActions { display:flex;align-items:center;gap:2px; }
+.editMemory { display:inline-grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:10px;background:none;color:var(--text-secondary);cursor:pointer; }
+.editMemory svg { width:16px;height:16px; }
+.editMemory:is(:hover,:focus-visible) { color:var(--text-primary);background:var(--surface-soft); }
 .more { position:relative;flex:none; }
 .more summary { display:grid;place-items:center;width:42px;height:42px;cursor:pointer;list-style:none;color:var(--text-secondary); }
 .more summary::-webkit-details-marker { display:none; }
@@ -16,11 +20,24 @@
 .association span { white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
 .association button { flex:none;min-height:40px; }
 .extras,.excerptEditor,.excerptSelection { display:grid;gap:8px;min-width:0; }
+.excerptEditor .excerptSearch { width:100%;min-height:44px;background:var(--surface-raised);border-color:transparent; }
+.excerptSearch input { font:inherit;font-size:16px;color:var(--text-primary); }
+.excerptResults { margin:0;padding:0;list-style:none; }
+.excerptEntry { display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%; }
+.excerptEntry span { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.excerptEntry time { flex:none;font-size:11px;color:var(--text-secondary);font-variant-numeric:tabular-nums; }
+.excerptArticle { display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap; }
+.excerptArticle button,.excerptEmpty button { min-height:36px; }
 .excerptLabel { margin:2px 0 5px;color:var(--text-secondary);font-size:12px;font-weight:600; }
 .excerptList { display:grid;gap:2px;max-height:clamp(124px,27dvh,236px);overflow-y:auto;overscroll-behavior:contain; }
 .excerptOption { min-height:44px;padding:9px 10px;text-align:start;color:var(--text-primary);border:0;border-radius:9px;background:transparent;white-space:pre-wrap;overflow-wrap:anywhere; }
 .excerptOption:is(:hover,:focus-visible) { background:var(--surface-soft); }
 .excerptSelection blockquote { font-size:14px; }
+.sourceSummary { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal; }
+.excerptChoice { display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:9px 10px;border-radius:9px;cursor:pointer; }
+.excerptChoice:has(input:checked) { background:var(--surface-soft); }
+.excerptChoice input { flex:none;margin:3px 0 0;accent-color:var(--accent-primary); }
+.excerptChoice span { white-space:pre-wrap;overflow-wrap:anywhere;min-width:0; }
 .excerptActions { display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap; }
 .excerptActions button { min-height:36px; }
 .excerptEmpty { margin:4px 0;color:var(--text-secondary);font-size:13px; }
@@ -50,7 +67,12 @@
 .upload:focus-within { outline:2px solid var(--accent-primary); }
 .upload input { position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer; }
 .editor summary { cursor:pointer;padding-block:10px; }
-.photoInput { display:grid;gap:8px; }
+.datePhotoRow { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px; }
+.datePhotoRow > :only-child { grid-column:1/-1; }
+.datePhotoRow input[type="date"] { min-height:48px; }
+:global(html[data-mode="dark"]) .datePhotoRow input[type="date"] { color-scheme:dark; }
+.datePhotoRow .upload { padding-inline:12px;font-size:.875rem; }
+.datePhotoRow:has(+ .photoThumbs) { margin-bottom:-10px; }
 .photoThumbs { display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none; }
 .photoThumbs li { flex:0 0 68px;min-width:0; }
 .photoThumbs time { display:block;margin-top:4px;font-size:10px;text-align:center;color:var(--text-secondary);font-variant-numeric:tabular-nums; }

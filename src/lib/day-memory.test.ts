@@ -1,3 +1,4 @@
+import {matchesChronicleSource,memorySourcePassages,memorySourceSummary,parseDayMemorySource} from "./day-memory.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {chroniclePassages,memoryDay,memoryPhotoWall,splitMemory,validMemoryDate} from "./day-memory.ts";
@@ -47,4 +48,21 @@ test("long unbroken paragraphs still yield exact bounded excerpts with intact em
   assert.ok(items.length>1);
   assert.equal(items.join(""),original);
   assert.ok(items.every(value=>value.length<=700&&value===value.toWellFormed()));
+});
+
+test("multiple Chronicle excerpts keep exact text and show only a short teaser",()=>{
+  const raw={id:123,excerpt:"Opening paragraph.",passages:["Opening paragraph.","Closing paragraph."]};
+  const parsed=parseDayMemorySource(raw);
+  assert.deepEqual(parsed,raw);
+  assert.equal(matchesChronicleSource("Opening paragraph.\r\n\r\nSkipped paragraph.\r\n\r\nClosing paragraph.",raw),true);
+  assert.equal(matchesChronicleSource("Opening paragraph.\n\nA different ending.",raw),false);
+  assert.equal(memorySourceSummary(raw),"Opening paragraph.…");
+  assert.equal(parseDayMemorySource({...raw,passages:[raw.excerpt,raw.excerpt]}),undefined);
+  assert.equal(parseDayMemorySource({...raw,passages:["Injected text."]}),undefined);
+  assert.equal(parseDayMemorySource({...raw,passages:[]}),undefined);
+  const old={id:123,excerpt:"Opening paragraph."};
+  assert.deepEqual(parseDayMemorySource(old),old);
+  assert.deepEqual(memorySourcePassages(old),[old.excerpt]);
+  assert.equal(matchesChronicleSource("Opening paragraph.\n\nClosing paragraph.",old),true);
+  assert.equal(memorySourceSummary({id:123,excerpt:"🌙".repeat(122)}),"🌙".repeat(120)+"…");
 });

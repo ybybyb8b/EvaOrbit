@@ -108,9 +108,9 @@ export function MemoryPhotoGallery({photos,start,english,readPosition,savePositi
 
 type ViewerProps={
   entry:MemoryPhotoEntry;entries:MemoryPhotoEntry[];title:string;start:string;english:boolean;
-  onChange:(entry:MemoryPhotoEntry)=>void;onClose:()=>void;onViewMemory?:()=>void;
+  onChange:(entry:MemoryPhotoEntry)=>void;onClose:()=>void;onViewMemory?:()=>void;onEditMemory?:()=>void;
 };
-export function MemoryPhotoViewer({entry,entries,title,start,english,onChange,onClose,onViewMemory}:ViewerProps){
+export function MemoryPhotoViewer({entry,entries,title,start,english,onChange,onClose,onViewMemory,onEditMemory}:ViewerProps){
   const finger=useRef<{x:number;y:number}|null>(null);
   const index=entries.findIndex(photo=>wallPhotoKey(photo)===wallPhotoKey(entry));
   const prev=index>0?entries[index-1]:undefined;
@@ -124,7 +124,9 @@ export function MemoryPhotoViewer({entry,entries,title,start,english,onChange,on
     window.addEventListener("keydown",keys);
     return ()=>window.removeEventListener("keydown",keys);
   },[prev,next,onChange]);
-  return <FormSheet title={english?"Memory photo":"回忆照片"} onClose={onClose} dirty={false}>
+  return <FormSheet title={english?"Memory photo":"回忆照片"} onClose={onClose} dirty={false}
+    headerAccessory={onEditMemory&&<button type="button" className={styles.editMemory} aria-label={english?"Edit memory":"编辑回忆"}
+      onClick={onEditMemory}><Icon name="edit"/></button>}>
     <div className={styles.wallViewer} onTouchStart={event=>{
       const touch=event.touches[0];finger.current=event.touches.length===1?{x:touch.clientX,y:touch.clientY}:null;
     }} onTouchCancel={()=>{finger.current=null;}} onTouchEnd={event=>{
