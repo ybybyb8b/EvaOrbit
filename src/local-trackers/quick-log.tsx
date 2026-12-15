@@ -46,7 +46,17 @@ export function LocalQuickLog({account,platform}:{account:LocalAccount;platform:
   const [catKind,setCatKind]=useState<CatRecordKind|null>(null);
   const generation=useRef(0),saving=useRef(false);
   const readOnly=platform.readOnly(account);
-  const close=()=>{generation.current++;setActive(null);setCatKind(null);setSelectedId(null);setLoading(false);setError("");};
+  const [eventId,setEventId]=useState<number>();
+  useEffect(()=>{
+    const open=(event:Event)=>{
+      setEventId((event as CustomEvent<number>).detail);
+      setDate(dateInEvaOrbit());
+      setActive("picker");
+    };
+    window.addEventListener("eo:days-log",open);
+    return ()=>window.removeEventListener("eo:days-log",open);
+  },[]);
+  const close=()=>{generation.current++;setEventId(undefined);setActive(null);setCatKind(null);setSelectedId(null);setLoading(false);setError("");};
   useEffect(()=>()=>{generation.current++;},[]);
   useEffect(()=>{
     let alive=true;
@@ -117,8 +127,8 @@ export function LocalQuickLog({account,platform}:{account:LocalAccount;platform:
       setDate(action?.selectedDate??dateInEvaOrbit());setError("");setActive("picker");if(action?.picker)void choose(action.picker);
     }}/>
     {error&&<ErrorNotice>{error}</ErrorNotice>}
-    {active==="picker"&&<FormSheet className="home-quick-log-picker-sheet" title={action?.label??(english?"Quick Log":"快速记录")} onClose={close} busy={loading}><QuickLogPicker options={options} disabled={loading} onChoose={kind=>void choose(kind)}/>{loading&&<p role="status">{english?"Loading downloaded data…":"正在读取本机数据…"}</p>}</FormSheet>}
-    {isAdditionalQuickLog(active)&&<RelationsDataProvider read={readRelations} Link={PreviewLink}><OnlineForms><AdditionalQuickLog key={`${active}-${date}`} kind={active} initialDate={date} people={relations?.people} onClose={close} onSaved={onlineSaved}/></OnlineForms></RelationsDataProvider>}
+    {active==="picker"&&<FormSheet className="home-quick-log-picker-sheet" title={eventId?(english?"Quick Log":"快速记录"):action?.label??(english?"Quick Log":"快速记录")} onClose={close} busy={loading}><QuickLogPicker options={options} disabled={loading} onChoose={kind=>void choose(kind)}/>{loading&&<p role="status">{english?"Loading downloaded data…":"正在读取本机数据…"}</p>}</FormSheet>}
+    {isAdditionalQuickLog(active)&&<RelationsDataProvider read={readRelations} Link={PreviewLink}><OnlineForms><AdditionalQuickLog eventId={eventId} key={`${active}-${date}`} kind={active} initialDate={date} people={relations?.people} onClose={close} onSaved={onlineSaved}/></OnlineForms></RelationsDataProvider>}
     {active==="inbox"&&<OnlineForms><FormSheet title="Inbox" onClose={close} formId="local-inbox-capture" busy={loading} submitLabel={english?"Save":"记下"} submitDisabled={!canWrite}><InboxCaptureForm onSavingChange={setLoading} sheet formId="local-inbox-capture" onSaved={onlineSaved}/></FormSheet></OnlineForms>}
     {(active==="food"||active==="drink")&&<FoodPreviewEditor date={date} editor={{kind:active}} onClose={close}/>}
     {HealthEditor&&health&&<HealthDataProvider read={readHealth} Link={PreviewLink} trainingLibrary={health.trainingLibrary}><OnlineForms><HealthEditor initialDate={date} onClose={close} onSaved={onlineSaved}/></OnlineForms></HealthDataProvider>}

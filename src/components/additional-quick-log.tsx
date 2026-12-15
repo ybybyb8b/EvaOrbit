@@ -1,6 +1,7 @@
 "use client";
 
 import {useRef,useState,type FormEvent} from "react";
+import {MemoryEditor} from "@/app/days/memory-editor";
 import {MemoEditor,type MemoDraft} from "@/app/memo/memo-editor";
 import {ChronicleEditor,type ChronicleDraft} from "@/app/chronicle/chronicle-editor";
 import {TaskEditor,emptyTaskDraft,type TaskDraft} from "@/app/tasks/task-editor";
@@ -18,14 +19,19 @@ import {reconcileNativeNotifications} from "@/lib/native-bridge";
 import type {RelationPerson} from "@/lib/types";
 import taskStyles from "@/app/tasks/task-editor.module.css";
 
-export type AdditionalQuickLogKind="task"|"memo"|"chronicle"|"relation";
+export type AdditionalQuickLogKind="day-memory"|"task"|"memo"|"chronicle"|"relation";
 export function isAdditionalQuickLog(kind:unknown):kind is AdditionalQuickLogKind{
-  return kind==="task"||kind==="memo"||kind==="chronicle"||kind==="relation";
+  return kind==="day-memory"||kind==="task"||kind==="memo"||kind==="chronicle"||kind==="relation";
 }
 
-export function AdditionalQuickLog({kind,initialDate,people=[],onClose,onSaved}:{
+type QuickProps={eventId?:number;
   kind:AdditionalQuickLogKind;initialDate:string;people?:RelationPerson[];onClose:()=>void;onSaved:()=>Promise<void>;
-}){
+};
+export function AdditionalQuickLog(props:QuickProps){
+  if(props.kind==="day-memory")return <MemoryEditor {...props}/>;
+  return <OtherQuickLog {...props}/>;
+}
+function OtherQuickLog({kind,initialDate,people=[],onClose,onSaved}:QuickProps){
   const request=useBusinessRequest(),preview=useFormPreview(),{english}=useLocale();
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const submitting=useRef(false);

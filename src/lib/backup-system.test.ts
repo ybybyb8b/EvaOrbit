@@ -19,7 +19,7 @@ test("all migration tables require a backup policy; new business tables fail clo
  const tables=new Set<string>();for(const filename of fs.readdirSync("supabase/migrations")){const sql=fs.readFileSync(`supabase/migrations/${filename}`,"utf8");for(const match of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?public\.([a-z_]+)/gi))tables.add(match[1]);}
  assertBackupCoverage([...tables],[...BACKUP_TABLES,...SUPPLEMENTAL_BACKUP_TABLES]);
  assert.throws(()=>assertBackupCoverage([...tables,"new_business_records"],[...BACKUP_TABLES,...SUPPLEMENTAL_BACKUP_TABLES]),/new_business_records/);
- const snapshot=fs.readFileSync("supabase/migrations/202612140001_backup_snapshot.sql","utf8");
+ const snapshot=fs.readFileSync("supabase/migrations/202612150002_backup_snapshot.sql","utf8");
  for(const table of [...BACKUP_TABLES,...SUPPLEMENTAL_BACKUP_TABLES])assert(snapshot.includes(`public."${table}" r where r.user_id=auth.uid()`),table);
  assert(!snapshot.includes("select *"));assert(snapshot.includes("revoke all"));
  const sqlite=fs.readFileSync("src/lib/db.ts","utf8");

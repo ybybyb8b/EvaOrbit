@@ -785,6 +785,10 @@
     ]
   },
   {
+    "pattern": "^/api/important-dates/[1-9][0-9]*/memories$",
+    "methods": ["GET","POST","PUT","DELETE"]
+  },
+  {
     "pattern": "^/api/important-dates/categories$",
     "methods": ["GET","POST"]
   },

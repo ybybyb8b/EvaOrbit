@@ -18,7 +18,7 @@ begin
   -- Some production installations do not have the retired, pre-Graph memories table.
   if pg_catalog.to_regclass('public.memories') is not null then
     select coalesce(jsonb_agg(to_jsonb(r) order by to_jsonb(r)::text), '[]'::jsonb)
-    into legacy_memories from public.memories r where r.user_id=auth.uid();
+    into legacy_memories from public."memories" r where r.user_id=auth.uid();
   end if;
   return jsonb_build_object(
     'account_id', auth.uid(),
@@ -39,4 +39,4 @@ grant execute on function public.eo_backup_snapshot() to authenticated;
 comment on function public.eo_backup_snapshot() is 'Single MVCC snapshot of explicit business allowlist, own rows only; no credentials.';
 commit;
 `;
-fs.writeFileSync('supabase/migrations/202612140001_backup_snapshot.sql',sql);
+fs.writeFileSync('supabase/migrations/202612150002_backup_snapshot.sql',sql);

@@ -2093,6 +2093,38 @@ if (!hasV110) {
   } catch (error) { database.exec("ROLLBACK"); throw error; }
 }
 
+import type {DayMemoryInput,DayMemory} from "./day-memory.ts";
+if(!database.prepare("SELECT 1 FROM migrations WHERE version=112").get()){
+  database.exec(`BEGIN;
+    CREATE TABLE IF NOT EXISTS day_memories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL DEFAULT 'local',
+      event_id INTEGER NOT NULL REFERENCES important_dates(id) ON DELETE CASCADE,
+      date TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload))
+    );
+    CREATE INDEX IF NOT EXISTS day_memories_recent ON day_memories(user_id,event_id,date DESC,id DESC);
+    INSERT INTO migrations(version) VALUES(112); COMMIT;`);
+}
+export function listDayMemories(eventId:number,offset:number,limit:number,id?:number):DayMemory[]{
+  return database.prepare("SELECT id,date,payload FROM day_memories WHERE user_id='local' AND event_id=? AND (? IS NULL OR id=?) ORDER BY date DESC,id DESC LIMIT ? OFFSET ?").all(eventId,id??null,id??null,limit,offset)
+    .map(row=>({...JSON.parse(String(row.payload)),id:Number(row.id),date:String(row.date)}));
+}
+export function saveDayMemories(eventId:number,id:number|null,entries:DayMemoryInput[]){
+  if(id!==null){
+    const {date,...payload}=entries[0];
+    return database.prepare("UPDATE day_memories SET date=?,payload=? WHERE user_id='local' AND event_id=? AND id=?").run(date,JSON.stringify(payload),eventId,id).changes>0;
+  }
+  database.exec("BEGIN");
+  try{
+    const insert=database.prepare("INSERT INTO day_memories(event_id,date,payload) VALUES(?,?,?)");
+    for(const {date,...payload} of entries)insert.run(eventId,date,JSON.stringify(payload));
+    database.exec("COMMIT");
+    return true;
+  }catch(error){database.exec("ROLLBACK");throw error;}
+}
+export function deleteDayMemory(eventId:number,id:number){
+  return database.prepare("DELETE FROM day_memories WHERE user_id='local' AND event_id=? AND id=?").run(eventId,id).changes>0;
+}
+
 const trainingLibraryExists = database.prepare("SELECT 1 FROM migrations WHERE version=111").get();
 if (!trainingLibraryExists) database.exec("BEGIN; CREATE TABLE training_library (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK(kind IN ('exercise','course')), name_key TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload) AND json_type(payload)='object' AND json_extract(payload,'$.kind') IS kind), UNIQUE(kind,name_key)); INSERT INTO migrations(version) VALUES(111); COMMIT;");
 function trainingLibraryRow(row: Record<string, unknown>): import("./training-library").TrainingLibraryItem {

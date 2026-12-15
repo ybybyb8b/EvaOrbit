@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   async function snapshot() {
     request.signal.throwIfAborted();
     const { data: value, error } = await client.rpc("eo_backup_snapshot");
-    if (error || !value || value.account_id !== userId) throw new Error("备份快照不可用，请先应用 202612140001_backup_snapshot 迁移后重试");
+    if (error || !value || value.account_id !== userId) throw new Error("备份快照不可用，请先应用 202612150002_backup_snapshot 迁移后重试");
     if(value.unknown_tables?.length||value.unknown_storage_buckets?.length)throw new Error("发现尚未分类的新数据表或 Storage 资源，需更新备份覆盖策略后重试");
     return value as { account_id: string; schema_columns?:Record<string,string[]>;schema_primary_keys?:Record<string,string[]>;resources: Record<string, BackupRow[]>; avatars: BackupAvatarPreferences | null; storage: {bucket:string;name:string;metadata?:{mimetype?:string}}[] };
   }

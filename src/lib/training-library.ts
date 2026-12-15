@@ -84,7 +84,7 @@ export function trainingCourseFromLog(log: TrainingLog): TrainingLibraryInput {
   } };
 }
 
-export type LibraryVideo = TrainingVideoRef & { title: string; group: string; entryId?: number; coverImage?: string };
+export type LibraryVideo = TrainingVideoRef & { title: string; group: string; bodyParts?: TrainingBodyPart[]; entryId?: number; coverImage?: string };
 export const libraryVideoKey = (url:string) => trainingVideoInput(url).url;
 export const trainingLibraryStorageKey=(item:TrainingLibraryInput)=>item.kind==="course"&&item.course.videoEntry
   ? `video:${libraryVideoKey(item.course.videos[0].url)}` : item.kind==="course"&&item.course.teacherEntry
@@ -104,7 +104,7 @@ export function libraryVideos(items: TrainingLibraryItem[]): LibraryVideo[] {
       const url=libraryVideoKey(video.url);
       if(byUrl.has(url))return;
       const teacher=video.teacher||item.course.teacher;
-      byUrl.set(url,{url,title:item.course.videoEntry?item.name:video.title || (item.course.videos.length>1?`${item.name} · ${index+1}`:item.name),...(teacher?{teacher}:{}),group:regular.has(trainingLibraryNameKey(teacher))?trainingLibraryNameKey(teacher):"",...(item.course.videoEntry?{entryId:item.id,coverImage:item.course.coverImage??item.course.sourceCoverImage}:{})});
+      byUrl.set(url,{url,title:item.course.videoEntry?item.name:video.title || (item.course.videos.length>1?`${item.name} · ${index+1}`:item.name),...(teacher?{teacher}:{}),group:regular.has(trainingLibraryNameKey(teacher))?trainingLibraryNameKey(teacher):"",bodyParts:item.course.bodyParts,...(item.course.videoEntry?{entryId:item.id,coverImage:item.course.coverImage??item.course.sourceCoverImage}:{})});
     });
   }
   return [...byUrl.values()];

@@ -29,3 +29,12 @@ test("backgrounds validate image signatures, size, colors and crop bounds, separ
  assert.deepEqual(parseImportantDateCategory({name:"  Life  ",color:"#718597"}),{name:"Life",color:"#718597"});
  assert.throws(()=>parseImportantDateCategory({name:"Life",color:"red"}));
 });
+
+test("large-card crop is optional, validated separately and does not alter the small-card framing",()=>{
+ const base={kind:"photo",x:20,y:28,zoom:1.5,shade:.35};
+ const largeCrop={x:65,y:72,zoom:2};
+ assert.deepEqual(importantDateBackgroundRow(parseImportantDateBackground({...base,largeCrop})),{background:{...base,largeCrop}});
+ assert.deepEqual(parseImportantDateBackground(base),base);
+ for(const invalid of [null,[],{x:101,y:50,zoom:2},{x:20,y:50,zoom:.5},{x:20,y:50},{x:20,y:50,zoom:2,extra:1}])
+   assert.throws(()=>parseImportantDateBackground({...base,largeCrop:invalid}));
+});

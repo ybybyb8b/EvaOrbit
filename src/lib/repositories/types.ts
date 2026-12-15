@@ -158,6 +158,9 @@ export type RelationPersonPatch = Partial<NewRelationPerson> & { photoPath?: str
 export interface EvaOrbitRepository {
   listImportantDateCategories(): Promise<import("../important-dates").ImportantDateCategory[]>;
   saveImportantDateCategory(name:string,color:string|null): Promise<import("../important-dates").ImportantDateCategory>;
+  listDayMemories(eventId:number,offset:number,limit:number,id?:number):Promise<import("../day-memory").DayMemory[]>;
+  saveDayMemories(eventId:number,id:number|null,entries:import("../day-memory").DayMemoryInput[]):Promise<boolean>;
+  deleteDayMemory(eventId:number,id:number):Promise<boolean>;
   getImportantDateBackground(id:number,version:string):Promise<string|null>;
   listImportantDates(): Promise<import("../important-dates").ImportantDate[]>;
   saveImportantDate(id: number | null, input: import("../important-dates").ImportantDateInput): Promise<import("../important-dates").ImportantDate | null>;

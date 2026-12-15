@@ -155,6 +155,7 @@ export function FormSheet({
       'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
     )), ...Array.from(document.querySelectorAll<HTMLElement>("[data-feedback-layer] button,[data-feedback-layer] a[href]"))].filter((element) => !element.hidden && element.getClientRects().length > 0 && element.getAttribute("aria-hidden") !== "true") : [];
     const onKeyDown = (event: KeyboardEvent) => {
+      if (panelRef.current?.inert) return;
       if (event.key === "Escape") {
         if (discardRef.current) { discardRef.current = false; setDiscardOpen(false); return; }
         requestClose();

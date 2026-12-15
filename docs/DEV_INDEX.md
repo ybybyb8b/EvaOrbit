@@ -85,6 +85,8 @@
 
 ## Days
 
+- **纪念回忆**：[预览与时间轴](../src/app/days/memories.tsx)、[统一记录表单](../src/app/days/memory-editor.tsx)、[接口](../src/app/api/important-dates/[id]/memories/route.ts)。独立表 `day_memories` 按账户和日子归属，发生日期倒序；精选图与摘录随回忆删除。先应用 `202612150001_day_memories.sql` 和 `202612150002_backup_snapshot.sql`（备份 v27），再发布 Web 和更新本地包。见 [Days](DAYS.md#纪念回忆)。
+
 - **农历**：[共享换算](../src/lib/lunar-calendar.ts) 与固定 1901—2100 年历法数据供 Web、本地、Home 和 Widget 共用；原始公历锚点与农历年／月／日／闰月独立保存，支持无同名闰月时普通月回退或跳过，小月三十按二十九。Postgres 同数据函数与原提醒 trigger 维护排程，旧客户端省略历法字段保留既有农历。详见 [Days 规则与功能差距](DAYS.md)。
 
 - **职责与入口**：[Days](../src/app/days/)、[日期计算](../src/lib/important-dates.ts)、[服务](../src/lib/services/important-dates.ts)；`important_dates`，`/api/important-dates` 及 `/:id`。保存用完整 PUT，日期与提醒时间独立，年／月／周重复保留原始日期；公历缺日取月底且不漂移，农历月重复包含闰月、三十遇小月取二十九，每周固定自然日星期。剩余／累计天数按 EvaOrbit 自然日计算，不使用生活日偏移。

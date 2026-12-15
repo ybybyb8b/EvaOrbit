@@ -1,11 +1,17 @@
 import { useContext, useEffect, useMemo } from "react";
+import {LocalBackAction} from "./navigation-header";
+import {LocalRouteContext} from "./routes";
 import { DaysView } from "@/app/days/days-view";
 import { BusinessRequestContext } from "@/components/business-request-context";
 import { registerLocalRefresh } from "./refresh";
 import type { BusinessRequest } from "@/lib/business-request";
 import type { LocalAccount, TrackerPlatform } from "./platform";
 
-export function DaysWorkspace({ account, platform }: { account: LocalAccount; platform: TrackerPlatform }) {
+export function DaysWorkspace({ account, platform,replacePath }: { replacePath:(path:string)=>void;account: LocalAccount; platform: TrackerPlatform }) {
+  const {path}=useContext(LocalRouteContext);
+  const query=new URL(path,"https://offline.invalid").searchParams;
+  const memoryId=Number(query.get("memories"));
+  const back=()=>replacePath("/days?preview="+memoryId);
   const online = useContext(BusinessRequestContext);
   const cachedRequest = useMemo<BusinessRequest>(() => (path, init) =>
     platform.businessRequest(account, path, { ...init, cacheOnly: true }), [platform, account]);
@@ -19,5 +25,9 @@ export function DaysWorkspace({ account, platform }: { account: LocalAccount; pl
     return cachedRequest(path, init);
   }, [online, cachedRequest]);
   useEffect(() => registerLocalRefresh(async () => { window.dispatchEvent(new Event("eo:days-refresh")); }), []);
-  return <BusinessRequestContext.Provider value={request}><DaysView local cachedRequest={cachedRequest} /></BusinessRequestContext.Provider>;
+  return <BusinessRequestContext.Provider value={request}><LocalBackAction onBack={memoryId?back:undefined}/>
+    <DaysView local cachedRequest={cachedRequest} navigation={{
+      memoryId,previewId:Number(query.get("preview")),back,
+      open:id=>{replacePath("/days?memories="+id);window.scrollTo(0,0);},clear:()=>replacePath("/days")
+    }}/></BusinessRequestContext.Provider>;
 }

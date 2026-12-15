@@ -46,7 +46,7 @@
 .count > div > span { color:var(--text-secondary);font-size:14px;flex-shrink:0; }
 .count small { display:block;min-height:18px;color:var(--text-secondary);font-size:12px;line-height:1.6; }
 .row:focus-visible { outline:2px solid var(--focus-ring);outline-offset:2px; }
-@media(hover:hover) { .row:hover { background:color-mix(in srgb,var(--surface-tint) 35%,var(--surface-card)); } }
+@media(hover:hover) { button.row:hover { background:color-mix(in srgb,var(--surface-tint) 35%,var(--surface-card)); } }
 .empty { padding:64px 20px;text-align:center;color:var(--text-secondary); }
 .empty > svg { width:32px;height:32px;margin:0 auto 16px; }
 .empty h2 { color:var(--text-primary);font-size:24px; }
@@ -140,6 +140,15 @@
 .cardBackdrop[data-photo]::after { background:linear-gradient(180deg,rgba(15,14,18,.58),rgba(15,14,18,.14) 46%,rgba(15,14,18,.72)),rgba(15,14,18,calc(var(--photo-shade,.35) * .3)); }
 .cardBackdrop[data-compact] { left:35%;opacity:.22;mask-image:linear-gradient(90deg,transparent,#000 85%); }
 .cardBackdrop[data-compact]::after { background:rgb(var(--surface-raised-rgb) / .55); }
+.cardBackdrop[data-compact][data-photo] {
+  opacity:.72;
+  mask-image:linear-gradient(90deg,transparent,#000 62%);
+}
+.cardBackdrop[data-compact][data-photo]::after {
+  background:
+    linear-gradient(90deg,transparent 44%,rgb(var(--surface-raised-rgb) / .54) 100%),
+    rgb(var(--surface-raised-rgb) / calc(.16 + var(--photo-shade,.35) * .42));
+}
 .themeCard:has(.cardBackdrop[data-photo]) { color:#fffaf3; }
 .featureCard[data-long] .featureTitle { font-size:14px; }
 .featureCard[data-position="center"][data-long] .featureTitle { font-size:18px; }
@@ -149,25 +158,26 @@
 .backgroundColors { display:flex;gap:20px;flex-wrap:wrap; }
 .backgroundColors label { display:flex;align-items:center;gap:10px;font-size:13px; }
 .backgroundColors input { width:48px;height:40px;padding:3px;border:0;border-radius:8px; }
-.photoSliders { display:grid;gap:14px; }
+.cropPanel { display:grid;gap:11px;min-width:0; }
+.cropPanel h3 { margin:0;font-size:13px;color:var(--text-secondary);font-weight:500; }
+.photoSliders { display:grid;gap:4px; }
 .photoSliders label { display:grid;grid-template-columns:100px 1fr;align-items:center;gap:14px;font-size:13px; }
 .photoSliders input { min-width:0;width:100%;accent-color:var(--accent-primary);min-height:32px; }
 .themeCard { width:100%;max-width:420px;aspect-ratio:4/5;min-height:0;margin:auto;padding:clamp(20px,6vw,34px);border-radius:23px;background:var(--surface-card);color:var(--text-primary);box-shadow:inset 0 1px 1px rgb(var(--surface-raised-rgb) / .7),0 12px 32px rgb(var(--shadow-rgb) / .15);display:flex;flex-direction:column;justify-content:space-between;text-align:center; }
 .themeCard header > span { font-size:12px;opacity:.8; }
 .themeCard h2 { font-family:var(--font-heading);font-weight:400;font-size:clamp(22px,6vw,30px);line-height:1.4;overflow-wrap:anywhere;margin:8px 0 0; }
 .themeCount { padding-block:20px; }
-.themeCount strong,.backgroundSample > strong { display:block;font-family:var(--font-editorial);font-weight:400;font-size:clamp(42px,15vw,76px);line-height:1.1;letter-spacing:-.035em;overflow-wrap:anywhere; }
+.themeCount strong { display:block;font-family:var(--font-editorial);font-weight:400;font-size:clamp(42px,15vw,76px);line-height:1.1;letter-spacing:-.035em;overflow-wrap:anywhere; }
 .themeCount strong[data-large="true"] { font-size:clamp(30px,10vw,54px); }
 .themeCount > span { display:block;margin-top:6px;font-size:16px; }
 .themeCard footer { display:grid;gap:4px;font-size:14px; }
 .themeCard footer > span,.themeCard footer > small { font-size:11px;opacity:.8; }
-.backgroundSample { max-width:300px;aspect-ratio:4/5;gap:20px; }
-.backgroundSample > span:not(.cardBackdrop) { font-family:var(--font-heading);font-size:22px;overflow-wrap:anywhere; }
-.backgroundSample[data-cropping] { touch-action:none;cursor:grab;user-select:none; }
+.backgroundSample[data-cropping]:not([data-crop-large]),.backgroundSample[data-crop-large][data-cropping] .fullPhotoFrame { touch-action:none;cursor:grab;user-select:none; }
 .backgroundSample[data-cropping]:active { cursor:grabbing; }
-.previewActions { display:flex;justify-content:flex-end;max-width:420px;margin:14px auto 0; }
-.previewActions button { display:flex;align-items:center;gap:7px;min-height:44px; }
-.previewActions svg { width:16px;height:16px; }
+.photoPreview :global(.form-sheet-header) { gap:2px;align-items:center; }
+.photoPreview :global(.form-sheet-header h2) { min-width:0; }
+.photoPreview :global(.form-sheet-header .text-button) { flex:0 0 42px;width:42px;height:42px;padding:0;display:grid;place-items:center;background:transparent;box-shadow:none;color:inherit; }
+.photoPreview :global(.form-sheet-header) svg { width:18px;height:18px; }
 .previewNote { max-width:420px;margin:12px auto 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-secondary);font-size:14px; }
 .photoPreview :global(.form-sheet-panel) { width:min(100%,500px);max-height:calc(100dvh - env(safe-area-inset-top) - 16px);align-self:center;transform:none!important;transition:opacity 220ms cubic-bezier(.23,1,.32,1); }
 .photoPreview :global(.form-sheet-body) { padding:8px 22px 22px; }
@@ -208,7 +218,12 @@
 .expandedCard { padding:0;justify-content:center;min-height:min-content;background:radial-gradient(ellipse at 50% 10%,rgb(var(--surface-raised-rgb) / .55),transparent 80%),color-mix(in srgb,var(--surface-card) 92%,transparent);box-shadow:inset 0 1px 1px rgb(var(--surface-raised-rgb) / .8),inset 0 -12px 24px rgb(var(--shadow-rgb) / .045),0 16px 38px rgb(var(--shadow-rgb) / .18); }
 .expandedCard[data-photo] { aspect-ratio:auto;justify-content:flex-start; }
 .fullPhoto { display:block;width:100%;padding:8px;flex-shrink:0; }
+.fullPhotoFrame { width:fit-content;max-width:100%;margin:auto;overflow:hidden;border-radius:16px;isolation:isolate; }
 .fullPhoto img { display:block;width:auto;max-width:100%;height:auto;max-height:50dvh;object-fit:contain;border-radius:16px;margin:auto; }
+.backgroundSample[data-crop-large] .expandedCard { max-width:224px; }
+.backgroundSample[data-crop-large] .fullPhoto img { max-height:min(208px,30dvh); }
+.backgroundSample[data-crop-large] .expandedCard .previewInformation { padding:10px 12px 13px;gap:5px; }
+.backgroundSample[data-crop-large] .expandedCard .themeCount strong { font-size:30px; }
 .photoPlaceholder { display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:16px;background:var(--surface-soft);color:var(--text-secondary); }
 .photoPlaceholder svg { width:32px;height:32px;opacity:.45; }
 .previewInformation { display:flex;flex-direction:column;gap:8px;width:100%;padding:20px; }

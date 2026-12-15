@@ -14,7 +14,7 @@ test('real Postgres snapshot SQL executes, returns >1000/composite rows, enforce
   await db.exec("create table ai_settings(user_id uuid,user_avatar_type text,user_avatar_value text,assistant_avatar_type text,assistant_avatar_value text,api_key_ciphertext text)");
   await db.exec(`insert into important_date_categories select '${owner}', 'category-'||i from generate_series(1,2001) i;insert into important_date_categories values('${other}','other private category');insert into ai_settings values('${owner}','default','','default','','never-export-this-secret');`);
   await db.exec(`insert into memories values('${owner}','legacy owner memo'),('${other}','legacy other memo')`);
-  const sql=fs.readFileSync('supabase/migrations/202612140001_backup_snapshot.sql','utf8');await db.exec(sql);await db.exec(sql);
+  const sql=fs.readFileSync('supabase/migrations/202612150002_backup_snapshot.sql','utf8');await db.exec(sql);await db.exec(sql);
   await db.exec(`set role authenticated;set request.jwt.claim.sub='${owner}'`);
   const result=(await db.query('select eo_backup_snapshot() snapshot')).rows[0].snapshot;assert.equal(result.resources.important_date_categories.length,2001);assert.equal(result.account_id,owner);assert(!JSON.stringify(result).includes('never-export-this-secret'));assert(!JSON.stringify(result).includes('other private category'));
   assert.deepEqual(result.schema_primary_keys.important_date_categories,['user_id','name']);assert.deepEqual(result.schema_primary_keys.training_suggestion_exclusions,['user_id','kind','value']);assert.deepEqual(result.schema_primary_keys.weight_settings,['user_id']);

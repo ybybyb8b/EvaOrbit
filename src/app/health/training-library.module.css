@@ -122,6 +122,7 @@ button.exerciseImage {cursor:zoom-in;}
   border-radius:8px;
   background:var(--surface-accent-soft);
 }
+:global(html[data-design-theme="vintage"]) .management .videoCard:global(.training-log-main) > .videoCover {background:color-mix(in srgb,var(--text-primary) 7%,var(--surface-accent-soft));}
 .videoCover img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
 .videoCard:global(.training-log-main) > .videoCaption,
 .videoChoice:global(.training-picker-row) > .videoCaption {
@@ -148,3 +149,55 @@ button.exerciseImage {cursor:zoom-in;}
 }
 
 :global(html[data-english-font="nunito"]) .videoCaption strong {font-weight:600;}
+
+/* The manager browses like a collection shelf; the training form keeps compact rows. */
+.collection {container:video-shelf / inline-size;min-width:0;}
+:global(html[data-local-appearance="true"]) .collection {container-name:none;}
+.collectionLayout,.collectionContents {min-width:0;}
+.management .collectionGrid > .videoCard:global(.training-log-main) {padding:9px 10px;}
+.collectionGrid .videoCaption small:empty {display:none;}
+.collectionNav {display:none;}
+.collectionFilters:has(>*) {display:flex;align-items:center;gap:8px;min-width:0;margin-block-end:8px;}
+.collectionFilters > .videoToolbar {flex:1;min-width:0;margin:0;}
+.collectionFilters > .videoGroups {flex:1;min-width:0;}
+.filterControl {position:relative;display:grid;min-width:0;color:var(--text-secondary);}
+.filterControl > select {appearance:none;inline-size:100%;min-inline-size:0;min-block-size:44px;border:0;border-radius:9px;background:transparent;box-shadow:none;padding:0 27px 0 12px;color:inherit;font:inherit;font-size:13px;text-overflow:ellipsis;cursor:pointer;}
+.filterControl > select option {background:var(--surface-card);color:var(--text-primary);}
+.filterControl > select:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-2px;}
+.filterControl > :global(.icon) {position:absolute;inset-inline-end:9px;top:50%;width:13px;height:13px;translate:0 -50%;pointer-events:none;}
+.filterControl[data-active="true"] {color:var(--text-primary);font-weight:600;}
+.filterControl[data-active="true"] > select {background:var(--surface-accent-soft);}
+.collectionFilters > .filterControl {flex:none;max-inline-size:45%;background:var(--surface-soft);border-radius:9px;}
+.shelfToolbar {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:center;margin-block-end:8px;}
+.shelfFilters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding-inline:2px;border-radius:11px;background:color-mix(in srgb,var(--text-primary) 5%,transparent);}
+:global(html[data-design-theme="vintage"]) .shelfFilters {gap:8px;padding:0;background:transparent;}
+:global(html[data-design-theme="vintage"]) .shelfFilters > .filterControl > select {
+  border-radius:var(--radius-control);
+  background:color-mix(in srgb,var(--surface-soft) 68%,var(--surface-canvas));
+  box-shadow:inset 0 1px 0 var(--vintage-glass-edge),0 2px 4px rgb(var(--shadow-rgb) / .12);
+}
+:global(html[data-design-theme="vintage"][data-mode="dark"]) .shelfFilters > .filterControl > select {
+  box-shadow:inset 0 1px 0 var(--vintage-glass-edge),0 2px 4px rgb(var(--shadow-rgb) / .32);
+}
+:global(html[data-design-theme="vintage"]) .shelfFilters > .filterControl[data-active="true"] > select {
+  background:color-mix(in srgb,var(--surface-accent-soft) 90%,var(--accent-primary));
+}
+.libraryNavigation {display:flex;align-items:center;gap:12px;}
+.libraryNavigation > .categoryTabs {flex:1;min-inline-size:0;}
+.legacyNavigation:global(.text-button) {flex:none;min-block-size:44px;padding-inline:4px;font-size:12px;}
+.legacyNavigation[aria-pressed="true"] {color:var(--text-primary);text-decoration:underline;text-underline-offset:4px;}
+@container video-shelf (min-width: 43rem) {
+  .collectionLayout {display:grid;grid-template-columns:120px minmax(0,1fr);align-items:start;gap:20px;}
+  .areaFilter {display:none;}
+  .shelfToolbar {grid-template-columns:minmax(0,220px) 44px;}
+  .shelfFilters {grid-template-columns:minmax(0,1fr);}
+  .collectionNav {display:grid;gap:2px;padding:2px;}
+  .collectionNav button {display:block;width:100%;min-height:40px;padding:5px 11px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);font:inherit;font-size:13px;text-align:start;cursor:pointer;}
+  .collectionNav button[aria-pressed="true"] {background:color-mix(in srgb,var(--text-primary) 10%,var(--surface-accent-soft));color:var(--text-primary);font-weight:600;}
+  .collectionNav button:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-2px;}
+  .management .collectionGrid:global(.training-workout-options) {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));align-items:stretch;gap:16px 12px;}
+  .management .collectionGrid > .videoCard:global(.training-log-main) {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;align-items:start;gap:8px;padding:4px;min-width:0;border-radius:12px;}
+  .collectionGrid .videoCard > .videoCover {inline-size:100%;}
+  .collectionGrid .videoCaption strong {min-block-size:2.7em;}
+  .collectionGrid .videoCaption {padding:0 3px 5px;text-align:start;}
+}

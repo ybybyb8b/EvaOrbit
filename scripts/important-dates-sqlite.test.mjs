@@ -19,6 +19,14 @@ test("SQLite important dates save, archive, restore, reschedule and cancel witho
       const repo=await getRepository();
       const input=parseImportantDate({title:'Anniversary',date:'2096-02-29',recurrence:'yearly',reminderTime:'09:30',reminderDaysBefore:1});
       const item=await repo.saveImportantDate(null,input);
+      const memory={date:"2025-01-01",note:"recent",photos:[],album:"",source:null};
+      await repo.saveDayMemories(item.id,null,[memory,{...memory,date:"2022-12-31",note:"older"}]);
+      const [recent,old]=await repo.listDayMemories(item.id,0,3);
+      assert.equal(recent.note,"recent");
+      assert.equal(await repo.deleteDayMemory(item.id+1,recent.id),false);
+      await repo.saveDayMemories(item.id,old.id,[{...memory,date:"2026-01-01"}]);
+      assert.equal((await repo.listDayMemories(item.id,0,1))[0].id,old.id);
+      assert.equal(await repo.deleteDayMemory(item.id,old.id),true);
       let reminders=await repo.listReminders({targetType:'important_date',targetId:item.id});
       assert.equal(reminders.length,1);const reminderId=reminders[0].id;
       assert.equal(reminders[0].nextDueAt,'2096-02-28T01:30:00.000Z');
@@ -34,7 +42,7 @@ test("SQLite important dates save, archive, restore, reschedule and cancel witho
       assert.deepEqual(await getDueReminders(50,new Date('2096-03-01T00:00:00Z'),{readOnly:true}),[]);
       await cancelReminder(reminderId);assert.equal((await repo.listImportantDates())[0].reminderTime,null);
       assert.equal((await repo.getReminder(reminderId)).isActive,false);
-      await repo.deleteImportantDate(item.id);assert.equal((await repo.listImportantDates()).length,0);
+      await repo.deleteImportantDate(item.id);assert.deepEqual(await repo.listDayMemories(item.id,0,1),[]);assert.equal((await repo.listImportantDates()).length,0);
       const first=await repo.saveImportantDate(null,{...input,category:'Life',categoryColor:'#75846F'});
       const second=await repo.saveImportantDate(null,{...input,category:'Life'});
       assert.equal(second.categoryColor,'#75846F');

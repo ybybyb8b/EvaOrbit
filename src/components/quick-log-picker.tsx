@@ -3,9 +3,9 @@ import type {IconComponent} from "reicon-react";
 import {Icon} from "./icons";
 import {useLocale} from "./locale-controller";
 export type QuickLogOption<K extends string>={kind:K;icon:IconComponent;en:string;zh:string;disabled?:boolean};
-export function QuickLogTrigger({label,disabled,onClick}:{label?:string;disabled?:boolean;onClick:()=>void}){
+export function QuickLogTrigger({label,disabled,onClick,className="home-quick-log-trigger"}:{className?:string;label?:string;disabled?:boolean;onClick:()=>void}){
   const {english}=useLocale(),title=label??(english?"Quick Log":"快速记录");
-  return <button type="button" className="home-quick-log-trigger" aria-label={title} title={title} aria-haspopup="dialog" disabled={disabled} onClick={onClick}><Icon name="plus" variant="stroke"/></button>;
+  return <button type="button" className={className} aria-label={title} title={title} aria-haspopup="dialog" disabled={disabled} onClick={onClick}><Icon name="plus" variant="stroke"/></button>;
 }
 export function QuickLogPicker<K extends string>({options,onChoose,disabled=false}:{options:QuickLogOption<K>[];onChoose:(kind:K)=>void;disabled?:boolean}){
   const {english}=useLocale();

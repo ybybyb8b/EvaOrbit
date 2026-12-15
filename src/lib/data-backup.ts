@@ -1,8 +1,8 @@
 import { migrateFoodDrinkRecord } from "./food-drink-record-migration.ts";
 import { assertMemorySourceNoNul } from "./memory-graph-validation.ts";
 import { SUPPLEMENTAL_BACKUP_TABLES } from "./backup-policy.ts";
-export const BACKUP_VERSION = 26 as const;
-export const BACKUP_SCHEMA_VERSION = "202612140001_backup_snapshot";
+export const BACKUP_VERSION = 27 as const;
+export const BACKUP_SCHEMA_VERSION = "202612150002_backup_snapshot";
 
 /**
  * Dependency-safe import order. This is deliberately an allowlist: adding a new
@@ -48,6 +48,7 @@ export const BACKUP_TABLES = [
   "subscription_price_changes",
   "software_library",
   "important_dates",
+  "day_memories",
   "important_date_categories",
   "cat_routines",
   "reminder_occurrences",
@@ -100,7 +101,7 @@ export const EXCLUDED_BACKUP_TABLES = [
 ] as const;
 
 export interface EvaOrbitBackup {
-  backup_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | typeof BACKUP_VERSION;
+  backup_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | typeof BACKUP_VERSION;
   exported_at: string;
   schema: {
     supabase_migration: string;
@@ -142,7 +143,7 @@ function normalizeBackupRow(table: BackupTable, source: BackupRow): BackupRow {
 
 export function sanitizeExportRow(table: BackupTable, source: BackupRow): BackupRow {
   const row = normalizeBackupRow(table, source);
-  if(table==="training_library"&&typeof row.payload==="string")row.payload=JSON.parse(row.payload);
+  if((table==="training_library"||table==="day_memories")&&typeof row.payload==="string")row.payload=JSON.parse(row.payload);
   if(table==="important_dates"){if(typeof row.lunar_date==="string")row.lunar_date=JSON.parse(row.lunar_date);if(typeof row.background==="string")row.background=JSON.parse(row.background);}
   return row;
 }
@@ -221,6 +222,7 @@ export function parseBackupDocument(value: unknown): EvaOrbitBackup {
   if(Number(document.backup_version)<16)resources.training_suggestion_exclusions??=[];
   if(Number(document.backup_version)<25)resources.training_library??=[];
   if(Number(document.backup_version)<10)resources.software_library??=[];
+  if(Number(document.backup_version)<27)resources.day_memories??=[];
   if(Number(document.backup_version)<20)resources.important_dates??=[];
   if(Number(document.backup_version)<21)resources.important_date_categories??=[];
   if(Number(document.backup_version)<11){resources.insight_reports??=[];resources.insight_report_versions??=[];}

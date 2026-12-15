@@ -73,7 +73,7 @@ try {
  const addedVideoUrl="https://b23.tv/newvideo";
  const videoUrl="https://bili2233.cn/fQxReoK";
  const videoTitle="30 分钟站立有氧跟练 · 全身训练、低冲击无跳跃";
- const fixtureVideo={id:804,kind:"course",name:videoTitle,course:{...rows[0].course,teacher:"Eleni Fit",regularTeacher:true,notes:"",exercises:[],videos:[{url:videoUrl,title:"Retired upstream title"}],videoEntry:true,sourceCoverImage:autoCover}};
+ const fixtureVideo={id:804,kind:"course",name:videoTitle,course:{...rows[0].course,teacher:"Eleni Fit",regularTeacher:true,notes:"",exercises:[],bodyParts:["手臂"],videos:[{url:videoUrl,title:"Retired upstream title"}],videoEntry:true,sourceCoverImage:autoCover}};
  const metadataRequests=[];
  let lastLog,lastPlan, writes=0;
  await page.route("**/api/**",async route=>{
@@ -127,6 +127,8 @@ try {
  await button("打开训练库").click();
  const tabs=management.getByRole("group",{name:"模板类型"});
  assert.equal(await tabs.locator("button").first().textContent(),"视频");
+ assert.equal(await tabs.locator("button").count(),2);
+ const managerTeacher=management.getByRole("combobox",{name:"老师",exact:true});
  assert.equal(await button("视频",tabs).getAttribute("aria-pressed"),"true");
  const video=button(/30 分钟站立有氧跟练/,management);
  await video.locator("img").waitFor();
@@ -140,12 +142,38 @@ try {
    const image=await video.locator("img").boundingBox(),label=await video.locator("strong").boundingBox();
    assert(image.width>=70&&image.width<=112&&Math.abs(image.width/image.height-16/9)<0.03);
    assert(label.x>=image.x+image.width+8);
+   const part=await management.getByRole("combobox",{name:"训练部位",exact:true}).boundingBox(),teacher=await managerTeacher.boundingBox();
+   assert(part.width>=92&&teacher.width>=92&&part.height===teacher.height&&part.y===teacher.y&&part.x+part.width<teacher.x);
    assert(await video.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
    if(width===402)await management.screenshot({path:output.replace(/\.png$/,"-covers-"+theme+"-"+mode+".png"),animations:"disabled"});
  }
- await button("Eleni Fit",management).click();
+ const onPhone=management.getByRole("combobox",{name:"训练部位",exact:true});
+ await onPhone.selectOption("手臂");await video.waitFor();await fallback.waitFor({state:"detached"});
+ await onPhone.selectOption("肩");await management.getByText("没有匹配的视频。",{exact:true}).waitFor();
+ await onPhone.selectOption("手臂");
+ await managerTeacher.selectOption({label:"随手收藏"});await management.getByText("没有匹配的视频。",{exact:true}).waitFor();
+ await managerTeacher.selectOption({label:"Eleni Fit"});await video.waitFor();
+ await managerTeacher.selectOption("*");await onPhone.selectOption("*");
+ await page.setViewportSize({width:1120,height:880});
+ const areas=management.getByRole("group",{name:"训练部位",exact:true});
+ await areas.waitFor();assert.equal(await onPhone.isVisible(),false);
+ for(const theme of ["vintage","spectrum"]){
+   await page.locator("html").evaluate((node,theme)=>{node.dataset.designTheme=theme;node.dataset.mode="light";},theme);
+   const navigation=await areas.boundingBox(),cover=await video.locator("img").boundingBox(),caption=await video.locator("strong").boundingBox();
+   assert(cover.x>navigation.x+navigation.width);
+   assert(caption.y>=cover.y+cover.height-1);
+   assert(Math.abs((await video.boundingBox()).height-(await fallback.boundingBox()).height)<1);
+   await management.screenshot({path:output.replace(/\.png$/,"-desktop-collection-"+theme+".png"),animations:"disabled"});
+ }
+ await button("手臂",areas).click();await video.waitFor();await fallback.waitFor({state:"detached"});
+ await button("全部部位",areas).click();
+ await page.locator("html").evaluate(node=>{node.dataset.localAppearance="true";});
+ await onPhone.waitFor();assert.equal(await areas.isVisible(),false);
+ await page.locator("html").evaluate(node=>{delete node.dataset.localAppearance;});
+ await page.setViewportSize({width:402,height:874});
+ await managerTeacher.selectOption({label:"Eleni Fit"});
  await video.waitFor();
- await button("全部",management).click();
+ await managerTeacher.selectOption("*");
  await video.waitFor();
  assert.deepEqual(metadataRequests,[]);
  await video.click();
@@ -156,6 +184,9 @@ try {
  assert.equal(await coverDialog.getByRole("button",{name:/^(?:获取标题(?:和封面)?|修改标题|填写标题)$/}).count(),0);
  assert.equal(await management.getByText("Retired upstream title",{exact:true}).count(),0);
  assert(await linkInput.evaluate(input=>input.getBoundingClientRect().height>=44));
+ const editorAreas=coverDialog.getByRole("group",{name:"训练部位",exact:true});
+ assert.equal(await button("手臂",editorAreas).getAttribute("aria-pressed"),"true");
+ await button("核心",editorAreas).click();
  const coverField=coverDialog.getByRole("group",{name:"视频封面"});
  const coverInput=coverField.locator('input[type="file"]');
  await coverInput.setInputFiles({name:"cover.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAFUlEQVQYlWNYtWgLSYhhVMOiwRBKABqhIBB0kVQ6AAAAAElFTkSuQmCC","base64")});
@@ -164,6 +195,7 @@ try {
  await coverDialog.waitFor({state:"detached"});
  await video.locator('img[src^="data:image/jpeg"]').waitFor();
  assert.match(rows.find(item=>item.id===fixtureVideo.id).course.coverImage,/^data:image\/jpeg;base64,/);
+ assert.deepEqual(rows.find(item=>item.id===fixtureVideo.id).course.bodyParts,["手臂","核心"]);
  await video.click();
  await button("移除自定义封面",coverDialog).click();
  await button("保存模板").click();
@@ -483,7 +515,7 @@ try {
  await management.getByText("跟练视频",{exact:true}).click();
  await button("保存模板").click(); await dialog.waitFor({state:"detached"});
  const manageTeachers=button("管理老师",management);
- const teacherFilters=management.getByRole("group",{name:"按老师筛选"});
+ const teacherFilters=managerTeacher;
  const videoRows=management.getByRole("group",{name:"跟练视频"});
  await teacherFilters.waitFor();
  for(const theme of ["vintage","spectrum"])for(const mode of ["light","dark"])for(const width of [320,402]) {
@@ -507,7 +539,7 @@ try {
  await button("保存修改",dialog).click(); await dialog.waitFor({state:"detached"});
  assert.equal(rows.find(row=>row.name==="未绑定老师")?.course.regularTeacher,true);
  assert(!rows.some(row=>row.name==="未绑定老师"&&row.course?.videos.length));
- await button("Anna",management).click();
+ await managerTeacher.selectOption({label:"Anna"});
  await management.getByText("跟练视频",{exact:true}).waitFor();
  await button("新增视频",management).click();
  await waitForSheet();
@@ -515,7 +547,7 @@ try {
  await dialog.getByRole("textbox",{name:"视频链接",exact:true}).fill("https://example.test/find");
  await dialog.getByRole("combobox",{name:"老师 · 可选",exact:true}).fill("偶遇教练");
  await button("保存模板").click(); await dialog.waitFor({state:"detached"});
- await button("随手收藏",management).click();
+ await managerTeacher.selectOption({label:"随手收藏"});
  await management.getByText("临时视频收藏",{exact:true}).waitFor();
  await button("预览动作卡").click();
  await button("添加热身",dialog).click();
@@ -596,11 +628,11 @@ try {
  await dialog.getByRole("textbox",{name:"名称",exact:true}).fill("另一支跟练");
  await dialog.getByRole("textbox",{name:"视频链接",exact:true}).fill("https://example.test/another");
  await dialog.getByRole("combobox",{name:"老师 · 可选",exact:true}).click();
- await page.getByRole("option",{name:"Anna",exact:true}).tap();
+ await page.getByRole("listbox").getByRole("option",{name:"Anna",exact:true}).tap();
  assert.equal(await dialog.getByRole("combobox",{name:"老师 · 可选",exact:true}).inputValue(),"Anna");
 
  await button("保存模板",dialog).click(); await dialog.waitFor({state:"detached"});
- await button("Anna",management).click();
+ await managerTeacher.selectOption({label:"Anna"});
  await management.getByText("另一支跟练",{exact:true}).waitFor();
  await button("管理老师",management).click();
  await waitForSheet();
@@ -623,9 +655,9 @@ try {
    await dialog.screenshot({path:output.replace(/\.png$/,"-teachers-"+theme+"-"+mode+".png"),animations:"disabled"});
  }
  await button("保存修改",dialog).click(); await dialog.waitFor({state:"detached"});
- await button("随手收藏",management).click();
+ await managerTeacher.selectOption({label:"随手收藏"});
  await management.getByText("另一支跟练",{exact:true}).waitFor();
- assert.equal(await button("Anna",management).count(),0);
+ assert.equal(await managerTeacher.getByRole("option",{name:"Anna",exact:true}).count(),0);
  assert.equal(rows.filter(row=>row.course?.teacher==="安娜教练"&&row.course.videoEntry).length,2);
  assert.equal(rows.find(row=>row.name==="安娜教练"&&row.course.teacherEntry)?.course.regularTeacher,false);
  assert.equal(rows.find(row=>row.id===1).course.teacher,"Anna","Legacy template stays untouched");

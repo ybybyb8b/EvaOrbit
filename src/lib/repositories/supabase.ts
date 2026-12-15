@@ -302,6 +302,26 @@ function buildSupabaseRepository(client: SupabaseClient, userId: string, agent?:
       }
     },
     async saveImportantDateCategory(name,color) {const {data,error}=await client.rpc("save_important_date_category",{p_name:name,p_color:color});fail(error,"保存日子分类");return data as {name:string;color:string|null};},
+    async listDayMemories(eventId,offset,limit,id){
+      const query=client.from("day_memories").select("id,date,payload").eq("user_id",userId).eq("event_id",eventId)
+        .order("date",{ascending:false}).order("id",{ascending:false}).range(offset,offset+limit-1);
+      const {data,error}=await (id?query.eq("id",id):query);
+      fail(error,"读取纪念回忆");
+      return (data??[]).map(row=>({...row.payload,id:Number(row.id),date:row.date}));
+    },
+    async saveDayMemories(eventId,id,entries){
+      const rows=entries.map(({date,...payload})=>({date,payload,user_id:userId,event_id:eventId}));
+      const query=id===null?client.from("day_memories").insert(rows):
+        client.from("day_memories").update(rows[0]).eq("user_id",userId).eq("event_id",eventId).eq("id",id);
+      const {data,error}=await query.select("id");
+      fail(error,"保存纪念回忆");
+      return data?.length===rows.length;
+    },
+    async deleteDayMemory(eventId,id){
+      const {data,error}=await client.from("day_memories").delete().eq("user_id",userId).eq("event_id",eventId).eq("id",id).select("id");
+      fail(error,"删除纪念回忆");
+      return data?.length===1;
+    },
     async getImportantDateBackground(id,version) {const {data,error}=await client.from("important_dates").select("background_image").eq("user_id",userId).eq("id",id).eq("background_image_version",version).maybeSingle();fail(error,"读取日子背景");return data?.background_image?String(data.background_image):null;},
     async listImportantDates() {
       const colors=new Map((await repository.listImportantDateCategories()).map(item=>[item.name,item.color]));

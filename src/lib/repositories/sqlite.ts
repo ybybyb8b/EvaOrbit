@@ -10,6 +10,9 @@ import type { EvaOrbitRepository } from "./types";
 export const sqliteRepository: EvaOrbitRepository = {
   async listImportantDateCategories() { return sqlite.listImportantDateCategories(); },
   async saveImportantDateCategory(name,color) { return sqlite.saveImportantDateCategory(name,color); },
+  async listDayMemories(...args){return sqlite.listDayMemories(...args);},
+  async saveDayMemories(...args){return sqlite.saveDayMemories(...args);},
+  async deleteDayMemory(...args){return sqlite.deleteDayMemory(...args);},
   async getImportantDateBackground(id,version) { return sqlite.getImportantDateBackground(id,version); },
   async listImportantDates() { return sqlite.listImportantDates(); },
   async saveImportantDate(id, input) { return sqlite.saveImportantDate(id, input); },

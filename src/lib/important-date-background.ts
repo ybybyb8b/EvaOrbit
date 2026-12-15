@@ -1,13 +1,14 @@
 import { detectAvatarImage } from "./avatar.ts";
 import { ValidationError } from "./validation.ts";
 
-export type ImportantDateBackground = {kind:"none"}|{kind:"solid";color:string}|{kind:"gradient";color:string;secondary:string}|{kind:"photo";x:number;y:number;shade:number;zoom?:number;image?:string};
+export type ImportantDateCrop={x:number;y:number;zoom:number};
+export type ImportantDateBackground = {kind:"none"}|{kind:"solid";color:string}|{kind:"gradient";color:string;secondary:string}|{kind:"photo";x:number;y:number;shade:number;zoom?:number;largeCrop?:ImportantDateCrop;image?:string};
 export const importantDatePhotoMaxBytes=100000-1;
 export function parseImportantDateBackground(raw:unknown):ImportantDateBackground|undefined{
   if(raw===undefined)return undefined;
   if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new ValidationError("卡片背景格式不正确");
   const value=raw as Record<string,unknown>,kind=value.kind;
-  const allowed=kind==="none"?["kind"]:kind==="solid"?["kind","color"]:kind==="gradient"?["kind","color","secondary"]:kind==="photo"?["kind","x","y","shade","zoom","image"]:[];
+  const allowed=kind==="none"?["kind"]:kind==="solid"?["kind","color"]:kind==="gradient"?["kind","color","secondary"]:kind==="photo"?["kind","x","y","shade","zoom","largeCrop","image"]:[];
   if(!allowed.length||Object.keys(value).some(key=>!allowed.includes(key)))throw new ValidationError("卡片背景包含未知字段");
   const color=(key:string)=>{const result=value[key];if(typeof result!=="string"||!/^#[a-f0-9]{6}$/i.test(result))throw new ValidationError("请选择有效的背景颜色");return result;};
   const number=(key:string,fallback:number,max:number)=>{const result=value[key]===undefined?fallback:value[key];if(typeof result!=="number"||!Number.isFinite(result)||result<0||result>max)throw new ValidationError("背景位置或明暗超出范围");return result;};
@@ -23,7 +24,15 @@ export function parseImportantDateBackground(raw:unknown):ImportantDateBackgroun
     if(bytes.length>importantDatePhotoMaxBytes||detectAvatarImage(bytes)?.mime!==match[1])throw new ValidationError("背景图片格式或大小不正确");
     image=value.image;
   }
-  return {kind:"photo",x:number("x",50,100),y:number("y",50,100),shade:number("shade",.35,1),zoom:(()=>{const zoom=number("zoom",1,3);if(zoom<1)throw new ValidationError("缩放须为 1—3 倍");return zoom;})(),...(image?{image}:{})};
+  let largeCrop:ImportantDateCrop|undefined;
+  if(value.largeCrop!==undefined){
+    if(!value.largeCrop||typeof value.largeCrop!=="object"||Array.isArray(value.largeCrop))throw new ValidationError("大卡构图格式不正确");
+    const crop=value.largeCrop as Record<string,unknown>;
+    const bounded=(key:string,min:number,max:number)=>{const n=crop[key];if(typeof n!=="number"||!Number.isFinite(n)||n<min||n>max)throw new ValidationError("大卡构图超出范围");return n;};
+    if(Object.keys(crop).length!==3)throw new ValidationError("大卡构图格式不正确");
+    largeCrop={x:bounded("x",0,100),y:bounded("y",0,100),zoom:bounded("zoom",1,3)};
+  }
+  return {kind:"photo",x:number("x",50,100),y:number("y",50,100),shade:number("shade",.35,1),zoom:(()=>{const zoom=number("zoom",1,3);if(zoom<1)throw new ValidationError("缩放须为 1—3 倍");return zoom;})(),...(largeCrop?{largeCrop}:{}),...(image?{image}:{})};
 }
 
 export function importantDateBackgroundRow(background:ImportantDateBackground|undefined){

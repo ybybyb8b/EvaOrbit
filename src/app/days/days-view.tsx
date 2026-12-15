@@ -1,7 +1,7 @@
 "use client";
 import {NoteTextarea} from "@/components/note-textarea";
 
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Disclosure } from "@/components/disclosure";
 import { PageLogAction } from "@/components/bottom-log-core";
 import { PageHeader } from "@/components/page-header";
@@ -16,12 +16,13 @@ import { showActionToast } from "@/components/action-toast";
 import { responseError } from "@/lib/response-error";
 import { clientChangeAffects, clientDataChanged, invalidateClientData } from "@/lib/client-data-cache";
 import { dateInEvaOrbit } from "@/lib/time";
-import { importantDateDateLabel, importantDateDisplay, importantDateStats, importantDateCategoryColor, sortImportantDates, type ImportantDate, type ImportantDateInput, type ImportantDateCategory } from "@/lib/important-dates";
+import { importantDateDisplay, importantDateStats, sortImportantDates, type ImportantDate, type ImportantDateInput, type ImportantDateCategory } from "@/lib/important-dates";
 import { parseImportantDate } from "@/lib/important-dates-validation";
 import { CategoryField } from "./category-field";
 import { BackgroundField } from "./background-field";
+import {Timeline} from "./memories";
 import { DatePreview } from "./date-preview";
-import { DateBackground } from "./date-background";
+import { DateRowContent } from "./date-row-content";
 import { DateCalendarFields } from "./date-calendar-fields";
 import { FeaturedDates } from "./featured-dates";
 import styles from "./days.module.css";
@@ -48,12 +49,13 @@ export function DateCount({ item, today }: { item: ImportantDate; today: string 
   </div>;
 }
 
-export function DaysView({ initial, local = false, cachedRequest }: { initial?: ImportantDate[]; local?: boolean; cachedRequest?: BusinessRequest }) {
+type DaysNavigation={memoryId:number;previewId:number;open:(id:number)=>void;back:()=>void;clear:()=>void};
+export function DaysView({ initial, local = false, cachedRequest,navigation }: { navigation:DaysNavigation;initial?: ImportantDate[]; local?: boolean; cachedRequest?: BusinessRequest }) {
   const { english } = useLocale(), request = useBusinessRequest(), today = useDaysToday();
   const [items, setItems] = useState(initial ?? []), [loaded, setLoaded] = useState(initial !== undefined), [loading, setLoading] = useState(initial === undefined);
   const [query, setQuery] = useState(""), [category, setCategory] = useState("");
   const [editing, setEditing] = useState<ImportantDate | "new" | null>(null), [error, setError] = useState("");
-  const [preview,setPreview]=useState<{item:ImportantDate;rect:DOMRect}|null>(null);
+  const [opened,setPreview]=useState<{item:ImportantDate;rect:DOMRect}|null>(null);
   const [categoryDefinitions,setCategoryDefinitions]=useState<ImportantDateCategory[]>([]);
   const alive = useRef(true);
   const readVersion = useRef(0);
@@ -99,14 +101,8 @@ export function DaysView({ initial, local = false, cachedRequest }: { initial?: 
   const visible = matching.filter(item => !item.archived), archivedItems = matching.filter(item => item.archived);
   function renderItems(entries: ImportantDate[]) {
     return entries.map(item => {
-        const display=importantDateDisplay(item,today,english),value=display.value;
         return <button type="button" key={item.id} className={styles.row} onClick={event => setPreview({item,rect:event.currentTarget.getBoundingClientRect()})} aria-label={`${item.title} · ${english ? "View and edit" : "查看与编辑"}`}>
-          <DateBackground item={item} compact/>
-          <span className={styles.rowCopy}>
-            <span className={styles.rowTitle}><span className="user-content" title={item.title}>{item.title}</span>{item.category&&<small className={styles.categoryBadge} style={{"--category-color":importantDateCategoryColor(item.category,item.categoryColor)} as CSSProperties}>{item.category}</small>}</span>
-            <span className={styles.rowMeta}><time dateTime={item.date}>{importantDateDateLabel(item,english)}</time>{item.recurrence!=="none"&&<span>{item.recurrence==="weekly"?english?"Weekly":"每周":item.recurrence==="monthly"?english?"Monthly":"每月":english?"Yearly":"每年"}</span>}</span>
-          </span>
-          <span className={styles.rowCount} data-elapsed={display.ordinal||importantDateStats(item,today).elapsed>0} data-large={value>=100000}><strong>{display.text}</strong>{display.unit&&<span>{display.unit}</span>}</span>
+          <DateRowContent item={item} today={today} english={english}/>
         </button>;
     });
 
@@ -117,6 +113,14 @@ export function DaysView({ initial, local = false, cachedRequest }: { initial?: 
     if(item?.category) setCategoryDefinitions(current=>[...current.filter(entry=>entry.name!==item.category),{name:item.category,color:item.categoryColor??null}]);
     setEditing(null); invalidateClientData(["important-dates", "notifications", "home"]);
     if (local) window.dispatchEvent(new Event("eo:days-saved"));
+  }
+  const memoryItem=items.find(item=>item.id===navigation.memoryId);
+  if(navigation.memoryId&&memoryItem)return <Timeline item={memoryItem} local={local} onBack={navigation.back}/>;
+  const restored=items.find(item=>item.id===navigation.previewId);
+  const preview=restored?{item:restored,rect:undefined}:opened;
+  function closePreview(){
+    setPreview(null);
+    if(navigation.previewId)navigation.clear();
   }
   return <div className={`page ${styles.page}`}>
     <PageHeader eyebrow="" title={english ? "Days" : "如期"} action={<PageLogAction label={english ? "Add date" : "添加日子"} onClick={() => setEditing("new")}><Icon name="plus" />{english ? "Add date" : "添加日子"}</PageLogAction>} />
@@ -138,7 +142,7 @@ export function DaysView({ initial, local = false, cachedRequest }: { initial?: 
     <Disclosure className={styles.archive} title={english ? "Archived" : "已归档"} trailing={archivedItems.length}>
       {archivedItems.length ? <div className={styles.list}>{renderItems(archivedItems)}</div> : <p className={styles.archiveEmpty}>{query || category ? english ? "No matching archived dates" : "没有匹配的归档日子" : english ? "No archived dates" : "暂无归档的日子"}</p>}
     </Disclosure>
-    {preview&&<DatePreview item={preview.item} rect={preview.rect} today={today} onClose={()=>setPreview(null)} onEdit={()=>{setPreview(null);setEditing(preview.item);}}/>}
+    {preview&&<DatePreview onMemories={()=>navigation.open(preview.item.id)} item={preview.item} rect={preview.rect} today={today} onClose={closePreview} onEdit={()=>{closePreview();setEditing(preview.item);}}/>}
     {editing && <DateEditor item={editing === "new" ? null : editing} categoryDefinitions={categories.map(name=>({name,color:categoryDefinitions.find(entry=>entry.name===name)?.color??items.find(entry=>entry.category===name)?.categoryColor??null}))} onCategorySaved={entry=>{setCategoryDefinitions(current=>[...current.filter(value=>value.name!==entry.name),entry]);setItems(current=>current.map(item=>item.category===entry.name?{...item,categoryColor:entry.color}:item));invalidateClientData(["important-dates","home"]);}} today={today} onClose={() => setEditing(null)} onSaved={saved} />}
   </div>;
 }
@@ -177,7 +181,7 @@ function DateEditor({ item, categoryDefinitions, onCategorySaved, today, onClose
   }
   return <FormSheet title={confirmDelete ? english ? "Delete this date?" : "删除这个日子？" : item ? english ? "Edit date" : "编辑日子" : english ? "Add date" : "添加日子"} onClose={onClose} dirty={dirty} busy={busy||categoryBusy||photoBusy} formId={confirmDelete ? undefined : id} submitLabel={confirmDelete ? undefined : english ? "Save date" : "保存日子"}>
     {error && <ErrorNotice>{error}</ErrorNotice>}
-    {confirmDelete ? <div className={styles.deleteConfirmation}><p className="user-content">{item?.title}</p><p>{english ? "This permanently deletes the date and cancels its reminders. You can archive it to keep it instead." : "这会永久删除日子并取消提醒。若想保留记录，可以使用归档。"}</p><button type="button" className="button danger" disabled={busy} onClick={() => void remove()}>{english ? "Delete permanently" : "永久删除"}</button><button type="button" className="button secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>{english ? "Keep date" : "保留日子"}</button></div> : <form id={id} className={`editor-card ${styles.editor}`} onSubmit={save}>
+    {confirmDelete ? <div className={styles.deleteConfirmation}><p className="user-content">{item?.title}</p><p>{english ? "This permanently deletes the date, its memories and photos, and cancels its reminders. You can archive it to keep it instead." : "这会永久删除日子、关联的回忆和照片，并取消提醒。若想保留记录，可以使用归档。"}</p><button type="button" className="button danger" disabled={busy} onClick={() => void remove()}>{english ? "Delete permanently" : "永久删除"}</button><button type="button" className="button secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>{english ? "Keep date" : "保留日子"}</button></div> : <form id={id} className={`editor-card ${styles.editor}`} onSubmit={save}>
       <fieldset disabled={busy||categoryBusy||photoBusy}>
         <label className="field"><span>{english ? "Name" : "日子名称"}</span><input required maxLength={120} value={draft.title} placeholder={english ? "What makes this day special?" : "这个日子有什么特别之处？"} onChange={event => change("title", event.target.value)} /></label>
         <DateCalendarFields value={draft} onChange={patch=>setDraft(current=>({...current,...patch}))} />

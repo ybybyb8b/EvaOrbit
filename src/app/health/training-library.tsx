@@ -17,7 +17,7 @@ import { reuseTrainingExercises } from "@/lib/training-session";
 import { TRAINING_BODY_PARTS, type TrainingInputSuggestions, type TrainingExerciseLog, type TrainingExercisePreset, type TrainingLog, type TrainingType, type TrainingVideoRef } from "@/lib/types";
 import { dateInEvaOrbit } from "@/lib/time";
 import { TrainingVideoField } from "./training-video-field";
-import { TrainingVideoList } from "./training-video-picker";
+import { TrainingVideoList, trainingVideoAreaLabel } from "./training-video-picker";
 import { ExerciseBatchChoices, TrainingExercises } from "./training-exercises";
 import styles from "./training-library.module.css";
 
@@ -51,7 +51,7 @@ const emptyExercise = (phase: ExercisePhase): TrainingLibraryInput => ({ kind:"e
 const emptyCourse = (): Extract<TrainingLibraryInput,{kind:"course"}> => ({ kind:"course",name:"",course:{trainingType:null,bodyParts:[],durationMinutes:null,teacher:"",notes:"",exercises:[],videos:[]} });
 function videoEntry(video?:LibraryVideo):Extract<TrainingLibraryInput,{kind:"course"}> {
   const item=emptyCourse();
-  return {...item,name:video?.title.slice(0,120)??"",course:{...item.course,teacher:video?.teacher??"",videoEntry:true,regularTeacher:Boolean(video?.group),videos:[{url:video?.url??""}]}};
+  return {...item,name:video?.title.slice(0,120)??"",course:{...item.course,teacher:video?.teacher??"",bodyParts:video?.bodyParts??[],videoEntry:true,regularTeacher:Boolean(video?.group),videos:[{url:video?.url??""}]}};
 }
 type SavedVideo = Extract<TrainingLibraryItem,{kind:"course"}>;
 type TeacherGroup = {key:string;name:string;regular:boolean;items:SavedVideo[];profileId?:number};
@@ -76,7 +76,7 @@ function videoTeachers(items:TrainingLibraryItem[]) {
   return [...groups.values()];
 }
 const typeLabels = { mixed:["Mixed","混合"], cardio:["Cardio","有氧"], strength:["Strength","力量"] } as const;
-const partLabels = ["Chest","Back","Legs","Shoulders","Arms","Core","Full body","Other"];
+
 
 function useLibrary(enabled: boolean) {
   const {read,trainingLibrary} = useHealthData();
@@ -157,10 +157,13 @@ function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch,
   const exercises = exerciseGrid ? list.filter((item): item is SavedExercise => item.kind === "exercise" && (item.exercise.phase ?? "training") === phase) : [];
   const hasLegacy = !hideLegacy && (kind==="course" || data.items.some(isLegacyCourse));
   return <div className={`training-workout-picker vintage-recessed-fields ${styles.picker} ${batch?styles.boundedPicker:""}`}>
+    <div className={onVideoEdit?styles.libraryNavigation:undefined}>
     <div role="group" aria-label={english ? "Template type" : "模板类型"} className={`segmented segmented-control ${styles.categoryTabs}`}>
       <button type="button" className={kind==="video"?"active":""} aria-pressed={kind==="video"} onClick={()=>{setKind("video");setQuery("");}}>{english?"Videos":"视频"}</button>
       <button type="button" className={kind==="exercise"?"active":""} aria-pressed={kind==="exercise"} onClick={()=>{setKind("exercise");setQuery("");}}>{english?"Exercises":"动作"}</button>
-      {hasLegacy&&<button type="button" className={kind==="course"?"active":""} aria-pressed={kind==="course"} onClick={()=>{setKind("course");setQuery("");}}>{english?"Legacy courses":"旧课程"}</button>}
+      {hasLegacy&&!onVideoEdit&&<button type="button" className={kind==="course"?"active":""} aria-pressed={kind==="course"} onClick={()=>{setKind("course");setQuery("");}}>{english?"Legacy courses":"旧课程"}</button>}
+    </div>
+      {hasLegacy&&onVideoEdit&&<button type="button" className={"text-button "+styles.legacyNavigation} aria-pressed={kind==="course"} onClick={()=>{setKind("course");setQuery("");}}>{english?"Legacy courses":"旧课程"}</button>}
     </div>
     {exerciseGrid && <div className={styles.exerciseToolbar}>
       <div className={styles.exercisePhases} role="group" aria-label={english ? "Exercise phase" : "动作分组"}>
@@ -169,13 +172,13 @@ function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch,
       {onAdd && <button type="button" className={`text-button ${styles.exerciseAdd}`} disabled={addDisabled} onClick={() => onAdd(phase)}><Icon name="plus" />{english ? "New exercise" : "新增动作"}</button>}
     </div>}
     <div className={styles.controls}>
-      <label className="field"><span className={exerciseGrid ? "sr-only" : undefined}>{english?"Search training library":"搜索训练库"}</span><input type="search" placeholder={exerciseGrid?(english?"Search exercises":"搜索动作"):kind==="exercise"?(english?"Exercise name":"动作名"):kind==="video"?(english?"Video or teacher":"视频名或老师"):(english?"Course or teacher":"课程名或教练")} value={query} onChange={event=>setQuery(event.target.value)} /></label>
+      <label className="field"><span className={exerciseGrid||(kind==="video"&&onVideoEdit) ? "sr-only" : undefined}>{english?"Search training library":"搜索训练库"}</span><input type="search" placeholder={exerciseGrid?(english?"Search exercises":"搜索动作"):kind==="exercise"?(english?"Exercise name":"动作名"):kind==="video"?(english?"Video or teacher":"视频名或老师"):(english?"Course or teacher":"课程名或教练")} value={query} onChange={event=>setQuery(event.target.value)} /></label>
       {!exerciseGrid&&onAdd&&<button type="button" className="button primary" disabled={addDisabled} onClick={()=>onAdd(phase)}>{kind==="exercise"?(english?"New exercise":"新增动作"):kind==="video"?(english?"New video":"新增视频"):(english?"New course":"新增课程")}</button>}
     </div>
     <div className={batch?styles.pickerResults:undefined} tabIndex={batch?0:undefined} role={batch?"region":undefined} aria-label={batch?(english?"Library results":"训练库结果"):undefined}>
     {data.loading ? <p role="status">{english?"Loading…":"正在加载…"}</p>
       : data.error ? <><ErrorNotice>{data.error}</ErrorNotice><button type="button" className="text-button" onClick={data.retry}>{english?"Retry":"重试"}</button></>
-      : kind==="video" ? <TrainingVideoList videos={libraryVideos(data.items)} query={query} existing={existingVideos} onAdd={onVideos} onEdit={onVideoEdit} onManageTeachers={onManageTeachers} />
+      : kind==="video" ? <TrainingVideoList videos={libraryVideos(data.items)} query={query} existing={existingVideos} onAdd={onVideos} onEdit={onVideoEdit} onManageTeachers={onManageTeachers} collection={Boolean(onVideoEdit)} />
       : batch && kind === "exercise" ? <ExerciseBatchChoices presets={data.items.flatMap(item=>item.kind === "exercise" ? [actionChoice(item)] : [])} existing={batch.existing} query={query} onAdd={batch.onAdd} emptyText={query.trim()?undefined:english?"Nothing saved here yet.":"这里还没有模板。"} />
       : exerciseGrid ? <section aria-label={phaseLabel(phase)}>
         {exercises.length > 0 ? <ul className={styles.exerciseGrid}>
@@ -399,6 +402,16 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
   const isVideo=Boolean(course?.videoEntry);
   const courseExercises=course?.exercises.map(item=>({...item,completed:false,completedSets:0})) ?? [];
   const savedExercises=library.items.flatMap(item=>item.kind==="exercise"?[actionChoice(item)]:[]);
+  const bodyPartFields=course&&<fieldset className="training-body-field">
+    <legend>{t("Training areas","训练部位")}</legend>
+    <div className="training-body-parts">{TRAINING_BODY_PARTS.map(part=>{
+      const selected=course.bodyParts.includes(part);
+      return <button key={part} type="button" data-form-change aria-pressed={selected} className={selected?"active":""}
+        onClick={()=>changeCourse(value=>({...value,bodyParts:selected?value.bodyParts.filter(item=>item!==part):[...value.bodyParts,part]}))}>
+        {trainingVideoAreaLabel(part,english)}
+      </button>;
+    })}</div>
+  </fieldset>;
   return <>{management}<FormSheet key={editing.id??"new"} title={isVideo?(editing.id?t("Edit video","编辑视频"):t("New video","新增视频")):editing.id?t("Edit template","编辑模板"):draft.kind==="exercise"?t("New exercise","新增动作"):t("New course","新增课程")} onClose={()=>{imageRequest.current++;setImageBusy(false);setEditing(null);setError("");}} formId={formId} submitLabel={t("Save template","保存模板")} busy={busy} submitDisabled={preview||imageBusy||coverPending}>
     <form id={formId} className="training-form vintage-recessed-fields" onSubmit={submit}>
       <label className="field"><span>{t("Name","名称")}</span><input required maxLength={120} value={draft.name} onChange={event=>change({...draft,name:event.target.value})}/></label>
@@ -431,12 +444,13 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
           onSelect={file=>void pickImage(file)} removeLabel={t("Remove custom cover","移除自定义封面")}
           onRemove={course.coverImage?()=>{setImageError("");changeCourse(value=>({...value,coverImage:undefined}));}:undefined}/>
         <div className="field"><span>{t("Teacher · Optional","老师 · 可选")}</span><SuggestedInput suggestionLabel={t("Teacher · Optional","老师 · 可选")} recommendationStyle="list" suggestions={teachers.map(teacher=>teacher.name)} maxLength={120} value={course.teacher} onValueChange={teacher=>changeCourse(value=>({...value,teacher,regularTeacher:teachers.some(group=>group.key===trainingLibraryNameKey(teacher)&&group.regular),videos:value.videos.map(video=>({...video,teacher:undefined}))}))} /></div>
+        {bodyPartFields}
       </>}
       {draft.kind==="course" && course && !isVideo && <>
         <label className="field"><span>{t("Minutes","时长（分钟）")}</span><input type="number" min={1} max={1440} value={course.durationMinutes??""} onChange={event=>change({...draft,course:{...course,durationMinutes:event.target.value?Number(event.target.value):null}})} /></label>
         <label className="field"><span>{t("Teacher","教练")}</span><input maxLength={120} value={course.teacher} onChange={event=>change({...draft,course:{...course,teacher:event.target.value}})} /></label>
         <label className="field"><span>{t("Training type · Optional","训练类型 · 可选")}</span><ChoiceSelect value={course.trainingType ?? ""} onChange={event=>change({...draft,course:{...course,trainingType:(event.target.value || null) as TrainingType | null}})}><option value="">{t("Unspecified","不指定")}</option>{Object.entries(typeLabels).map(([value,labels])=><option key={value} value={value}>{labels[english?0:1]}</option>)}</ChoiceSelect></label>
-        <fieldset className="training-body-field"><legend>{t("Training areas","训练部位")}</legend><div className="training-body-parts">{TRAINING_BODY_PARTS.map((part,index)=><button key={part} type="button" data-form-change aria-pressed={course.bodyParts.includes(part)} className={course.bodyParts.includes(part)?"active":""} onClick={()=>change({...draft,course:{...course,bodyParts:course.bodyParts.includes(part)?course.bodyParts.filter(value=>value!==part):[...course.bodyParts,part]}})}>{english?partLabels[index]:part}</button>)}</div></fieldset>
+        {bodyPartFields}
         <section className="training-exercises" aria-label={t("Course exercises","课程动作")}>
           {savedExercises.length>0&&<Disclosure className="training-flat-picker training-exercise-history" title={t("Add saved exercises","添加库里的动作")}><ExerciseBatchChoices presets={savedExercises} existing={courseExercises} onAdd={chosen=>changeCourse(value=>({...value,exercises:reuseTrainingExercises(value.exercises.map(item=>({...item,completed:false,completedSets:0})),chosen).map(({id,name,sets,target,phase})=>({id,name,sets,target,phase}))}))} /></Disclosure>}
           <TrainingExercises presets={suggestions.exercisePresets ?? []} items={courseExercises} onChange={items=>changeCourse(value=>({...value,exercises:items.map(({id,name,sets,target,phase})=>({id,name,sets,target,phase}))}))} />
