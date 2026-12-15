@@ -15,7 +15,7 @@ export function DatePreview({item,rect,today,onClose,onEdit,onMemories}:{onMemor
   const {english}=useLocale(),animated=useRef(false);
   const photo=useDateBackgroundImage(item);
   const [addingMemory,setAddingMemory]=useState(false);
-  return <><FormSheet bare closeIcon={<Icon name="close"/>} headerAccessory={<><QuickLogTrigger className="text-button" label={english?"Add memory":"添加回忆"} onClick={()=>setAddingMemory(true)}/><button type="button" className="text-button" aria-label={english?"Edit date":"编辑日子"} onClick={onEdit}><Icon name="edit"/></button></>} className={styles.photoPreview} title={english?"Date preview":"日子预览"} onClose={onClose} dirty={false}>
+  return <><FormSheet bare closeIcon={<Icon name="close"/>} headerAccessory={<><QuickLogTrigger className="text-button" label={english?"Add memory":"新增回忆"} onClick={()=>setAddingMemory(true)}/><button type="button" className="text-button" aria-label={english?"Edit date":"编辑日子"} onClick={onEdit}><Icon name="edit"/></button></>} className={styles.photoPreview} title={english?"Date preview":"日子预览"} onClose={onClose} dirty={false}>
     <DateExpandedCard item={item} today={today} english={english} photo={photo} cardRef={node=>{
       if(!node||!rect||animated.current)return;animated.current=true;
       const target=node.getBoundingClientRect(),reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches;

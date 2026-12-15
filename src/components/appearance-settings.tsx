@@ -8,7 +8,7 @@ import { ErrorNotice } from "@/components/error-notice";
 import { ToastNotice } from "@/components/action-toast";
 import { useLocale } from "@/components/locale-controller";
 import { type AppearancePreferences } from "@/lib/appearance-preferences";
-import { APPEARANCE_MODES } from "@/lib/theme";
+import { APPEARANCE_MODES, VINTAGE_COLORWAYS } from "@/lib/theme";
 import { UI_LANGUAGES } from "@/lib/locale";
 import { ThemeFontSettings } from "./theme-font-settings";
 import { useFloatingBallPreference } from "./floating-ball-preference";
@@ -27,6 +27,7 @@ export function AppearanceSettings({ localOnly = false, onColors }: { localOnly?
     setSaving(true); setNotice(""); setError("");
     try {
       setPreferences(next);
+      if (change.vintageColorway) return;
       if (localOnly) { setNotice(nextEnglish ? "Appearance saved on this device." : "外观已保存到本机。"); return; }
       const response = await fetch("/api/preferences/appearance", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) });
       if (!response.ok) throw new Error(nextEnglish ? "Could not save appearance settings" : "保存主题设置失败");
@@ -42,8 +43,15 @@ export function AppearanceSettings({ localOnly = false, onColors }: { localOnly?
         <button key={value} type="button" className={designTheme === value ? "active" : ""} aria-pressed={designTheme === value} onClick={() => {
           try { saveDesignTheme(value); setError(""); }
           catch { setError(english ? "Could not save the theme on this device." : "无法在本机保存主题。"); }
-        }}><ThemeSwatches theme={value} />{value === "vintage" ? "Vintage" : "Spectrum"}</button>
+        }}><ThemeSwatches theme={value === "vintage" && vintageColorway === "rose-garden" ? vintageColorway : value} />{value === "vintage" ? "Vintage" : "Spectrum"}</button>
       )}</div>
+      {designTheme === "vintage" && <div className="appearance-modes appearance-colorways" role="group" aria-label={english ? "Vintage colorway" : "Vintage 配色"}>
+        {VINTAGE_COLORWAYS.map(value => <button key={value} type="button" disabled={saving}
+          aria-pressed={vintageColorway === value} onClick={() => void save({vintageColorway:value})}>
+          <span aria-hidden="true" data-colorway={value} />
+          {value === "rose-garden" ? (english ? "Rose Garden" : "玫瑰花园") : (english ? "Oat & Plum" : "燕麦紫")}
+        </button>)}
+      </div>}
     </div>
     <div className="appearance-setting-group">
       <div className="appearance-modes">{APPEARANCE_MODES.map(value => <button type="button" key={value} className={appearanceMode === value ? "active" : ""} aria-pressed={appearanceMode === value} disabled={saving} onClick={() => void save({ appearanceMode: value })}><b>{english ? ({ light: "Light", dark: "Dark", system: "System" } as const)[value] : ({ light: "浅色", dark: "深色", system: "跟随系统" } as const)[value]}</b><small className="sr-only">{english ? ({ light: "Always use the light appearance", dark: "Use a neutral dark appearance", system: "Match the device appearance" } as const)[value] : ({ light: "始终使用明亮界面", dark: "使用中性黑灰背景", system: "随设备外观自动切换" } as const)[value]}</small></button>)}</div>

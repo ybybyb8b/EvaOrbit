@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {memoryDay,memoryPhotoWall,splitMemory,validMemoryDate} from "./day-memory.ts";
+import {chroniclePassages,memoryDay,memoryPhotoWall,splitMemory,validMemoryDate} from "./day-memory.ts";
 import {sanitizeExportRow} from "./data-backup.ts";
 
 test("memory ordinal counts civil days through a leap year",()=>{
@@ -30,4 +30,21 @@ test("photo wall uses capture date when known and falls back to memory date with
   assert.deepEqual(result.map(e=>[e.memoryId,e.index,e.date]),[[6,0,"2026-04-15"],[7,1,"2026-04-14"],[7,0,"2023-04-09"]]);
   assert.equal(memoryDay("2023-04-15",result[2].date,true),"6 days before");
   assert.equal(rows[1].date,"2026-04-14");
+});
+
+test("Chronicle picker offers original paragraphs without headings or selecting the entire entry",()=>{
+  const source="### Chronicle · 2026.12.14\r\n\r\n第一段 **重点**。\r\n\r\n第二段。";
+  const options=chroniclePassages(source);
+  assert.deepEqual(options,["第一段 **重点**。","第二段。"]);
+  assert.ok(options.every(value=>source.replaceAll("\r\n","\n").includes(value)));
+  assert.deepEqual(chroniclePassages("Only one short sentence."),[]);
+  assert.deepEqual(chroniclePassages("First sentence. Second sentence."),["First sentence.","Second sentence."]);
+});
+
+test("long unbroken paragraphs still yield exact bounded excerpts with intact emoji",()=>{
+  const original="文".repeat(699)+"✨🌿".repeat(500);
+  const items=chroniclePassages(original);
+  assert.ok(items.length>1);
+  assert.equal(items.join(""),original);
+  assert.ok(items.every(value=>value.length<=700&&value===value.toWellFormed()));
 });

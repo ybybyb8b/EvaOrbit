@@ -220,16 +220,25 @@
 :global(html[data-design-theme="spectrum"]) .records .tileCopy p {display:none;}
 :global(html[data-design-theme="spectrum"]) .records::after {content:"›";font:400 24px/1 var(--font-ui);color:var(--text-secondary);}
 
+.sleep { --custom-surface:var(--health-sleep-surface);--shortcut-ink:var(--health-sleep-tone); }
+.weight { --custom-surface:var(--health-weight-surface);--shortcut-ink:var(--health-weight-tone); }
+.training { --custom-surface:var(--health-training-surface);--shortcut-ink:var(--health-training-tone); }
+.cycle { --custom-surface:var(--health-cycle-surface);--shortcut-ink:var(--health-cycle-tone); }
+/* Keep the color near the metric, leaving a quiet surface behind the copy. */
+:global(html:where([data-design-theme="vintage"][data-vintage-colorway="rose-garden"])[data-mode="dark"]) .primary .tile,
+.gardenSample {
+  --tile-surface:var(--custom-surface);
+  --metric-ink:var(--shortcut-ink);
+  background:radial-gradient(ellipse 95% 85% at 10% 0%,color-mix(in srgb,var(--shortcut-ink) 14%,var(--tile-surface)),transparent 88%),var(--tile-surface);
+}
+.tileTop,.gardenSample { color:var(--metric-ink,inherit); }
 /* Only explicitly customized shortcuts replace the theme's original material. */
-.sleep { --custom-surface:var(--health-sleep-surface); }
-.weight { --custom-surface:var(--health-weight-surface); }
-.training { --custom-surface:var(--health-training-surface); }
-.cycle { --custom-surface:var(--health-cycle-surface); }
 :global(html[data-custom-health~="sleep"]) .primary .tile.sleep,
 :global(html[data-custom-health~="weight"]) .primary .tile.weight,
 :global(html[data-custom-health~="training"]) .primary .tile.training,
 :global(html[data-custom-health~="cycle"]) .primary .tile.cycle {
   --tile-surface:var(--custom-surface);
+  --metric-ink:initial;
   background:var(--tile-surface);
   @media (prefers-contrast:no-preference) {
     background:linear-gradient(135deg,color-mix(in srgb,var(--tile-surface) 84%,var(--surface-raised)),var(--tile-surface) 65%);

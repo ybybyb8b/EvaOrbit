@@ -23,6 +23,7 @@ import { HomeDayTimeline, type DisplayedRange, type TimelineEntryView } from "./
 import type { FoodLog, CalendarEvent, TimelineEvent, TimelineMonthSummary } from "@/lib/types";
 
 import { homeCacheChanged, readHomeSnapshot as cachedRead, saveHomeSnapshot as cachedSave } from "@/lib/home-cache";
+import { HomeDatePill } from "./home-date-pill";
 import capsuleStyles from "@/app/home-calendar-timeline.module.css";
 
 const sourceMeta: Record<TimelineEvent["sourceType"], { en: string; zh: string }> = {
@@ -99,7 +100,6 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
   const [year, monthNumber] = month.split("-").map(Number), leading = (new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay() + 6) % 7, dayCount = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate(), selectedWeekStart = startOfWeek(selected);
   const visibleWeek = useMemo(() => Array.from({ length: 7 }, (_, index) => shiftDate(selectedWeekStart, index)), [selectedWeekStart]);
   const weekSummariesReady = visibleWeek.every((date) => summaries[date.slice(0, 7)]);
-  const weekdays = english ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["一", "二", "三", "四", "五", "六", "日"];
   const monthLabel = new Intl.DateTimeFormat(english ? "en" : "zh-CN", { year: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${month}-01T12:00:00Z`));
   const periods = useMemo(() => [...new Map(Object.values(summaries).flatMap((summary) => summary.periods ?? []).map((period) => [period.id, period])).values()], [summaries]);
   const periodContext = periodDayForDate(periods, selected, today), periodFlow = events.find((item) => item.eventType === "health.menstrual_flow" && item.metadata.periodId === periodContext?.period.id), periodDose = events.find((item) => item.eventType === "health.medication_dose" && item.metadata.periodId === periodContext?.period.id);
@@ -236,9 +236,8 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
   function moveCalendar(offset: number) { if (calendarExpanded) void changeMonth(shiftMonth(month, offset)); else selectCalendarDate(shiftDate(selected, offset * 7)); }
   function calendarDay(date: string) {
     const daySummary = calendarExpanded || weekSummariesReady ? summaries[date.slice(0, 7)]?.days[date] : undefined, context = periodDayForDate(periods, date, today), count = daySummary?.count ?? 0, periodLabel = context ? english ? `, period day ${context.day}` : `，经期第 ${context.day} 天` : "";
-    const indicator=<span className="home-calendar-indicator" aria-hidden="true">{count > 0 && <i />}</span>;
-    const weekday = weekdays[(new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7];
-    return <button type="button" key={date} className={selected === date ? "selected" : ""} data-today={date === today} data-before-today={date < today} data-has-record={count > 0} data-highlighted={daySummary?.highlighted === true} data-outside-month={date.slice(0, 7) !== month} data-period={Boolean(context)} aria-current={date === today ? "date" : undefined} aria-pressed={selected === date} aria-label={`${date}${periodLabel}${count ? english ? `, ${count} entries` : `，${count} 条记录` : english ? ", no entries" : "，没有记录"}`} onClick={() => selectCalendarDate(date)}><span className={`${capsuleStyles.pill} home-date-pill`}><span className={`${capsuleStyles.weekday} home-date-weekday`}>{weekday}</span><strong>{Number(date.slice(-2))}</strong>{indicator}</span></button>;
+    const weekday = (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
+    return <button type="button" key={date} className={selected === date ? "selected" : ""} data-today={date === today} data-before-today={date < today} data-has-record={count > 0} data-highlighted={daySummary?.highlighted === true} data-outside-month={date.slice(0, 7) !== month} data-period={Boolean(context)} aria-current={date === today ? "date" : undefined} aria-pressed={selected === date} aria-label={`${date}${periodLabel}${count ? english ? `, ${count} entries` : `，${count} 条记录` : english ? ", no entries" : "，没有记录"}`} onClick={() => selectCalendarDate(date)}><HomeDatePill english={english} weekday={weekday} day={Number(date.slice(-2))} hasRecord={count > 0}/></button>;
   }
 
   function renderTimelineEntry(item: TimelineEvent, view: TimelineEntryView, displayedRange?: DisplayedRange) {

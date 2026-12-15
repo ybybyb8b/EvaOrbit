@@ -4,6 +4,7 @@ declare global {
   interface Window {
     evaPalette?: {
       apply(): void;
+      variables(colors: Palette): Record<string,string>;
       save(colors: Palette, mode?: "light" | "dark"): void;
       read(mode?: "light" | "dark", theme?: string): Palette;
       defaults(mode?: "light" | "dark", theme?: string): Palette;

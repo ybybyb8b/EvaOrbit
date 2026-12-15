@@ -31,6 +31,33 @@ export function splitMemory(input:DayMemoryInput){
     ...(date===input.date?{}:{note:"",source:null})}));
 }
 
+export function chroniclePassages(markdown:string):string[]{
+  const maxLength=700;
+  const whole=markdown.replaceAll("\r\n","\n").trim();
+  if(!whole)return [];
+  const paragraphs=whole.split(/\n[ \t]*\n+/).flatMap(block=>block.split(/(?:^|\n)[ \t]{0,3}#{1,6}[ \t]+[^\n]*(?:\n|$)/))
+    .map(value=>value.trim()).filter(value=>value&&!/^[-*_]{3,}$/.test(value));
+  const segmenter=new Intl.Segmenter(undefined,{granularity:"sentence"});
+  const passages=paragraphs.flatMap(paragraph=>{
+    if(paragraph!==whole&&paragraph.length<=maxLength)return [paragraph];
+    return [...segmenter.segment(paragraph)].flatMap(({segment})=>{
+      const text=segment.trim();
+      if(text.length<=maxLength)return [text];
+      const pieces:string[]=[];
+      let rest=text;
+      while(rest.length>maxLength){
+        const boundary=rest.lastIndexOf(" ",maxLength);
+        const end=boundary>maxLength/2?boundary:
+          /[\uD800-\uDBFF]/.test(rest[maxLength-1])?maxLength-1:maxLength;
+        pieces.push(rest.slice(0,end).trim());rest=rest.slice(end).trimStart();
+      }
+      if(rest)pieces.push(rest.trim());
+      return pieces;
+    });
+  });
+  return passages.filter(passage=>passage&&passage!==whole);
+}
+
 export function validMemoryDate(value:unknown):value is string {
   return typeof value==="string" && /^\d{4}-\d\d-\d\d$/.test(value) && value>="0100-01-01" &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value;

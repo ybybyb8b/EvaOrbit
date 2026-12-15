@@ -2,9 +2,15 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { contrast, hex, importPalette, paletteGroups, paletteTemplate, type Palette } from "@/lib/palette";
-import { launchBase, launchColors } from "@/lib/launch-palette";
+import { currentPaletteTheme, launchBase, launchColors } from "@/lib/launch-palette";
 import { useLocale } from "./locale-controller";
 import { Icon } from "./icons";
+import { HomeDatePill } from "./home-date-pill";
+import { VintageNavGlass } from "./vintage-nav-glass";
+import navigation from "./bottom-navigation.module.css";
+import vintage from "@/app/home-vintage.module.css";
+import calendar from "@/app/home-calendar-timeline.module.css";
+import health from "@/app/health/health-overview.module.css";
 import styles from "./palette-settings.module.css";
 
 type Mode = "light" | "dark";
@@ -15,8 +21,7 @@ function subscribe(notify: () => void) {
 }
 function useScope() {
   return useSyncExternalStore(subscribe, () => {
-    const { designTheme,mode } = document.documentElement.dataset;
-    return designTheme + "/" + mode;
+    return currentPaletteTheme() + "/" + document.documentElement.dataset.mode;
   }, () => "");
 }
 
@@ -66,7 +71,7 @@ export function PaletteEditor({embedded=false}:{embedded?:boolean}) {
   const mode = editing ?? (current.endsWith("/dark") ? "dark" : "light");
   return <div ref={page} className={styles.page} data-embedded={embedded}>
     <div className={styles.mode}>
-      <strong>{theme === "spectrum" ? "Spectrum" : "Vintage"}</strong>
+      <strong>{theme === "spectrum" ? "Spectrum" : theme === "rose-garden" ? (english ? "Rose Garden" : "玫瑰花园") : "Vintage"}</strong>
       <div className="appearance-modes" role="group" aria-label={english?"Editing mode":"编辑模式"}>
         {(["light","dark"] as const).map(value=><button key={value} type="button" aria-pressed={value===mode} onClick={()=>setEditing(value)}>
           {value==="light" ? english?"Light":"浅色" : english?"Dark":"深色"}
@@ -74,6 +79,54 @@ export function PaletteEditor({embedded=false}:{embedded?:boolean}) {
       </div>
     </div>
     <Editor key={theme+mode} {...{theme,mode,api,english}}/>
+  </div>;
+}
+
+function PalettePreview({ english,theme,mode,colors,draft,api }: {
+  english:boolean; theme:string; mode:Mode; colors:Palette; draft:Palette; api:API;
+}) {
+  const spectrum = theme === "spectrum";
+  const dark = mode === "dark";
+  const variables = api.variables?.(draft);
+  return <div className={`${styles.preview} ${vintage.vintage}`} inert aria-hidden="true"
+    data-launch-sample={theme} data-mode={mode} style={{...variables,colorScheme:mode}}>
+    <div className={styles.head}>
+      <strong>EvaOrbit</strong>
+      <b style={{background:colors.accent,color:colors.ink}}>＋ {english ? "Log" : "记录"}</b>
+    </div>
+    <div className={`${calendar.capsules} home-calendar`}>
+      <div className="home-calendar-grid">
+        {[12,13,14,15,16,17,18].map((day,index)=>
+          <button key={day} type="button" tabIndex={-1} data-before-today={index<2} className={index===2?"selected":""}>
+            <HomeDatePill english={english} weekday={index} day={day} hasRecord={index===1}/>
+          </button>)}
+      </div>
+    </div>
+    <div className={styles.health}>{["sleep","weight","training","cycle"].map((k,i)=>{
+      const label = (english?["Sleep","Weight","Training","Cycle"]:["睡眠","体重","训练","周期"])[i];
+      if (dark && theme === "rose-garden" && !draft[k]) {
+        return <span key={k} className={`${health.gardenSample} ${health[k]}`}>{label}</span>;
+      }
+      const background = dark && theme === "vintage" && !draft[k]
+        ? `color-mix(in srgb,color-mix(in srgb,var(--health-shortcut-accent) ${i<2?65:60}%,${colors[k]}) var(--health-shortcut-mix),var(--health-shortcut-base))`
+        : colors[k];
+      return <span key={k} style={{background}}>{label}</span>;
+    })}</div>
+    <div className={styles.sample}>
+      {english ? "Reminders" : "提醒"}<i style={{background:colors.switchOn}}><i style={{background:colors.thumb}}/></i>
+    </div>
+    <div className={`${styles.nav} ${spectrum ? styles.spectrum : navigation.glassPreview}`}>
+      {!spectrum && <VintageNavGlass/>}
+      <span style={spectrum ? {color:draft.navActive || (dark?"#f2f2f2":"#34383d"),background:draft.navSelection || (dark?"var(--surface-tint)":"#f7f8f7")} : undefined}>
+        <Icon name="home" variant="nav"/>{english ? "Home" : "首页"}
+      </span>
+      <b style={spectrum ? {background:draft.log || (dark?"#dedede":"#30343a"),color:draft.ink || (dark?"#292929":"#fff")} : undefined}>
+        <Icon name="plus"/>
+      </b>
+      <span style={spectrum ? {color:draft.navText || (dark?"#c4c4c4":"#596169")} : undefined}>
+        <Icon name="settings" variant="nav"/>{english ? "Settings" : "设置"}
+      </span>
+    </div>
   </div>;
 }
 
@@ -128,7 +181,7 @@ function Editor({theme,mode,api,english}:{theme:string;mode:Mode;api:API;english
   }
   function apply() {
     try {
-      if (document.documentElement.dataset.designTheme!==theme || changed(api.read(mode))) {
+      if (currentPaletteTheme()!==theme || changed(api.read(mode))) {
         setMessage(t("配色已在其他页面更改，请重新打开。","Colors changed elsewhere. Reopen the editor."));return;
       }
       api.save(draft,mode);
@@ -171,20 +224,7 @@ function Editor({theme,mode,api,english}:{theme:string;mode:Mode;api:API;english
   return <div className={styles.work}>
     <div className={styles.editor}>
     <div className={styles.left}>
-      <div className={styles.preview} style={{background:colors.canvas,color:colors.text}}>
-        <div className={styles.head}><strong>EvaOrbit</strong><b style={{background:colors.accent,color:colors.ink}}>＋ {t("记录","Log")}</b></div>
-        <div className={styles.dates} style={{background:colors.date,color:colors.dateText}}>
-          {[12,13,14,15,16,17,18].map(n=><span key={n} style={n===14?{background:colors.dateSelected,color:colors.text}:{}}>{n}</span>)}
-        </div>
-        <div className={styles.health}>{["sleep","weight","training","cycle"].map((k,i)=>
-          <span key={k} style={{background:colors[k]}}>{(english?["Sleep","Weight","Training","Cycle"]:["睡眠","体重","训练","周期"])[i]}</span>)}</div>
-        <div className={styles.sample} style={{background:colors.card,color:colors.muted}}>
-          {t("提醒","Reminders")}<i style={{background:colors.switchOn}}><i style={{background:colors.thumb}}/></i>
-        </div>
-        <div className={styles.nav} style={{background:colors.nav,color:colors.navText}}>
-          <strong style={{color:colors.navActive}}>{t("首页","Home")}</strong><b style={{background:colors.log,color:colors.ink}}>＋</b>{t("设置","Settings")}
-        </div>
-      </div>
+      <PalettePreview {...{english,theme,mode,colors,draft,api}} />
       <div className={styles.panel}>
         {field("accent",t("主色","Accent"))}
         <button type="button" className={styles.generate} disabled={invalidHex||pending}

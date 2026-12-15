@@ -1,5 +1,6 @@
 .settings-appearance { display:grid;gap:16px; }
 .appearance-themes,.appearance-modes {display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.appearance-themes + .appearance-modes {margin-top:10px}
 .appearance-themes button,.appearance-modes button {border:0;color:var(--text-primary);font:inherit;cursor:pointer;position:relative}
 .appearance-themes button {display:grid;gap:10px;padding:17px 4px 12px;background:var(--surface-soft);border-radius:16px;font-size:16px}
 .appearance-themes button[aria-pressed=true] {background:var(--surface-tint);font-weight:650}
@@ -8,6 +9,16 @@
 .appearance-modes button {flex:1;padding:8px 12px;min-height:42px;background:transparent;border-radius:13px;white-space:nowrap;font-size:14px}
 .appearance-modes button[aria-pressed=true] {background:var(--surface-raised);box-shadow:0 2px 8px rgb(var(--shadow-rgb)/.10);font-weight:650}
 .appearance-modes button b {font-weight:inherit}
+.appearance-colorways button {display:flex;align-items:center;justify-content:center;gap:7px;white-space:normal}
+.appearance-colorways [data-colorway] {display:flex;flex:none;--first:#bdcfe2;--second:#624b67}
+.appearance-colorways [data-colorway="rose-garden"] {--first:#a5b589;--second:#d79fae}
+.appearance-colorways [data-colorway]::before,.appearance-colorways [data-colorway]::after {content:"";width:13px;height:13px;border-radius:50%;background:var(--first);box-shadow:0 0 0 1px rgb(var(--border-rgb)/.18)}
+.appearance-colorways [data-colorway]::after {margin-left:-4px;background:var(--second)}
+html[data-mode="dark"] .settings-appearance .appearance-modes button[aria-pressed=true] {
+  background:color-mix(in srgb,var(--surface-raised) 84%,var(--accent-primary));
+  color:color-mix(in srgb,var(--text-primary) 44%,var(--accent-primary));
+  box-shadow:inset 0 1px rgb(255 255 255/.08),0 2px 6px rgb(0 0 0/.16);
+}
 @media(max-width:420px){.appearance-modes button {padding-inline:7px}}
 .settings-appearance .settings-section-heading { margin-bottom:12px; }
 .settings-appearance .settings-section-heading h2 { margin:0;font:600 19px/1.4 var(--font-ui); }

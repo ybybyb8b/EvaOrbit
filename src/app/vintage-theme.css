@@ -55,9 +55,11 @@ html[data-design-theme="vintage"][data-theme][data-mode="dark"] {
   --action-primary:#69465e;--action-primary-hover:#80536f;--action-primary-ink:#fff6fc;
 }
 /* Colorways remap pigment; Vintage retains its shared material and geometry. */
+[data-launch-sample="rose-garden"],
+html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway="rose-garden"],
 [data-launch-sample="vintage"],
 html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway="oat-plum"] {
-  /* The four Health shortcuts retain their original tints. */
+  /* Original Health shortcut colors for Oat & Plum. */
   --health-shortcut-raised:#fff;
   --health-sleep-surface:#dfe8f0;
   --health-weight-surface:#ede9f1;
@@ -92,6 +94,8 @@ html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway="
   --colorway-preview-light:#f1eee6;--colorway-preview-dark:#222222;
 }
 /* Neutral charcoal owns large surfaces; Plum and Mist Blue remain visible accents. */
+[data-launch-sample="rose-garden"][data-mode="dark"],
+html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-colorway="rose-garden"],
 [data-launch-sample="vintage"][data-mode="dark"],
 html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-colorway="oat-plum"] {
   --health-shortcut-base:#2c2d32;
@@ -133,12 +137,67 @@ html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-col
   --colorway-date-shell-selected:rgb(54 54 54 / .96);
   --colorway-date-disc-ink:#c6c3c8;--colorway-date-selected-shadow:rgb(112 88 117 / .2);
 }
-html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-colorway="oat-plum"] .button.primary {
+/* Rose Garden shares Vintage's neutral charcoal and semantic status colors. */
+[data-launch-sample="rose-garden"][data-mode="light"],
+html[data-design-theme="vintage"][data-theme][data-mode="light"][data-vintage-colorway="rose-garden"] {
+  --health-shortcut-raised:#fffdf8;
+  --health-sleep-surface:#dfe7ec;--health-weight-surface:#f1e8d5;
+  --health-training-surface:#e3e9d6;--health-cycle-surface:#f2dfe4;
+  --surface-canvas:#fbf6ea;--surface-card:#fffcf5;--surface-raised:#fffdf8;
+  --surface-soft:#f1ebe2;--surface-tint:#dfe6d3;--surface-warm:#e9eadf;
+  --surface-accent-soft:#f2e5e1;--surface-lavender:#f2e5e1;
+  --surface-shell-rgb:251 246 234;--surface-header-rgb:251 246 234;--surface-chat-rgb:251 246 234;
+  --surface-card-rgb:255 252 245;--surface-tint-rgb:193 203 174;--surface-warm-rgb:233 234 223;
+  --text-primary:#49383c;--text-editorial:#49383c;--text-secondary:#625354;
+  --text-overline:#625354;--text-tertiary:#6a585b;
+  --accent-primary:#693e50;--accent-strong:#532e3d;--accent-on:#fffdf8;
+  --accent-rgb:105 62 80;--calendar-ribbon-rgb:105 62 80;--art-overlay-rgb:73 56 60;
+  --border-default:#dbcec7;--border-control:#897073;--border-strong:#897073;--focus-ring:#693e50;
+  --action-primary:#693e50;--action-primary-hover:#532e3d;--action-primary-ink:#fffdf8;--text-on-accent:#fffdf8;
+  --home-log-surface:#d7a3ad;--home-log-hover:#c6929c;--home-log-ink:#fffdf8;
+  --log-accent-surface:#693e50;--log-accent-hover:#532e3d;--log-accent-ink:#fffdf8;
+  --vintage-glass:rgb(193 203 174 / .49);--vintage-nav:rgb(193 203 174 / .74);
+  --vintage-disc:#fffcf5;--vintage-disc-ink:#605151;--vintage-disc-selected:#c6929c;
+  --vintage-due:#f2e5e1;--vintage-due-ink:#643c4b;
+  --colorway-widget-ivory:255 252 245;--colorway-widget-tint:165 181 137;
+  --colorway-widget-ink:#49383c;--colorway-widget-muted:#625354;--colorway-widget-rail-thumb:98 106 81;
+  --colorway-nav-material:linear-gradient(180deg,rgb(255 252 245 / .36),rgb(193 203 174 / .30));
+  --colorway-nav-text:#535648;--colorway-nav-accent:#49383c;--colorway-log-disc:#d7a3ad;
+  --colorway-date-shell-material:linear-gradient(180deg,rgb(255 252 245 / .48),rgb(255 252 245 / .9));
+  --colorway-date-shell-selected:rgb(255 252 245 / .97);--colorway-date-disc-ink:#605151;
+  --colorway-date-selected-shadow:rgb(160 65 103 / .17);--colorway-date-dot:#788956;
+  --colorway-preview-light:#fbf6ea;
+}
+[data-launch-sample="rose-garden"][data-mode="dark"],
+html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-colorway="rose-garden"] {
+  --health-sleep-surface:#303337;--health-weight-surface:#353230;
+  --health-training-surface:#323531;--health-cycle-surface:#363134;
+  --health-sleep-tone:#b9d6eb;--health-weight-tone:#ecd1a7;
+  --health-training-tone:#c3d7ab;--health-cycle-tone:#efb9c7;
+  --surface-card:#303030;--surface-card-rgb:48 48 48;--surface-accent-soft:#403539;
+  --text-primary:#f5f0e9;--text-editorial:#f5f0e9;--text-secondary:#c6c2c1;--text-overline:#c6c2c1;
+  --accent-primary:#e8b8c2;--accent-strong:#f1cdd4;--accent-on:#412531;--focus-ring:#e8b8c2;
+  --accent-rgb:232 184 194;--calendar-ribbon-rgb:232 184 194;
+  --action-primary:#d9a2af;--action-primary-hover:#e8b8c2;--action-primary-ink:#412531;--text-on-accent:#412531;
+  --home-log-surface:#d9a2af;--home-log-hover:#e8b8c2;--home-log-ink:#412531;
+  --log-accent-surface:#d9a2af;--log-accent-hover:#e8b8c2;--log-accent-ink:#412531;
+  --vintage-disc-selected:#d69faa;--vintage-due:#433b3d;--vintage-due-ink:#efb8c4;
+  --colorway-selection-surface:#c1cdb0;--colorway-selection-ink:#30362c;
+  --colorway-widget-tint:104 125 91;--colorway-widget-ink:#f4f3e9;--colorway-widget-muted:#c6c2c1;
+  --colorway-widget-action:rgb(202 225 175 / .13);--colorway-widget-action-ink:#e0efcf;
+  --colorway-widget-action-hover:rgb(202 225 175 / .22);--colorway-widget-rail-thumb:188 211 166;
+  --colorway-nav-material:linear-gradient(180deg,#edf6dc30,#dbeacc0d);
+  --colorway-nav-text:#e2e4dc;--colorway-nav-accent:#fac4ce;--colorway-log-disc:#d9a2af;
+  --colorway-date-shell-material:linear-gradient(165deg,#ffffff19,#ffffff06);
+  --colorway-date-shell-selected:#ffffff15;--colorway-date-disc-ink:#e2ded9;
+  --colorway-date-selected-shadow:rgb(190 115 130 / .13);--colorway-date-dot:#b8cc9a;
+}
+html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-colorway] .button.primary {
   background:linear-gradient(180deg,color-mix(in srgb,var(--action-primary) 94%,transparent),var(--action-primary));
   color:var(--action-primary-ink);
 }
 @media(hover:hover) {
-  html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-colorway="oat-plum"] .button.primary:hover:not(:disabled) {
+  html[data-design-theme="vintage"][data-theme][data-mode="dark"][data-vintage-colorway] .button.primary:hover:not(:disabled) {
     background:linear-gradient(180deg,color-mix(in srgb,var(--action-primary-hover) 94%,transparent),var(--action-primary-hover));
   }
 }
@@ -177,11 +236,11 @@ html[data-design-theme="vintage"] .space-drawer section a .vintage-reicon { widt
 html[data-design-theme="vintage"][data-theme][data-mode] .form-sheet-panel {
   background:var(--surface-card);backdrop-filter:none;-webkit-backdrop-filter:none;
 }
-/* A few selected chips carry Mist Blue; writing surfaces and larger rows stay neutral. */
-html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway="oat-plum"] .form-sheet-panel {
+/* Selected chips carry the tint; writing surfaces and larger rows stay neutral. */
+html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway] .form-sheet-panel {
   --form-selection-surface:var(--colorway-selection-surface,color-mix(in srgb,var(--surface-tint) 60%,var(--surface-card)));
 }
-html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway="oat-plum"] .form-sheet-panel :is(
+html[data-design-theme="vintage"][data-theme][data-mode][data-vintage-colorway] .form-sheet-panel :is(
   .choice-capsules > button[aria-pressed="true"],.input-selected-tags > button
 ) {
   background-color:var(--form-selection-surface);color:var(--colorway-selection-ink,var(--text-primary));

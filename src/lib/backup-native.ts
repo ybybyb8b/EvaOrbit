@@ -2,7 +2,7 @@ import { validateTrackerState,emptyTrackerState,type TrackerLocalState,type Trac
 import { validTrackerImage } from "./tracker-readonly.ts";
 import {trackerResources,parseTrackerSyncRequest} from "./tracker-local-contract.ts";
 
-export const PORTABLE_PREFERENCE_KEYS = ["evaorbit.uiLanguage","evaorbit.appearanceMode","evaorbit.vintageColorway","evaorbit.localDesignTheme","evaorbit.chineseFont","evaorbit.englishFont","evaorbit.themeFonts.v1","evaorbit.trackerMode","eo:show-floating-ball","evaorbit.trainingPlanOpen","evaorbit.relations.view.v1",...(["vintage","spectrum"].flatMap(theme=>["light","dark"].map(mode=>`evaorbit.palette.v1.${theme}.${mode}`)))] as const;
+export const PORTABLE_PREFERENCE_KEYS = ["evaorbit.uiLanguage","evaorbit.appearanceMode","evaorbit.vintageColorway","evaorbit.localDesignTheme","evaorbit.chineseFont","evaorbit.englishFont","evaorbit.themeFonts.v1","evaorbit.trackerMode","eo:show-floating-ball","evaorbit.trainingPlanOpen","evaorbit.relations.view.v1",...(["vintage","rose-garden","spectrum"].flatMap(theme=>["light","dark"].map(mode=>`evaorbit.palette.v1.${theme}.${mode}`)))] as const;
 export const ACCOUNT_PREFERENCE_PREFIXES=["eo:personal-widget-stack:","eo:local-tracker-order:","eo:tracker-order:","eo:weather-warmth:"] as const;
 export function portableAccountPreferenceKeys(accountId:string){return ACCOUNT_PREFERENCE_PREFIXES.flatMap(prefix=>[accountId,`supabase:${accountId}`,`native:${accountId}`].map(scope=>prefix+scope));}
 export const HEALTH_LOCAL_TABLES = ["samples","sample_days","daily_aggregates","outbox","body_mass_samples","body_mass_outbox","menstrual_flow_samples","menstrual_flow_outbox","read_samples","read_outbox"] as const;

@@ -15,8 +15,15 @@
 .association { display:flex;align-items:center;gap:12px;justify-content:space-between;font-size:14px;color:var(--text-secondary); }
 .association span { white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
 .association button { flex:none;min-height:40px; }
-.extras summary { color:var(--text-secondary);font-size:14px;min-height:44px; }
-.extras input { width:100%; }
+.extras,.excerptEditor,.excerptSelection { display:grid;gap:8px;min-width:0; }
+.excerptLabel { margin:2px 0 5px;color:var(--text-secondary);font-size:12px;font-weight:600; }
+.excerptList { display:grid;gap:2px;max-height:clamp(124px,27dvh,236px);overflow-y:auto;overscroll-behavior:contain; }
+.excerptOption { min-height:44px;padding:9px 10px;text-align:start;color:var(--text-primary);border:0;border-radius:9px;background:transparent;white-space:pre-wrap;overflow-wrap:anywhere; }
+.excerptOption:is(:hover,:focus-visible) { background:var(--surface-soft); }
+.excerptSelection blockquote { font-size:14px; }
+.excerptActions { display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap; }
+.excerptActions button { min-height:36px; }
+.excerptEmpty { margin:4px 0;color:var(--text-secondary);font-size:13px; }
 .latest { display:flex; align-items:center; gap:12px; width:100%; max-width:420px; margin:18px auto 0; padding:14px 16px; background:var(--surface-card); color:inherit; border:0; border-radius:18px; text-align:left; box-shadow:0 5px 16px rgb(var(--shadow-rgb) / .09); }
 .latest img { width:52px;height:52px;border-radius:11px;object-fit:cover; }
 .latest small,.list time { font-size:12px;color:var(--text-secondary);font-weight:600; }
@@ -29,8 +36,8 @@
 .list>p { color:var(--text-secondary); }
 .list article { position:relative;margin-left:7px;padding:0 0 22px 20px;border-left:1px solid var(--line); }
 .list article::before { content:"";position:absolute;top:17px;left:-4px;width:8px;height:8px;border-radius:50%;background:#818e7c; }
-.list header,.search { display:flex;align-items:center;justify-content:space-between;gap:10px; }
-.list article > a,.list blockquote a,.editor blockquote button { display:block;margin-top:10px;font-size:14px;color:var(--accent-primary); }
+.list header { display:flex;align-items:center;justify-content:space-between;gap:10px; }
+.list article > a,.list blockquote a { display:block;margin-top:10px;font-size:14px;color:var(--accent-primary); }
 .editor blockquote,.list blockquote { background:var(--surface-soft);border-radius:14px;padding:14px;margin-top:12px;font-size:14px; }
 .photos { display:flex;gap:8px;margin-top:12px; }
 .photos>* { flex:1;min-width:0;border:0;background:none;padding:0; }
@@ -43,9 +50,17 @@
 .upload:focus-within { outline:2px solid var(--accent-primary); }
 .upload input { position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer; }
 .editor summary { cursor:pointer;padding-block:10px; }
-.editor details>* { margin-bottom:12px; }
-.search input { min-width:0;flex:1; }
-.editor textarea { width:100%; }
+.photoInput { display:grid;gap:8px; }
+.photoThumbs { display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none; }
+.photoThumbs li { flex:0 0 68px;min-width:0; }
+.photoThumbs time { display:block;margin-top:4px;font-size:10px;text-align:center;color:var(--text-secondary);font-variant-numeric:tabular-nums; }
+.photoThumb { position:relative; }
+.photoThumb img { display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px; }
+.removeThumb { position:absolute;inset:0 0 auto auto;display:grid;justify-items:end;align-items:start;width:44px;height:44px;padding:4px;border:0;border-radius:10px;background:transparent;color:#fff;cursor:pointer; }
+.removeThumb span { display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:rgb(0 0 0 / .68); }
+.removeThumb svg { width:13px;height:13px; }
+.removeThumb:focus-visible { outline:2px solid var(--focus-ring);outline-offset:2px; }
+.editor textarea.noteInput[data-note-input] { height:calc(2lh + 20px);min-height:calc(2lh + 20px); }
 
 .memoryViews { width:max-content;max-width:100%;margin:8px 0 15px; }
 .memoryViews > button { min-height:36px;min-width:88px;font-size:13px; }

@@ -1,5 +1,10 @@
 import { hex, type Palette } from "./palette.ts";
 
+export function currentPaletteTheme() {
+  const { designTheme, vintageColorway } = document.documentElement.dataset;
+  return designTheme === "vintage" && vintageColorway === "rose-garden" ? vintageColorway : designTheme;
+}
+
 // Resolve both appearances without changing the visible document or its saved mode.
 export function launchBase(theme: string, mode: string): Palette {
   const sample = document.createElement("div");
@@ -36,8 +41,8 @@ export function launchColors(base: Palette, saved: Palette) {
 }
 
 export function launchPalettes(api: NonNullable<Window["evaPalette"]>) {
-  const theme = document.documentElement.dataset.designTheme;
-  if (theme !== "vintage" && theme !== "spectrum") return;
+  const theme = currentPaletteTheme();
+  if (theme !== "vintage" && theme !== "rose-garden" && theme !== "spectrum") return;
   const resolve = (mode: "light" | "dark") => {
     const saved = api.read(mode);
     const colors = launchColors(launchBase(theme, mode), saved);

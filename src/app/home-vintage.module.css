@@ -18,7 +18,8 @@
   --date-disc-ink:var(--colorway-date-disc-ink,#777379);
   --date-selected-shadow:var(--colorway-date-selected-shadow,rgb(95 62 84 / .17));
 }
-:global(html[data-design-theme="vintage"][data-theme][data-mode="dark"]) .vintage :global(.home-calendar) {
+:global(html[data-design-theme="vintage"][data-theme][data-mode="dark"]) .vintage:where(:not([data-launch-sample])) :global(.home-calendar),
+:global(html[data-design-theme="vintage"]) .vintage[data-launch-sample][data-mode="dark"] :global(.home-calendar) {
   --date-shell-material:var(--colorway-date-shell-material,linear-gradient(180deg,rgb(124 128 139 / .15),rgb(94 98 111 / .26)));
   --date-shell-past:rgb(133 138 153 / .045);
   --date-shell-selected:var(--colorway-date-shell-selected,rgb(67 69 78 / .96));
@@ -67,6 +68,7 @@
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-calendar-grid > button:focus-visible .home-date-pill) { outline:2px solid var(--focus-ring);outline-offset:2px; }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-calendar-indicator) { position:absolute;bottom:calc(22% - 2.5px);left:0;right:0; }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-calendar-grid > button .home-calendar-indicator i) { width:5px;height:5px;background:var(--accent-primary); }
+:global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-calendar-grid > button:not(.selected) .home-calendar-indicator i) { background:var(--palette-accent,var(--colorway-date-dot,var(--accent-primary))); }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-calendar-grid > button[data-highlighted="true"] .home-calendar-indicator i) { width:7px;height:5px; }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-calendar-grid > button[data-before-today="true"]:not(.selected) .home-date-pill) { background:var(--date-shell-past); }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-calendar-grid > button[data-before-today="true"]:not(.selected) .home-date-pill strong) { background:var(--date-disc-past);box-shadow:0 0 0 .5px var(--date-disc-edge); }
@@ -88,6 +90,20 @@
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.vintage-task-list) { margin:0;padding:0;list-style:none;display:grid;gap:2px; }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.vintage-task-list > li) { min-width:0;padding:8px 10px;border-top:1px solid transparent;border-radius:6px;background:transparent; }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.vintage-task-list > li[data-due="true"]) { background:var(--vintage-due); }
+:global(html[data-design-theme="vintage"][data-mode="dark"][data-vintage-colorway="rose-garden"]) .vintage:where(:not([data-launch-sample])) :global(.home-calendar),
+:global(html[data-design-theme="vintage"]) .vintage[data-launch-sample="rose-garden"][data-mode="dark"] :global(.home-calendar) {
+  --date-disc-edge:#ffffff19;--date-shell-edge:#ffffff0b;--date-shell-highlight:#ffffff1c;--date-disc-material:#ffffff05;
+}
+:global(html[data-design-theme="vintage"][data-mode="dark"][data-vintage-colorway="rose-garden"]) .vintage:where(:not([data-launch-sample])) :global(.home-calendar-grid > button.selected .home-date-pill strong),
+:global(html[data-design-theme="vintage"]) .vintage[data-launch-sample="rose-garden"][data-mode="dark"] :global(.home-calendar-grid > button.selected .home-date-pill strong) {
+  background:linear-gradient(var(--vintage-disc-selected),color-mix(in srgb,var(--vintage-disc-selected) 76%,white));
+}
+:global(html[data-design-theme="vintage"][data-mode="dark"][data-vintage-colorway="rose-garden"]) .vintage :global(.home-day-grid > .home-day-pane) {
+  background:linear-gradient(154deg,color-mix(in srgb,var(--surface-card) 97.5%,white),color-mix(in srgb,var(--surface-card) 94%,black) 66%);
+}
+:global(html[data-design-theme="vintage"][data-mode="dark"][data-vintage-colorway="rose-garden"]) .vintage :global(.vintage-task-list > li[data-due="true"]) {
+  background:linear-gradient(105deg,var(--vintage-due),color-mix(in srgb,var(--vintage-due) 30%,transparent));
+}
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.vintage-task-list > li:not([data-due="true"]) + li:not([data-due="true"])) { border-top:1px solid rgb(var(--border-rgb) / .12);border-radius:0; }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.vintage-task-title) { display:grid;grid-template-columns:20px minmax(0,1fr) 24px;align-items:start;gap:8px;min-width:0; }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.vintage-task-title > strong) { font-family:var(--font-vintage-body);font-size:13px;font-weight:450;line-height:1.3;flex:1;min-width:0;overflow-wrap:anywhere; }
@@ -131,7 +147,7 @@
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(:is(p,small,time,button,input,textarea,select,.home-date-weekday,.home-pane-list,.home-journal-preview-list,.home-time-summary,.home-masthead>span)) { font-family:var(--font-vintage-body); }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-date-pill strong) { font-family:var(--font-editorial-label); }
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-sleep-pane :is(strong,small,p)) { font-family:var(--font-vintage-body); }
-:global(html[data-design-theme="vintage"]):has(.vintage) :global(.form-sheet-panel) { --font-ui:var(--font-body);font-family:var(--font-ui); }
+:global(html[data-design-theme="vintage"]):has(.vintage:global(.home-page)) :global(.form-sheet-panel) { --font-ui:var(--font-body);font-family:var(--font-ui); }
 
 /* A compact horizontal reading of the existing activity summary, above Timeline. */
 :global(html[data-design-theme="vintage"][data-theme][data-mode]) .vintage :global(.home-time-summary) {

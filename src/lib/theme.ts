@@ -1,7 +1,7 @@
 export const APPEARANCE_MODES = ["system", "light", "dark"] as const;
 export type AppearanceMode = (typeof APPEARANCE_MODES)[number];
 
-export const VINTAGE_COLORWAYS = ["oat-plum"] as const;
+export const VINTAGE_COLORWAYS = ["oat-plum", "rose-garden"] as const;
 export type VintageColorway = (typeof VINTAGE_COLORWAYS)[number];
 export function normalizeVintageColorway(value: unknown): VintageColorway {
   return VINTAGE_COLORWAYS.find(colorway => colorway === value) ?? VINTAGE_COLORWAYS[0];

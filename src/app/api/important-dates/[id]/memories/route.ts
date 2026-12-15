@@ -2,6 +2,7 @@ import {type NextRequest,NextResponse} from "next/server";
 import sharp from "sharp";
 import {apiError,parseId} from "@/lib/api";
 import {photoTrial,validMemoryDate,type DayMemoryInput} from "@/lib/day-memory";
+import {cleanDayMemoryPhoto} from "@/lib/day-memory-photo-server";
 import {getRepository} from "@/lib/repositories";
 import {ValidationError} from "@/lib/validation";
 import {HttpError} from "@/lib/errors";
@@ -38,13 +39,8 @@ async function parseEntry(entry:DayMemoryInput):Promise<DayMemoryInput>{
   if(!entry.note.trim()&&!source&&!entry.photos.length)throw new ValidationError("请填写文字或选择照片");
   const photos=[];
   for(const photo of entry.photos){
-    if((photo?.taken!==null&&!validMemoryDate(photo?.taken))||typeof photo.image!=="string"||
-      photo.image.length>500000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(photo.image))
-      throw new ValidationError("照片无效或过大");
-    const meta=await sharp(Buffer.from(photo.image.slice(23),"base64")).metadata().catch(()=>null);
-    if(meta?.format!=="jpeg"||meta.exif||meta.xmp||meta.iptc||Math.max(meta.width,meta.height)>photoTrial.edge)
-      throw new ValidationError("请重新选择照片");
-    photos.push({image:photo.image,taken:photo.taken});
+    try{photos.push(await cleanDayMemoryPhoto(photo));}
+    catch(error){throw new ValidationError(error instanceof Error?error.message:"照片无效或过大");}
   }
   return {date:entry.date,note:entry.note.trim(),album:entry.album,photos,source:source&&{id:source.id,excerpt:source.excerpt}};
 }

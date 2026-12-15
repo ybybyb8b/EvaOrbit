@@ -14,7 +14,7 @@
     root.dataset.mode = mode;
     root.dataset.designTheme = localStorage.getItem("evaorbit.localDesignTheme") === "spectrum" ? "spectrum" : "vintage";
     root.dataset.theme = root.dataset.designTheme;
-    root.dataset.vintageColorway = "oat-plum";
+    root.dataset.vintageColorway = localStorage.getItem("evaorbit.vintageColorway") === "rose-garden" ? "rose-garden" : "oat-plum";
     root.dataset.locale = language;
     root.lang = language;
     const chineseFonts = ["canger", "lxgw", "alimama", "ibm", "chiron", "zhisong"];
@@ -98,7 +98,10 @@
       sleep: "health-sleep-surface", weight: "health-weight-surface",
       training: "health-training-surface", cycle: "health-cycle-surface",
     };
-    const key = (mode = root.dataset.mode, theme = root.dataset.designTheme) => "evaorbit.palette.v1." + theme + "." + mode;
+    // Keep the existing Vintage key for Oat & Plum and its saved overrides.
+    const paletteTheme = () => root.dataset.designTheme === "vintage" && root.dataset.vintageColorway === "rose-garden"
+      ? "rose-garden" : root.dataset.designTheme;
+    const key = (mode = root.dataset.mode, theme = paletteTheme()) => "evaorbit.palette.v1." + theme + "." + mode;
     const applied = new Set();
     function read(mode, theme) {
       try {
@@ -108,14 +111,10 @@
         ).map(name => [name, saved[name]]));
       } catch { return {}; }
     }
-    function set(name, value) {
-      root.style.setProperty("--" + name, value);
-      applied.add(name);
-    }
-    function paint(colors) {
-      for (const name of applied) root.style.removeProperty("--" + name);
-      applied.clear();
-      const shortcuts = [];
+    // The editor previews the same CSS overrides without touching the live theme.
+    function variables(colors) {
+      const result = {};
+      const set = (name, value) => { result["--" + name] = value; };
       const spectrum = root.dataset.designTheme === "spectrum";
       // Apply dedicated fields after their shared fallbacks, regardless of JSON order.
       for (const name of Object.keys(tokens)) {
@@ -133,10 +132,17 @@
           set("colorway-widget-tint", rgb);
           set("colorway-widget-edge", rgb);
         }
-        if (tokens[name].startsWith("health-")) {
-          shortcuts.push(name);
-        }
       }
+      return result;
+    }
+    function paint(colors) {
+      for (const name of applied) root.style.removeProperty(name);
+      applied.clear();
+      for (const [name, value] of Object.entries(variables(colors))) {
+        root.style.setProperty(name, value);
+        applied.add(name);
+      }
+      const shortcuts = Object.keys(tokens).filter(name => colors[name] && tokens[name].startsWith("health-"));
       if (colors.period || colors.periodText) root.dataset.customPeriod = "true";
       else delete root.dataset.customPeriod;
       if (shortcuts.length) root.dataset.customHealth = shortcuts.join(" ");
@@ -145,7 +151,7 @@
     function apply() { paint(read()); }
     apply();
     if (typeof window !== "undefined") window.evaPalette = {
-      apply, read,
+      apply, read, variables,
       save(colors, mode = root.dataset.mode) {
         if (Object.keys(colors).length) localStorage.setItem(key(mode), JSON.stringify(colors));
         else localStorage.removeItem(key(mode));
@@ -155,7 +161,7 @@
         }
         window.dispatchEvent?.(new Event("evaorbit:palette-saved"));
       },
-      defaults(mode = root.dataset.mode, theme = root.dataset.designTheme) {
+      defaults(mode = root.dataset.mode, theme = paletteTheme()) {
         const sample = document.createElement("div");
         sample.hidden = true;
         sample.dataset.launchSample = theme;
@@ -167,7 +173,7 @@
             let token = list.split(" ")[0];
             if (token.startsWith("health-")) {
               if (theme === "spectrum") token = {sleep:"sp-indigo",weight:"sp-rose",training:"sp-sage",cycle:"surface-soft"}[name];
-              else if (mode === "dark") token = "health-" + name + "-tone";
+              else if (theme === "vintage" && mode === "dark") token = "health-" + name + "-tone";
             }
             if (theme === "spectrum" && name === "ink") token = "sp-control-ink";
             // Gradients and component-local colors have no single root hex value.
