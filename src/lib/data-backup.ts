@@ -123,6 +123,7 @@ export function emptyBackupResources(): BackupResources {
 function normalizeBackupRow(table: BackupTable, source: BackupRow): BackupRow {
   const row = table === "food_logs" || table === "drink_logs" ? migrateFoodDrinkRecord(table, source) : { ...source };
   delete row.user_id;
+  if(table==="important_dates"&&(row.dual_birthday===0||row.dual_birthday===1))row.dual_birthday=row.dual_birthday===1;
   // Provider/model records contain secrets and are intentionally excluded. Keep
   // conversation content useful locally without leaving dangling foreign keys.
   if (table === "chat_sessions" || table === "chat_messages") {

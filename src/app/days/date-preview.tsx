@@ -1,18 +1,21 @@
 "use client";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { FormSheet } from "@/components/form-sheet";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
 import { type ImportantDate } from "@/lib/important-dates";
 import { useDateBackgroundImage } from "./date-background";
 import { DateExpandedCard } from "./date-expanded-card";
-import {LatestMemory,EventLog} from "./memories";
+import { LatestMemory } from "./memories";
+import { MemoryEditor } from "./memory-editor";
+import { QuickLogTrigger } from "@/components/quick-log-picker";
 import styles from "./days.module.css";
 
 export function DatePreview({item,rect,today,onClose,onEdit,onMemories}:{onMemories:()=>void;item:ImportantDate;rect?:DOMRect;today:string;onClose:()=>void;onEdit:()=>void}){
   const {english}=useLocale(),animated=useRef(false);
   const photo=useDateBackgroundImage(item);
-  return <FormSheet bare closeIcon={<Icon name="close"/>} headerAccessory={<><EventLog id={item.id}/><button type="button" className="text-button" aria-label={english?"Edit date":"编辑日子"} onClick={onEdit}><Icon name="edit"/></button></>} className={styles.photoPreview} title={english?"Date preview":"日子预览"} onClose={onClose} dirty={false}>
+  const [addingMemory,setAddingMemory]=useState(false);
+  return <><FormSheet bare closeIcon={<Icon name="close"/>} headerAccessory={<><QuickLogTrigger className="text-button" label={english?"Add memory":"添加回忆"} onClick={()=>setAddingMemory(true)}/><button type="button" className="text-button" aria-label={english?"Edit date":"编辑日子"} onClick={onEdit}><Icon name="edit"/></button></>} className={styles.photoPreview} title={english?"Date preview":"日子预览"} onClose={onClose} dirty={false}>
     <DateExpandedCard item={item} today={today} english={english} photo={photo} cardRef={node=>{
       if(!node||!rect||animated.current)return;animated.current=true;
       const target=node.getBoundingClientRect(),reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -22,5 +25,7 @@ export function DatePreview({item,rect,today,onClose,onEdit,onMemories}:{onMemor
     }}/>
     <LatestMemory item={item} onOpen={onMemories}/>
     {item.note&&<p className={`${styles.previewNote} user-content`}>{item.note}</p>}
-  </FormSheet>;
+  </FormSheet>
+  {addingMemory&&<MemoryEditor key={item.id} eventId={item.id} initialDate={today} onClose={()=>setAddingMemory(false)}/>}
+  </>;
 }

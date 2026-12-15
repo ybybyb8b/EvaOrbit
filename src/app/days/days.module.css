@@ -175,8 +175,20 @@
 .backgroundSample[data-cropping]:not([data-crop-large]),.backgroundSample[data-crop-large][data-cropping] .fullPhotoFrame { touch-action:none;cursor:grab;user-select:none; }
 .backgroundSample[data-cropping]:active { cursor:grabbing; }
 .photoPreview :global(.form-sheet-header) { gap:2px;align-items:center; }
-.photoPreview :global(.form-sheet-header h2) { min-width:0; }
-.photoPreview :global(.form-sheet-header .text-button) { flex:0 0 42px;width:42px;height:42px;padding:0;display:grid;place-items:center;background:transparent;box-shadow:none;color:inherit; }
+.photoPreview :global(.form-sheet-header h2) { flex:1;min-width:0; }
+:global(html[data-mode]) .photoPreview :global(.form-sheet-panel .form-sheet-header > button.text-button) {
+  flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;margin:0;
+  padding:0;border:0;border-radius:12px;display:grid;place-items:center;
+  background:transparent;box-shadow:none;color:inherit;
+}
+:global(html[data-mode]) .photoPreview :global(.form-sheet-panel .form-sheet-header > button.text-button:focus-visible) {
+  outline:2px solid var(--focus-ring);outline-offset:-3px;
+}
+@media (hover:hover) {
+  :global(html[data-mode]) .photoPreview :global(.form-sheet-panel .form-sheet-header > button.text-button:hover) {
+    background:rgb(var(--surface-raised-rgb) / .28);
+  }
+}
 .photoPreview :global(.form-sheet-header) svg { width:18px;height:18px; }
 .previewNote { max-width:420px;margin:12px auto 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-secondary);font-size:14px; }
 .photoPreview :global(.form-sheet-panel) { width:min(100%,500px);max-height:calc(100dvh - env(safe-area-inset-top) - 16px);align-self:center;transform:none!important;transition:opacity 220ms cubic-bezier(.23,1,.32,1); }
@@ -237,3 +249,14 @@
 .expandedCard .previewInformation footer { display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:4px 7px;font-size:12px;color:var(--text-secondary); }
 .expandedCard footer > small { flex-basis:100%; }
 @media(max-width:360px) { .previewInformation { padding:18px;gap:8px; } .expandedCard .previewInformation h2 { font-size:17px; } .expandedCard .themeCount strong { font-size:38px; } .expandedCard .themeCount strong[data-large="true"] { font-size:30px; } }
+
+.rowMeta[data-dual-birthday] { line-height:1.45; }
+.featureMeta[data-dual-birthday] { line-height:1.4; } .featureMeta[data-dual-birthday] > span { white-space:normal; } .featureCard:not([data-position="center"]) .featureMeta[data-dual-birthday] > span { display:inline; }
+.birthdayDates { margin:2px 0 0;display:grid;gap:10px;text-align:left; }
+.birthdayDates > div { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px; }
+.birthdayDates dt { display:grid;gap:3px;font-size:13px;overflow-wrap:anywhere; }
+.birthdayDates time { color:var(--text-secondary);font-size:11px;font-variant-numeric:tabular-nums; }
+.birthdayDates dd { margin:0;font-size:12px;white-space:nowrap; }
+.birthdayDates dd[data-next] { color:var(--accent-primary); }
+.birthdayDates strong { font-family:var(--font-ui);font-size:24px;font-weight:500;line-height:1;font-variant-numeric:tabular-nums; }
+.backgroundSample .birthdayDates strong { font-size:19px; }

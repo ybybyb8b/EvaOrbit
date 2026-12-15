@@ -3594,6 +3594,10 @@ if (!database.prepare("SELECT 1 FROM migrations WHERE version=108").get()) {
   }catch(error){database.exec("ROLLBACK");throw error;}finally{database.exec("PRAGMA foreign_keys=ON");}
 }
 
+if (!database.prepare("SELECT 1 FROM migrations WHERE version=113").get()) {
+  database.exec("BEGIN; ALTER TABLE important_dates ADD COLUMN dual_birthday INTEGER NOT NULL DEFAULT 0 CHECK(dual_birthday IN (0,1) AND (dual_birthday=0 OR recurrence='yearly')); INSERT INTO migrations(version) VALUES(113); COMMIT;");
+}
+
 export function saveImportantDateCategory(name:string,color:string|null){database.prepare("INSERT INTO important_date_categories(name,color) VALUES(?,?) ON CONFLICT(user_id,name) DO UPDATE SET color=excluded.color,updated_at=CURRENT_TIMESTAMP").run(name,color);return {name,color};}
 export function getImportantDateBackground(id:number,version:string){const row=database.prepare("SELECT background_image FROM important_dates WHERE user_id='local' AND id=? AND background_image_version=?").get(id,version);return row?.background_image?String(row.background_image):null;}
 export function listImportantDates() { return database.prepare(`SELECT ${importantDateColumns.map(column=>`d.${column}`).join(",")},c.color AS category_color FROM important_dates d LEFT JOIN important_date_categories c ON c.user_id=d.user_id AND c.name=d.category WHERE d.user_id='local' ORDER BY d.id`).all().map(importantDateFromRow); }
@@ -3622,7 +3626,7 @@ export function saveImportantDate(id: number | null, input: ImportantDateInput) 
       const existing=listImportantDates().find(item=>item.id===id);
       if(existing?.calendar==="lunar")input={...input,calendar:existing.calendar,lunar:existing.lunar,lunarLeapPolicy:existing.lunarLeapPolicy};
     }
-    input=parseImportantDate(input);
+    input=parseImportantDate(input.recurrence!=="yearly"&&input.dualBirthday===undefined?{...input,dualBirthday:false}:input);
     const row:Record<string,unknown> = importantDateToRow(input);
     if(input.background!==undefined){
       const image=input.background.kind==="photo"?(input.background.image??(id!==null?database.prepare("SELECT background_image FROM important_dates WHERE id=? AND user_id='local'").get(id)?.background_image:null)):null;

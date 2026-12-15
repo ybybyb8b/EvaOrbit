@@ -27,6 +27,7 @@ test("Postgres important dates keep reminder projection atomic, deduplicated and
     const legacyId=(await db.query<{id:number}>("insert into important_dates(title,date,background,background_image) values('Legacy photo','2016-05-28',$1::jsonb,$2) returning id",[JSON.stringify({kind:"photo",x:50,y:50,shade:.3}),legacyPhoto])).rows[0].id;
     await db.exec(readFileSync(new URL("../../supabase/migrations/202611270004_important_date_repeats.sql", import.meta.url),"utf8"));
     await db.exec(readFileSync(new URL("../../supabase/migrations/202612150003_days_card_crop.sql", import.meta.url),"utf8"));
+    await db.exec(readFileSync(new URL("../../supabase/migrations/202612150004_dual_birthdays.sql", import.meta.url),"utf8"));
     const migration=readFileSync(new URL("../../supabase/migrations/202612150001_day_memories.sql",import.meta.url),"utf8");
     await db.exec(migration);
     await db.exec(migration);
@@ -53,6 +54,14 @@ test("Postgres important dates keep reminder projection atomic, deduplicated and
     const lunarMonthly={date:"2025-02-27",recurrence:"monthly" as const,calendar:"lunar" as const,lunar:{year:2025,month:1,day:30,leap:false}};
     for(const today of ["2025-03-01","2025-07-25","2025-08-22","2026-02-01","2101-02-01"]){const result=(await db.query<{next:string|null}>("select important_date_next_occurrence($1::date,'monthly','lunar',$2::jsonb,'skip',$3::date)::text as next",[lunarMonthly.date,JSON.stringify(lunarMonthly.lunar),today])).rows[0].next;assert.equal(result,nextImportantDate(lunarMonthly,today));}
     const input={title:"Colored date",date:"2096-01-01",recurrence:"none",category:"Life",note:"",pinned:false,archived:false,reminder_time:null,reminder_days_before:0};
+    const birthdayInput={...input,date:"1996-12-26",recurrence:"yearly",dual_birthday:true,reminder_time:null};
+    const birthday=await db.query<{saved:{id:number;dual_birthday:boolean}}>("select save_important_date(null,$1::jsonb) as saved",[JSON.stringify(birthdayInput)]);
+    const birthdayId=birthday.rows[0].saved.id;
+    assert.equal(birthday.rows[0].saved.dual_birthday,true);
+    await db.query("select save_important_date($1,$2::jsonb)",[birthdayId,JSON.stringify({...birthdayInput,dual_birthday:undefined,title:"Renamed birthday"})]);
+    assert.equal((await db.query<{dual_birthday:boolean}>("select dual_birthday from important_dates where id=$1",[birthdayId])).rows[0].dual_birthday,true);
+    await db.query("select save_important_date($1,$2::jsonb)",[birthdayId,JSON.stringify({...birthdayInput,dual_birthday:undefined,recurrence:"none"})]);
+    assert.equal((await db.query<{dual_birthday:boolean}>("select dual_birthday from important_dates where id=$1",[birthdayId])).rows[0].dual_birthday,false);
     const save=async(id:number|null,color?:string|null)=> (await db.query<{saved:{id:number;category_color:string|null}}>("select save_important_date($1,$2::jsonb) as saved",[id,JSON.stringify({...input,...(color!==undefined?{category_color:color}:{})})])).rows[0].saved;
     const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII=";
     const photo=await db.query<{saved:{id:number;background_image_version:string;background_image?:string;count_mode:string;display_mode:string}}>("select save_important_date(null,$1::jsonb) as saved",[JSON.stringify({...input,background:{kind:"photo",x:50,y:35,shade:.35,zoom:1.5,largeCrop:{x:60,y:70,zoom:2}},background_image:image,count_mode:"ordinal",display_mode:"elapsed"})]);

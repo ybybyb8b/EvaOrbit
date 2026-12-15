@@ -5,7 +5,6 @@ import {PageNavigationBackAction} from "@/components/page-navigation-heading";
 import {PageHeader} from "@/components/page-header";
 import {FormSheet} from "@/components/form-sheet";
 import {Icon} from "@/components/icons";
-import {QuickLogTrigger} from "@/components/quick-log-picker";
 import {useLocale} from "@/components/locale-controller";
 import {useBusinessRequest} from "@/components/business-request-context";
 import {LocalRouteLink} from "@/local-trackers/routes";
@@ -15,10 +14,6 @@ import {MemoryEditor} from "./memory-editor";
 import styles from "./memory.module.css";
 
 function openLog(id:number){window.dispatchEvent(new CustomEvent("eo:days-log",{detail:id}));}
-
-export function EventLog({id}:{id:number}){
-  return <QuickLogTrigger className={`text-button ${styles.log}`} onClick={()=>openLog(id)}/>;
-}
 
 function useMemories(id:number,latest:boolean){
   const request=useBusinessRequest(),generation=useRef(0);

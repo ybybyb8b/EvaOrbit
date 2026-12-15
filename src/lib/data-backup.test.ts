@@ -210,3 +210,9 @@ test("shared conversion preserves source rows and keeps export/restore-specific 
   assert.throws(()=>normalizeBackupRowForSqlite("memory_sources",{note:"bad\u0000note"}));
   assert.equal(sanitizeExportRow("memory_sources",{note:"bad\u0000note"}).note,"bad\u0000note");
 });
+
+test("dual birthdays keep a canonical boolean across local and cloud backup",()=>{
+  const row={id:1,date:"1996-12-26",recurrence:"yearly",dual_birthday:1};
+  assert.equal(sanitizeExportRow("important_dates",row).dual_birthday,true);
+  assert.equal(normalizeBackupRowForSqlite("important_dates",{...row,dual_birthday:true}).dual_birthday,true);
+});

@@ -3,7 +3,7 @@ import { ValidationError } from "./validation.ts";
 import type { ImportantDate, ImportantDateInput } from "./important-dates.ts";
 import { lunarToSolar, solarToLunar, type LunarDate } from "./lunar-calendar.ts";
 
-export const importantDateInputFields = ["title", "date", "calendar", "lunar", "lunarLeapPolicy", "recurrence", "category", "categoryColor", "note", "pinned", "archived", "reminderTime", "reminderDaysBefore", "background", "countMode", "displayMode"] as const;
+export const importantDateInputFields = ["title", "date", "calendar", "lunar", "lunarLeapPolicy", "recurrence", "category", "categoryColor", "note", "pinned", "archived", "reminderTime", "reminderDaysBefore", "background", "countMode", "displayMode", "dualBirthday"] as const;
 
 export function parseImportantDate(value: unknown): ImportantDateInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ValidationError("重要日子格式不正确");
@@ -36,6 +36,9 @@ export function parseImportantDate(value: unknown): ImportantDateInput {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < "0100-01-01" || !Number.isFinite(Date.parse(`${date}T12:00:00Z`)) || new Date(`${date}T12:00:00Z`).toISOString().slice(0, 10) !== date) throw new ValidationError("请填写有效日期（0100—9999 年）");
   const recurrence = body.recurrence ?? "none";
   if (!["none","weekly","monthly","yearly"].includes(String(recurrence))) throw new ValidationError("重复规则不正确");
+  if(body.dualBirthday!==undefined&&typeof body.dualBirthday!=="boolean")throw new ValidationError("双生日设置不正确");
+  if(body.dualBirthday&&recurrence!=="yearly")throw new ValidationError("双生日须设为每年重复");
+  if(body.dualBirthday&&!lunar&&!solarToLunar(date))throw new ValidationError("这个公历日期不在农历换算范围内");
   for (const key of ["pinned", "archived"]) if (body[key] !== undefined && typeof body[key] !== "boolean") throw new ValidationError(`${key} 必须为布尔值`);
   const reminderTime = body.reminderTime === null || body.reminderTime === undefined || body.reminderTime === "" ? null : text("reminderTime", 5);
   if (reminderTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime)) throw new ValidationError("请选择有效的提醒时间");
@@ -50,7 +53,7 @@ export function parseImportantDate(value: unknown): ImportantDateInput {
   if (color && !category) throw new ValidationError("请先填写分类名称");
   if(body.countMode!==undefined&&body.countMode!=="elapsed"&&body.countMode!=="ordinal")throw new ValidationError("计数方式不正确");
   const background=parseImportantDateBackground(body.background);
-  return { ...(body.displayMode!==undefined?{displayMode:body.displayMode as ImportantDateInput["displayMode"]}:{}), ...(body.countMode!==undefined?{countMode:body.countMode}:{}), ...(background!==undefined?{background}:{}), title, date, ...(body.calendar!==undefined?{calendar:body.calendar,lunar,lunarLeapPolicy}:{}), recurrence:recurrence as ImportantDateInput["recurrence"], category, ...(color !== undefined ? {categoryColor: color as string | null} : {}), note: text("note", 2000), pinned: body.pinned === true, archived: body.archived === true, reminderTime, reminderDaysBefore };
+  return { ...(body.dualBirthday!==undefined?{dualBirthday:body.dualBirthday as boolean}:{}), ...(body.displayMode!==undefined?{displayMode:body.displayMode as ImportantDateInput["displayMode"]}:{}), ...(body.countMode!==undefined?{countMode:body.countMode}:{}), ...(background!==undefined?{background}:{}), title, date, ...(body.calendar!==undefined?{calendar:body.calendar,lunar,lunarLeapPolicy}:{}), recurrence:recurrence as ImportantDateInput["recurrence"], category, ...(color !== undefined ? {categoryColor: color as string | null} : {}), note: text("note", 2000), pinned: body.pinned === true, archived: body.archived === true, reminderTime, reminderDaysBefore };
 }
 
 /** MCP PATCH preserves omitted event fields, but never replays a stale shared category color. */
@@ -69,6 +72,7 @@ export function parseImportantDatePatch(value:unknown,current:ImportantDate):Imp
     if(Object.hasOwn(patch,"lunar")&&!Object.hasOwn(patch,"date"))merged.date=undefined;
     else if(patch.calendar==="lunar"&&!Object.hasOwn(patch,"lunar"))merged.lunar=solarToLunar(String(merged.date));
   }
+  if(merged.recurrence!=="yearly"&&!Object.hasOwn(patch,"dualBirthday"))merged.dualBirthday=false;
   return parseImportantDate(merged);
 }
 

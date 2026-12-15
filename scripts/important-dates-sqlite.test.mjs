@@ -75,6 +75,11 @@ test("SQLite important dates save, archive, restore, reschedule and cancel witho
       }
       const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII=';
       await repo.saveImportantDateCategory('Independent category','#718597');
+      const birth=parseImportantDate({title:'Dual birthday',date:'1996-12-26',recurrence:'yearly',dualBirthday:true});
+      const birthday=await repo.saveImportantDate(null,birth);
+      assert.equal(birthday.dualBirthday,true);
+      assert.equal((await repo.saveImportantDate(birthday.id,{...birth,title:'Renamed',dualBirthday:undefined})).dualBirthday,true);
+      assert.equal((await repo.saveImportantDate(birthday.id,{...birth,recurrence:'none',dualBirthday:undefined})).dualBirthday,false);
       const photo=await repo.saveImportantDate(null,parseImportantDate({title:'Photo day',date:'2016-05-28',category:'Independent category',countMode:'ordinal',background:{kind:'photo',image,x:40,y:60,shade:.3,zoom:1.5}}));
       assert.equal(photo.countMode,'ordinal');assert.equal(photo.categoryColor,'#718597');assert.equal(photo.background.image,undefined);
       assert.equal(await repo.getImportantDateBackground(photo.id,photo.backgroundImageVersion),image);

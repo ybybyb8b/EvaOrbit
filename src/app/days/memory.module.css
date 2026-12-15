@@ -1,4 +1,3 @@
-.log { margin-left:auto; }
 .timeline { max-width:720px; }
 .title { white-space:normal;overflow-wrap:anywhere; }
 :global(.compact-page-title):has(.title) { white-space:normal;overflow:visible;text-overflow:clip; }
