@@ -48,7 +48,7 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
       const photos=[...draft.photos];
       for(const file of files)photos.push(await prepareMemoryPhoto(file));
       const first=photos.find(p=>p.taken)?.taken;
-      change({photos,date:manualDate.current?draft.date:first??""});
+      setDirty(true);setDraft(current=>({...current,photos,date:manualDate.current?current.date:first??current.date}));
     }catch{setError(t("Cannot process this photo. Try JPEG.","无法处理这张照片，请尝试 JPEG。"));}
     finally{setBusy(false);}
   }
@@ -101,7 +101,7 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
           const photos=draft.photos.filter(v=>v!==p);
           const date=photos.find(v=>v.taken)?.taken;
           if(new Set(photos.map(p=>p.taken).filter(Boolean)).size<2)setSplit(false);
-          change({photos,date:(separate||!manualDate.current)&&!photos.some(v=>v.taken===draft.date)?date??(photos.length?"":initialDate):draft.date});
+          change({photos,date:(separate||!manualDate.current)&&!photos.some(v=>v.taken===draft.date)?date??initialDate:draft.date});
         }}>{t("Remove","移除")}</button>
       </div>)}</div>}
       {draft.photos.length<photoTrial.count&&<label className={styles.upload}>{t("Choose photos","选择照片")} · {draft.photos.length}/{photoTrial.count}

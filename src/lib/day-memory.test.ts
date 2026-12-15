@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {memoryDay,splitMemory,validMemoryDate} from "./day-memory.ts";
+import {memoryDay,memoryPhotoWall,splitMemory,validMemoryDate} from "./day-memory.ts";
 import {sanitizeExportRow} from "./data-backup.ts";
 
 test("memory ordinal counts civil days through a leap year",()=>{
@@ -18,4 +18,16 @@ test("split groups retain capture dates and attach an excerpt once",()=>{
   assert.deepEqual(groups.map(g=>g.source),[input.source,null]);
   assert.equal(groups[0].photos[1].taken,null);
   assert.deepEqual(sanitizeExportRow("day_memories",{payload:JSON.stringify(input)}),{payload:input});
+});
+
+test("photo wall uses capture date when known and falls back to memory date without changing the timeline",()=>{
+  const rows=[
+    {id:8,date:"2026-04-15",note:"text-only",album:"",source:null,photos:[]},
+    {id:7,date:"2026-04-14",note:"same memory",album:"",source:null,photos:[{image:"example1",taken:"2023-04-09"},{image:"example2",taken:null}]},
+    {id:6,date:"2024-04-15",note:"older memory",album:"",source:null,photos:[{image:"example3",taken:"2026-04-15"}]},
+  ];
+  const result=memoryPhotoWall(rows);
+  assert.deepEqual(result.map(e=>[e.memoryId,e.index,e.date]),[[6,0,"2026-04-15"],[7,1,"2026-04-14"],[7,0,"2023-04-09"]]);
+  assert.equal(memoryDay("2023-04-15",result[2].date,true),"6 days before");
+  assert.equal(rows[1].date,"2026-04-14");
 });

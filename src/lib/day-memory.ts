@@ -14,6 +14,16 @@ export function memoryDay(start:string,date:string,english:boolean){
   return english?`Day ${(diff+1).toLocaleString("en-US")}`:`第 ${diff+1} 天`;
 }
 
+export type MemoryPhotoEntry={photo:DayPhoto;memoryId:number;date:string;index:number};
+
+export function photosForMemory(memory:DayMemory):MemoryPhotoEntry[]{
+  return memory.photos.map((photo,index)=>({photo,memoryId:memory.id,date:photo.taken??memory.date,index}));
+}
+
+export function memoryPhotoWall(memories:DayMemory[]){
+  return memories.flatMap(photosForMemory).sort((a,b)=>b.date.localeCompare(a.date)||b.memoryId-a.memoryId||a.index-b.index);
+}
+
 export function splitMemory(input:DayMemoryInput){
   const dates=[...new Set(input.photos.map(photo=>photo.taken??input.date))];
   // Attach the single note and excerpt only to the chosen date.
