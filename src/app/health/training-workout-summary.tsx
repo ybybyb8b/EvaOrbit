@@ -1,6 +1,7 @@
 "use client";
 import { useLocale } from "@/components/locale-controller";
 import { workoutActivityLabel, workoutStatus } from "@/lib/training-workout";
+import { TrainingWorkoutHeartRate } from "./training-workout-heart-rate";
 import type { TrainingLog } from "@/lib/types";
 
 export function TrainingWorkoutSummary({ record }: { record: TrainingLog }) {
@@ -21,6 +22,7 @@ export function TrainingWorkoutSummary({ record }: { record: TrainingLog }) {
       {facts.distance !== undefined && <div><dt>{english ? "Distance" : "距离"}</dt><dd>{number(facts.distance)} m</dd></div>}
       <div><dt>{english ? "Source" : "来源"}</dt><dd>{[source.sourceName, source.sourceBundle, facts.deviceName, facts.deviceModel, facts.deviceManufacturer].filter(Boolean).join(" · ") || "Apple Health"}</dd></div>
     </dl>
+    {!record.workoutDeleted && <TrainingWorkoutHeartRate trainingId={record.id}/>}
     <p>{english ? "Movement data stays in sync with Apple Health. Add your training details below." : "运动数据由 Apple Health 同步，在下方补充这次具体练了什么。"}</p>
   </section>;
 }

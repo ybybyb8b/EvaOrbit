@@ -42,12 +42,14 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
     """#
 
     private let hostConfiguration: HostConfiguration
-    static let nativeIntegrationMethods = supportedMethods.filter { $0.hasPrefix("healthkit.") || $0.hasPrefix("eventkit.") || $0.hasPrefix("notification.") || $0 == "host.getInfo" || $0 == "host.notifyDataChanged" }
+    private static let workoutHeartRateMethod = "healthkit.workoutHeartRate"
+    static let nativeIntegrationMethods = supportedMethods.union([workoutHeartRateMethod]).filter { $0.hasPrefix("healthkit.") || $0.hasPrefix("eventkit.") || $0.hasPrefix("notification.") || $0 == "host.getInfo" || $0 == "host.notifyDataChanged" }
     static let trackerMethods: Set<String> = ["backup.exportLocalParts", "native.invoke", "native.api", "navigation.openNativeSettings", "business.request", "trackers.getSession", "trackers.signIn", "trackers.signOut", "trackers.readReplica", "trackers.commitReplica", "trackers.syncReplica", "trackers.readState", "trackers.commitState", "trackers.sync", "trackers.exportState", "trackers.readOnlySnapshot", "trackers.acceptanceStatus", "home.readOnlyResource", "food.readOnlySnapshot", "food.readOnlyResource", "cats.readOnlySnapshot", "settings.aiConfiguration", "settings.configuration", "workspaces.readOnlySnapshot", "media.readOnlySnapshot", "relations.readOnlySnapshot", "health.readOnlySnapshot", "subscriptions.readOnlySnapshot", "chronicle.readOnlySnapshot", "memo.readOnlySnapshot", "inbox.readOnlySnapshot"]
     static let localCoreMethods: Set<String> = ["location.current", "host.ping", "host.getInfo", "haptic.play", "appearance.setPreference", "navigation.openExternal", "healthkit.getStatus", "eventkit.getStatus", "notification.getStatus", "notification.openSettings"]
     private let trackerController: TrackerLocalController?
     private let aiRuntime: AIRuntime?
     private var aiBackgroundObserver: NSObjectProtocol?
+    private let workoutHeartRateReader = WorkoutHeartRateReader()
     private let healthKitCoordinator: HealthKitCoordinator
     private let notificationManager: NotificationManager
     private let hapticFeedbackManager = HapticFeedbackManager()
@@ -477,6 +479,31 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                 case "native.invoke":
                     guard let account = parameters["accountId"] as? String, let target = parameters["method"] as? String,
                           Self.nativeIntegrationMethods.contains(target), let arguments = parameters["arguments"] as? [String: Any] else { throw TrackerLocalError.invalid }
+                    if target == Self.workoutHeartRateMethod {
+                        guard Set(arguments.keys) == ["trainingId"],
+                              let trainingId = arguments["trainingId"] as? Int,
+                              (1...Int(Int32.max)).contains(trainingId) else { throw TrackerLocalError.invalid }
+                        let generation = try await controller.aiAccountGeneration(account)
+                        try await controller.beginNativeOperation(accountId: account)
+                        defer { controller.endNativeOperation() }
+                        // Resolve the Apple UUID using the signed-in account's existing training route;
+                        // callers cannot supply a device UUID or a time range.
+                        let response = try await controller.businessRequest(accountId: account, path: "/api/health/training/\(trainingId)", method: "GET", contentType: "application/json", bodyBase64: nil, offline: false) as? [String: Any]
+                        guard response?["status"] as? Int == 200,
+                              let record = response?["body"] as? [String: Any],
+                              record["id"] as? Int == trainingId,
+                              let source = record["workout"] as? [String: Any],
+                              source["metric"] as? String == "workout",
+                              let sampleId = source["sampleId"] as? String,
+                              let workoutID = UUID(uuidString: sampleId),
+                              let page = webView?.url, self.hostConfiguration.allowsTrackerUI(page) else { throw TrackerLocalError.invalid }
+                        try await controller.requireAIAccount(account, generation: generation)
+                        let details = try await self.workoutHeartRateReader.read(workoutID: workoutID)
+                        try await controller.requireAIAccount(account, generation: generation)
+                        guard let activePage = webView?.url, self.hostConfiguration.allowsTrackerUI(activePage) else { throw TrackerLocalError.invalid }
+                        result = details
+                        break
+                    }
                     try await controller.beginNativeOperation(accountId: account)
                     dispatchCore(method: target, parameters: arguments, id: id, allowed: Set(Self.nativeIntegrationMethods).union(Self.localCoreMethods).union(Self.trackerMethods)) { value, error in
                         controller.endNativeOperation()

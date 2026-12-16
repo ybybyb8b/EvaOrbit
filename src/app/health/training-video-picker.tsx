@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { ReiconGlyph } from "@/components/reicon-icons";
 import { useLocale } from "@/components/locale-controller";
@@ -27,6 +27,38 @@ function VideoCover({ cover }: { cover?: string }) {
     <Icon name="media" variant="stroke" />
     {cover && <img src={cover} alt="" width={320} height={180} loading="lazy" decoding="async" />}
   </span>;
+}
+
+function BrowsableVideo({video,english,cover,caption,onEdit}:{video:LibraryVideo;english:boolean;cover:ReactNode;caption:ReactNode;onEdit?:(video:LibraryVideo)=>void}) {
+  const hold = useRef<{id:number;x:number;y:number;timer:ReturnType<typeof setTimeout>} | null>(null);
+  const handled = useRef(false);
+  const cancelHold=useCallback(()=>{
+    if(hold.current) clearTimeout(hold.current.timer);
+    hold.current=null;
+  },[]);
+  useEffect(()=>cancelHold,[cancelHold]);
+  return <article className={styles.videoShelfItem} data-editable={Boolean(onEdit)}>
+    <a className={`training-log-main ${styles.videoCard}`} href={video.url} target="_blank" rel="noopener noreferrer"
+      onPointerDown={event=>{
+        cancelHold();
+        handled.current=false;
+        if(!onEdit || event.pointerType==="mouse" || !event.isPrimary || event.button!==0)return;
+        hold.current={id:event.pointerId,x:event.clientX,y:event.clientY,timer:setTimeout(()=>{
+          handled.current=true;
+          cancelHold();
+          onEdit(video);
+        },500)};
+      }}
+      onPointerMove={event=>{
+        const start=hold.current;
+        if(start?.id===event.pointerId && Math.hypot(event.clientX-start.x,event.clientY-start.y)>10)cancelHold();
+      }}
+      onPointerUp={cancelHold} onPointerCancel={cancelHold} onPointerLeave={cancelHold} onLostPointerCapture={cancelHold}
+      onContextMenu={event=>{if(hold.current||handled.current||(onEdit&&"pointerType" in event.nativeEvent&&event.nativeEvent.pointerType==="touch"))event.preventDefault();}}
+      onClick={event=>{if(event.detail!==0&&handled.current){event.preventDefault();handled.current=false;}}}
+    >{cover}{caption}</a>
+    {onEdit && <button type="button" className={`icon-button subtle ${styles.videoEdit}`} aria-label={english?`Edit ${video.title}`:`编辑 ${video.title}`} title={english?"Edit video":"编辑视频"} onClick={()=>onEdit(video)}><Icon name="edit" /></button>}
+  </article>;
 }
 
 export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit,onManageTeachers,collection=false}:{videos:LibraryVideo[];query:string;existing?:TrainingVideoRef[];onAdd?:(items:TrainingVideoRef[])=>void;onEdit?:(video:LibraryVideo)=>void;onManageTeachers?:()=>void;collection?:boolean}) {
@@ -75,7 +107,7 @@ export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit,onManag
         const caption=<span className={styles.videoCaption}><strong>{video.title}</strong><small>{[video.teacher||(!video.group?(english?"Saved finds":"随手收藏"):""),areas,added?(english?"Already added":"已加入"):""].filter(Boolean).join(" · ")}</small></span>;
         const cover = <VideoCover cover={video.coverImage} />;
         return onAdd?<label className={`training-picker-row ${styles.videoChoice}`} key={video.url}><input type="checkbox" checked={added||checked} disabled={added||(!checked&&picked.length>=capacity)} onChange={()=>setSelected(checked?picked.filter(item=>item.url!==video.url):[...picked,video])}/>{cover}{caption}<Icon name="check"/></label>
-          :<button type="button" className={`training-log-main ${styles.videoCard}`} key={video.url} onClick={()=>onEdit?.(video)}>{cover}{caption}</button>;
+          :<BrowsableVideo key={video.url} video={video} english={english} cover={cover} caption={caption} onEdit={onEdit} />;
       })}
     </div>:<p className="training-plan-hint">{english?"No matching videos.":"没有匹配的视频。"}</p>}
   </>;
