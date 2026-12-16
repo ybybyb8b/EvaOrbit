@@ -54,6 +54,13 @@ targets:
         NSCalendarsUsageDescription: EvaOrbit syncs events only with calendars you select.
         NSRemindersUsageDescription: EvaOrbit syncs tasks and alarms only with reminder lists you select.
         NSLocationWhenInUseUsageDescription: EvaOrbit uses your location to show local weather when you open Home or refresh weather. Your location is not tracked in the background.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneClassName: UIWindowScene
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
         UILaunchScreen:
           UIColorName: LoadingBackground
         UIRequiresFullScreen: true

@@ -27,12 +27,29 @@ permissions:
 jobs:
   build:
     needs: tracker-isolation
-    # Use the standard Intel pool to avoid the macOS arm64 capacity queue.
-    runs-on: macos-15-intel
-    timeout-minutes: ${{ inputs.run_native_tests && 75 || 30 }}
+    # Native HealthKit workout zones require the Xcode 27 SDK.
+    runs-on: xcode-27
+    timeout-minutes: ${{ (inputs.run_native_tests || github.event_name == 'push') && 75 || 30 }}
 
     steps:
       - uses: actions/checkout@v5
+
+      - name: Select Xcode 27.2 and verify the device SDK
+        shell: bash
+        run: |
+          xcode="/Applications/Xcode_27.2.app/Contents/Developer"
+          if [[ ! -x "$xcode/usr/bin/xcodebuild" ]]; then
+            echo "::error::Xcode 27.2 is missing from this runner."
+            exit 1
+          fi
+          export DEVELOPER_DIR="$xcode"
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          if [[ "$sdk" != 27.2 && "$sdk" != 27.2.* ]]; then
+            echo "::error::Expected iOS 27.2 SDK, got $sdk."
+            exit 1
+          fi
+          printf "DEVELOPER_DIR=%s\n" "$DEVELOPER_DIR" >> "$GITHUB_ENV"
 
       - name: Validate subscription PoC isolation
         env:
@@ -57,8 +74,8 @@ jobs:
           npm run build:trackers
           node --test src/lib/tracker-replica.test.ts src/lib/tracker-local.test.ts src/lib/tracker-readonly.test.ts scripts/tracker-platform-readonly.test.mjs scripts/tracker-shared-ui.test.mjs scripts/tracker-sync-postgres.test.mjs scripts/appearance-preferences.test.mjs scripts/appearance-settings.test.mjs scripts/home-readonly.test.mjs scripts/home-journal-editor.test.mjs scripts/home-refresh.test.mjs scripts/home-timeline-loading.test.mjs scripts/inbox-readonly.test.mjs scripts/memo-readonly.test.mjs scripts/chronicle-readonly.test.mjs src/lib/chronicle.test.ts scripts/subscriptions-readonly.test.mjs scripts/cats-readonly.test.mjs scripts/health-readonly.test.mjs scripts/relations-readonly.test.mjs scripts/relations-regression.test.mjs src/lib/media.test.ts scripts/media-readonly.test.mjs scripts/media-completion-postgres.test.mjs scripts/workspace-readonly.test.mjs scripts/ai-configuration-account.test.mjs scripts/food-readonly.test.mjs scripts/food-readonly-resource.test.mjs scripts/bottom-log-interaction.test.mjs scripts/navigation-shared.test.mjs scripts/food-drink-home.test.mjs scripts/combobox-interaction.test.mjs
 
-      - name: Verify Native Parlor contracts
-        run: node --test src/lib/native-eva.test.ts scripts/native-eva.test.mjs scripts/parlor-native-only.test.mjs
+      - name: Verify native bridge contracts
+        run: node --test src/lib/native-eva.test.ts scripts/native-eva.test.mjs scripts/parlor-native-only.test.mjs scripts/training-heart-rate.test.mjs
 
       - name: Install XcodeGen
         run: |
@@ -74,9 +91,9 @@ jobs:
         working-directory: ios/EvaOrbitHost
         run: xcodegen generate
 
-      - name: Run full native tests on iPhone 16 Pro Simulator
+      - name: Run full native tests on iPhone Simulator
         id: native_tests
-        if: ${{ inputs.run_native_tests }}
+        if: ${{ (inputs.run_native_tests || github.event_name == 'push') }}
         timeout-minutes: 40
         working-directory: ios/EvaOrbitHost
         shell: bash
@@ -98,7 +115,16 @@ jobs:
           console.log(runtime.identifier);
           NODE
           )"
-          device="$(xcrun simctl create 'EvaOrbitHost CI' com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro "$runtime" 2> >(tee -a "$diagnostics/environment.log" >&2))"
+          xcrun simctl list --json devicetypes > "$diagnostics/device-types.json"
+          device_type="$(node - "$diagnostics/device-types.json" <<'NODE'
+          const { devicetypes } = JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
+          const names = ["iPhone 16 Pro", "iPhone 18 Pro", "iPhone 17"];
+          const selected = names.map(name => devicetypes.find(type => type.name === name)).find(Boolean);
+          if (!selected) throw new Error("No supported iPhone Simulator device type found");
+          console.log(selected.identifier);
+          NODE
+          )"
+          device="$(xcrun simctl create 'EvaOrbitHost CI' "$device_type" "$runtime" 2> >(tee -a "$diagnostics/environment.log" >&2))"
           trap 'xcrun simctl shutdown "$device" || true; xcrun simctl delete "$device" || true' EXIT
           printf 'SDK=%s Runtime=%s Device=%s\n' "$sdk" "$runtime" "$device" | tee -a "$diagnostics/environment.log"
           xcrun simctl bootstatus "$device" -b 2>&1 | tee "$diagnostics/simulator.log"
@@ -133,7 +159,7 @@ jobs:
           NODE
 
       - name: Upload native test diagnostics
-        if: ${{ always() && inputs.run_native_tests && steps.native_tests.outcome != 'skipped' }}
+        if: ${{ always() && (inputs.run_native_tests || github.event_name == 'push') && steps.native_tests.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7
         with:
           name: EvaOrbitHost-native-tests
@@ -142,7 +168,7 @@ jobs:
           retention-days: 14
 
       - name: Build ad-hoc signed device app
-        if: ${{ success() && (!inputs.run_native_tests || steps.native_tests.outcome == 'success') }}
+        if: ${{ success() && (!(inputs.run_native_tests || github.event_name == 'push') || steps.native_tests.outcome == 'success') }}
         working-directory: ios/EvaOrbitHost
         env:
           SUBSCRIPTION_POC: ${{ inputs.subscription_poc }}
@@ -176,6 +202,8 @@ jobs:
         run: |
           app="$RUNNER_TEMP/EvaOrbitHost-Device/Build/Products/Release-iphoneos/EvaOrbitHost.app"
           output="$RUNNER_TEMP/EvaOrbitHost-Artifact"
+          scene_path=':UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName'
+          /usr/libexec/PlistBuddy -c "Print $scene_path" "$app/Info.plist" | grep -qx 'EvaOrbitHost.SceneDelegate'
           bash scripts/ios/package-ad-hoc-ipa.sh "$app" "$output"
           plist="$RUNNER_TEMP/EvaOrbitHost-Packaged-Info.plist"
           unzip -p "$output/EvaOrbitHost-ad-hoc.ipa" Payload/EvaOrbitHost.app/Info.plist > "$plist"
