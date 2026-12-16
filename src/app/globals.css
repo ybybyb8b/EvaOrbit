@@ -1585,6 +1585,7 @@ html[data-mode="dark"] .tracker-entry-form {
 /* Settings information architecture */
 .settings-context-strip { margin:-8px 0 24px;display:flex;align-items:center;gap:20px;color:var(--muted);font-size:9px; }
 .settings-context-strip span { display:flex;align-items:center;gap:7px; }
+.settings-installed-version { font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--text-secondary);user-select:text;-webkit-user-select:text; }
 .settings-context-strip i { width:7px;height:7px;border-radius:50%;background:var(--soft-muted); }
 .settings-context-strip i.online { background:var(--green);box-shadow:0 0 0 4px rgb(var(--shadow-rgb) / .08); }
 .settings-directory { max-width:860px;padding:5px;border-radius:var(--radius-content);display:grid;grid-template-columns:1fr;gap:2px;background:rgb(var(--surface-card-rgb) / .42); }

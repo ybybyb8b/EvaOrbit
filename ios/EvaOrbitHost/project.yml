@@ -10,7 +10,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
 
 targets:
@@ -36,6 +36,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: $(EVAORBIT_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         EvaOrbitBaseURL: https://eva-orbit.vercel.app
         EvaOrbitLocalTrackersEnabled: $(EVAORBIT_LOCAL_TRACKERS)
         EvaOrbitSubscriptionPoCEnabled: $(EVAORBIT_SUBSCRIPTION_POC)

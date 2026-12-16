@@ -78,3 +78,18 @@ test("all IPA triggers use the local Native Host and validate the disposable sta
  assert.match(device.run,/EVAORBIT_URL_SCHEME="evaorbit-trackers-poc"/);
  assert.equal(workflow.jobs.build.steps.find(step=>step.name==="Validate subscription PoC isolation").env.LOCAL_TRACKERS,"true");
 });
+
+
+test("signed IPA contains and reports a unique bundle build version", () => {
+  const workflow=load(readWorkflow("ios-native-host"));
+  const spec=load(readFileSync(new URL("../ios/EvaOrbitHost/project.yml",import.meta.url),"utf8"));
+  assert.match(spec.settings.base.MARKETING_VERSION,/^\d+\.\d+\.\d+$/);
+  assert.equal(spec.targets.EvaOrbitHost.info.properties.CFBundleShortVersionString,"$(MARKETING_VERSION)");
+  assert.equal(spec.targets.EvaOrbitHost.info.properties.CFBundleVersion,"$(CURRENT_PROJECT_VERSION)");
+  const steps=workflow.jobs.build.steps;
+  assert.match(steps.find(step=>step.name==="Build ad-hoc signed device app").run,/CURRENT_PROJECT_VERSION="\$GITHUB_RUN_NUMBER\.\$GITHUB_RUN_ATTEMPT"/);
+  const verify=steps.find(step=>step.name==="Verify entitlements and package IPA").run;
+  assert.match(verify,/unzip -p.*Payload\/EvaOrbitHost\.app\/Info\.plist/);
+  assert.match(verify,/\[\[ "\$build" == "\$GITHUB_RUN_NUMBER\.\$GITHUB_RUN_ATTEMPT" \]\].*exit 1/);
+  assert.match(verify,/- Installed version %s \(build %s\)/);
+});

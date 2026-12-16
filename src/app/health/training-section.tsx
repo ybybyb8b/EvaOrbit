@@ -15,7 +15,7 @@ import { dateInEvaOrbit, shiftDate } from "@/lib/time";
 import { TrainingLogEditor, trainingBodyPartLabels, trainingTypeLabels } from "./training-log-editor";
 import type { TrainingPlan } from "@/lib/types";
 import { trainingPlanDayVariant } from "@/lib/training-plan";
-import { trainingRecordsWithoutSources, trainingWorkoutSession, workoutStatus } from "@/lib/training-workout";
+import { trainingRecordsWithoutSources, trainingWorkoutSession } from "@/lib/training-workout";
 import { TrainingPlanEditor } from "./training-plan-editor";
 import { PageHeading } from "@/components/page-heading";
 import { PageNavigationBackAction } from "@/components/page-navigation-heading";
@@ -25,9 +25,7 @@ import styles from "./training-section.module.css";
 
 function TrainingRecordRow({ log, english, dateLabel, onOpen }: { log: TrainingLog; english: boolean; dateLabel?: string; onOpen: (row: HTMLButtonElement) => void }) {
   const title = trainingRecordTitle(log, english);
-  const count = log.sessionDetails?.workoutLogIds?.length;
-  const source = count ? (english ? "Apple Health" : "Apple 健康") : workoutStatus(log, english);
-  const subtitle = [dateLabel, log.occurredHasExplicitTime && compactDateTimeValue(log.occurredAt, true).slice(11), log.teacher, source].filter(Boolean).join(" · ");
+  const subtitle = [dateLabel, log.occurredHasExplicitTime && compactDateTimeValue(log.occurredAt, true).slice(11), log.teacher].filter(Boolean).join(" · ");
   return <article className={'training-log-row '+styles.recordRow} aria-label={(english ? "Training record: " : "训练记录：")+title}>
     <button type="button" className="training-log-main" aria-label={english ? "View training: "+title : "查看训练："+title} onClick={event => onOpen(event.currentTarget)}>
       <span><strong>{title}</strong>{subtitle && <small>{subtitle}</small>}</span>

@@ -114,6 +114,8 @@ try{
    await history.getByRole("button",{name:"查看训练：低冲击有氧",exact:true}).waitFor();
    const todayRow=page.getByRole("button",{name:"查看训练：垫上拉伸",exact:true});
    await todayRow.waitFor();
+   assert.doesNotMatch(await todayRow.innerText(),/手动记录|Apple 健康/);
+   assert.doesNotMatch(await historyRows.first().innerText(),/手动记录|Apple 健康/);
    if(width===402){await page.screenshot({path:path.join(target,"training-history-default.png"),fullPage:true,animations:"disabled"});await history.screenshot({path:path.join(target,"training-history-panel.png"),animations:"disabled"});}
    await history.getByRole("button",{name:"选择训练日期",exact:true}).click();
    const calendar=page.getByRole("dialog",{name:"选择训练日期",exact:true});
