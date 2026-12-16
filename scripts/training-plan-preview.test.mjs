@@ -21,6 +21,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
     useRef: initial => slots[cursor++] ??= { current: initial },
     useEffect: () => { cursor++; },
     useMemo: create => create(),
+    useLayoutEffect: () => { cursor++; },
     useSyncExternalStore: (_subscribe, _getSnapshot, getServerSnapshot) => getServerSnapshot(),
   };
   const code = ts.transpileModule(readFileSync("src/app/health/training-section.tsx", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
@@ -36,6 +37,9 @@ test("Day capsules only preview; switching requires an explicit action and confi
     if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
     if (name.endsWith("locale-controller")) return { useLocale: () => ({ english: false }) };
     if (name.endsWith("bottom-log-core")) return { PageLogAction: "log-action" };
+    if (name.endsWith("page-heading")) return { PageHeading:"page-heading" };
+    if (name.endsWith("page-navigation-heading")) return { PageNavigationBackAction:"page-back" };
+    if (name === "./training-session-detail") return { TrainingSessionDetail:"training-session-detail" };
     if (name.endsWith("form-sheet")) return {FormSheet:"form-sheet"};
     if (name.endsWith("disclosure")) return {Disclosure:"disclosure"};
     if (name.endsWith("icons")) return { Icon: "icon" };

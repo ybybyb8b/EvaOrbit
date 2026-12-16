@@ -39,7 +39,7 @@ function emptyDraft(initialDate?: string): Draft { return { occurredAt: initialD
 function draftFromLog(log: TrainingLog): Draft { return { occurredAt: compactDateTimeValue(log.occurredAt, log.occurredHasExplicitTime), trainingType: log.trainingType, bodyParts: log.bodyParts, teacher: log.teacher, course: log.course, durationMinutes: log.durationMinutes === null ? "" : String(log.durationMinutes), notes: log.notes, trainingContent: log.trainingContent ?? "", sessionDetails: structuredClone(log.sessionDetails ?? { plan: null, exercises: [], videos: [] }) }; }
 function getError(result: unknown, fallback: string) { return result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : fallback; }
 
-export function TrainingLogEditor({ compact = false, record, sourceWorkout, initialDate, initialWorkouts = noWorkouts, suggestions: initialSuggestions, onSuggestionsChanged, planCompletion, onClose, onSaved, onDeleted }: { compact?: boolean; record?: TrainingLog; sourceWorkout?: TrainingLog; initialDate?: string; initialWorkouts?: TrainingLog[]; suggestions: TrainingInputSuggestions; onSuggestionsChanged?: (data: TrainingInputSuggestions) => void; planCompletion?: { plan: TrainingPlan; requestKey: string; short?:boolean }; onClose: () => void; onSaved: (plan?: TrainingPlan) => Promise<void> | void; onDeleted?: () => Promise<void> | void }) {
+export function TrainingLogEditor({ compact = false, record, sourceWorkout, initialDate, initialWorkouts = noWorkouts, suggestions: initialSuggestions, onSuggestionsChanged, planCompletion, onClose, onSaved, onDeleted }: { compact?: boolean; record?: TrainingLog; sourceWorkout?: TrainingLog; initialDate?: string; initialWorkouts?: TrainingLog[]; suggestions: TrainingInputSuggestions; onSuggestionsChanged?: (data: TrainingInputSuggestions) => void; planCompletion?: { plan: TrainingPlan; requestKey: string; short?:boolean }; onClose: () => void; onSaved: (plan?: TrainingPlan, record?: TrainingLog) => Promise<void> | void; onDeleted?: () => Promise<void> | void }) {
   const preview=useFormPreview();
 
   const {read}=useHealthData();
@@ -156,7 +156,7 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
       const payload = planCompletion ? { expectedVersion: planCompletion.plan.version, dayId: planCompletion.plan.currentDayId, requestKey: planCompletion.requestKey, log } : log;
       const response = await read(planCompletion ? "/api/health/training/plan/complete" : record ? `/api/health/training/${record.id}` : "/api/health/training", { method: planCompletion || !record ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const result = await response.json().catch(() => null); if (!response.ok) { setError(getError(result, "Could not save training")); return; }
-      invalidateCachedJson("/api/health/training/suggestions"); invalidateCachedJson("/api/health/training?pendingDetails=true"); await onSaved(planCompletion ? result.plan : undefined); onClose();
+      invalidateCachedJson("/api/health/training/suggestions"); invalidateCachedJson("/api/health/training?pendingDetails=true"); await onSaved(planCompletion ? result.plan : undefined, (planCompletion ? result?.log : result) ?? undefined); onClose();
     } catch { setError("Could not save training"); } finally { savingRef.current = false; setSaving(false); }
   }
   async function remove() { if(preview)return; if (!record || !onDeleted || !confirm("Delete this training log?")) return; setSaving(true); setError(""); try { const response = await read(`/api/health/training/${record.id}`, { method: "DELETE" }); if (!response.ok) { setError("Could not delete training"); return; } invalidateCachedJson("/api/health/training/suggestions"); if (record.sessionDetails?.workoutLogIds?.length) invalidateCachedJson("/api/health/training?pendingDetails=true"); await onDeleted(); showActionToast(english ? "Training log deleted" : "训练记录已删除", "deleted"); onClose(); } catch { setError("Could not delete training"); } finally { setSaving(false); } }
@@ -209,7 +209,7 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
     </div>
   </div>;
 
-  if (compact) return <FormSheet className={styles.temporarySheet} title={t("Log temporary training","记录临时训练")} onClose={onClose} formId="training-log-form" submitLabel={t("Save training","保存训练")} busy={saving} dirty={dirty} submitDisabled={preview}>
+  if (compact) return <FormSheet className={styles.temporarySheet} title={sourceWorkout ? t("Add training details","补充训练") : t("Log temporary training","记录临时训练")} onClose={onClose} formId="training-log-form" submitLabel={t("Save training","保存训练")} busy={saving} dirty={dirty} submitDisabled={preview}>
     <form id="training-log-form" className={`training-form vintage-recessed-fields ${styles.compact}`} onSubmit={event => void submit(event)}>
       {preview&&<FormPreviewNotice/>}
       {workoutPicker}
@@ -233,7 +233,7 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
       {record?.workout && <TrainingWorkoutSummary record={record} />}
       {savedWorkoutIds && savedWorkoutIds.length > 0 && <>
         <p className="training-plan-hint">{draft.occurredAt.replace("T", " · ")}{draft.durationMinutes ? ` · ${draft.durationMinutes} ${t("min", "分钟")}` : ""}</p>
-        <TrainingWorkoutLinks ids={savedWorkoutIds} initialLogs={initialWorkouts} />
+        <TrainingWorkoutLinks ids={savedWorkoutIds} />
       </>}
       {planCompletion ? workoutDetails : !hasSource && <>{dateField}{typeField}{durationField}</>}
       {planCompletion ? <div className="training-session-metadata-fields">{bodyFields}{templateFields}</div> : <Disclosure className="training-session-metadata" defaultOpen title={t("Training details","训练信息")} description={[typeLabel(workoutFacts?.trainingType ?? draft.trainingType), draft.bodyParts.map(bodyPartLabel).join(" · "), draft.teacher, draft.course].filter(Boolean).join(" · ")}><div className="training-session-metadata-fields">{bodyFields}{templateFields}</div></Disclosure>}
