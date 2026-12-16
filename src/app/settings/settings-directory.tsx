@@ -24,7 +24,7 @@ export function SettingsDirectory({ onNavigate, compact = false, localMode }: { 
       if (!active) return;
       setStatus({
         nativeHost: Boolean(info),
-        nativeVersion: versionPart(info?.appVersion),
+        nativeVersion: versionPart(info?.appVersion)?.replace(/^(\d+\.\d+)\.\d+$/, "$1"),
         nativeBuild: versionPart(info?.buildVersion),
         health: healthKitSupported(info),
         nativeNotifications: nativeNotificationsSupported(info) || local && hostSupports(info, "notification.getStatus"),

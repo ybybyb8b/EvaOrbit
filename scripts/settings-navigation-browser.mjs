@@ -27,7 +27,7 @@ try {
  await server.listen();console.log(JSON.stringify({port,pid:process.pid}));
  browser=await chromium.launch({channel:'chrome',headless:true});
  const context=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true});
- await context.addInitScript(()=>{if(!location.search.includes('host'))return;const valid=!location.search.includes('unknown');window.EvaOrbitNative={version:1,call:async()=>({ok:true,result:{appVersion:valid?'1.0.0':'unknown',buildVersion:valid?'127.2':'unknown',methods:[]}})};});
+ await context.addInitScript(()=>{if(!location.search.includes('host'))return;const valid=!location.search.includes('unknown');window.EvaOrbitNative={version:1,call:async()=>({ok:true,result:{appVersion:valid?'5.0.0':'unknown',buildVersion:valid?'127.2':'unknown',methods:[]}})};});
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>{errors.push(String(e));console.error(String(e));});
  const ball=page.locator('[data-parlor-activity]');
  for(const query of ['?local','?local&en','?en','?local&host','?local&en&host','?local&host&unknown']){
@@ -37,7 +37,7 @@ try {
   const version=page.locator('.settings-installed-version');
   if(query.includes('host')&&!query.includes('unknown')){
    await version.waitFor();
-   assert.equal(await version.innerText(),query.includes('&en')?'Version 1.0.0 · Build 127.2':'版本 1.0.0 · 构建 127.2');
+   assert.equal(await version.innerText(),query.includes('&en')?'Version 5.0 · Build 127.2':'版本 5.0 · 构建 127.2');
    if(!query.includes('&en'))await page.locator('.settings-context-strip').screenshot({path:'tmp/settings-installed-version.png'});
   }else assert.equal(await version.count(),0,'Web and unknown bundle metadata do not show a fake version');
   assert.equal(await page.locator('.settings-directory-item').count(),query.includes('local')?10:11);
