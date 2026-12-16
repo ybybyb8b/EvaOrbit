@@ -24,6 +24,25 @@ import {TrainingLibraryManager} from "../../src/app/health/training-library";
 import {TrainingLogEditor} from "../../src/app/health/training-log-editor";
 import {TrainingPlanEditor} from "../../src/app/health/training-plan-editor";
 import {TrainingSection} from "../../src/app/health/training-section";
+import {HealthViewContent} from "../../src/app/health/health-view-content";
+import {parseTrainingLibrarySection} from "../../src/lib/training-library-navigation";
+import {PageNavigationProvider,usePageNavigationBack} from "../../src/components/page-navigation-heading";
+function FixtureBack(){
+ const back=usePageNavigationBack();
+ return back?<button type="button" onClick={back}>返回训练</button>:null;
+}
+function SplitShell(){
+  const params=new URLSearchParams(location.search);
+  const view=params.get("view")==="training-library"?"training-library":"training";
+  return <LocaleController localOnly><PageNavigationProvider><HealthDataProvider read={fetch} Link={props=><a {...props}/>}><FixtureBack/><HealthViewContent
+    navigation={{push:path=>location.assign(path),refresh:()=>{}}} view={view}
+    librarySection={parseTrainingLibrarySection(params.get("section"))}
+    initial={{current:[],recent:[]}} initialTraining={[]} initialRecentTraining={[]} initialTrainingSuggestions={suggestions}
+    initialTrainingPlan={trial} initialWeights={[]} initialPeriods={[]} initialMenstrualFlows={[]}
+    initialMedicationPresets={[]} initialMedicationDoses={[]} initialMedicationReminders={[]} today="2026-12-09"/>
+  </HealthDataProvider></PageNavigationProvider></LocaleController>;
+}
+
 import {trainingTemplate,videoCycleTemplate} from "../../src/lib/training-plan";
 const trial={...videoCycleTemplate(false),currentDayId:"video-cycle-c",version:24,updatedAt:""};
 const suggestions={teachers:["Anna"],courses:["Pull day"],exercises:["Dumbbell row"],presets:[],exercisePresets:[{name:"平板支撑",sets:3,target:"30 秒"},{name:"肩部热身",sets:2,target:"15 秒",phase:"warmup"},{name:"哑铃划船",sets:3,target:"单侧 · 10 次",phase:"training"}]};
@@ -31,7 +50,7 @@ const history=[{id:71,course:"历史跟练",teacher:"历史教练",occurredAt:"2
 function App(){
  const [view,setView]=useState(location.pathname==="/health"?"library":"");
  const close=()=>setView("");
- return <LocaleController localOnly><HealthDataProvider read={fetch} Link={props=><a {...props}/>}><main className="page" style={{padding:16}}>
+ return <LocaleController localOnly><HealthDataProvider read={fetch} Link={props=><a {...props}/>}><main className={view==="cycle"?"page health-page health-refined":"page"} data-view={view==="cycle"?"training":undefined} style={{padding:16}}>
  <div id="fixture-controls"><button type="button" onClick={()=>setView("cycle")}>预览跟练循环</button><button type="button" onClick={()=>setView("library")}>打开训练库</button> <button type="button" onClick={()=>setView("log")}>临时训练</button> <button type="button" onClick={()=>setView("plan")}>查看计划</button> <button type="button" onClick={()=>setView("compact")}>预览动作卡</button></div>
  {view==="library"&&<div id="library-fixture"><PageHeading eyebrow="Health" title="训练库"/><TrainingLibraryManager suggestions={suggestions} history={history}/></div>}
  {view==="log"&&<TrainingLogEditor suggestions={suggestions} onClose={close} onSaved={()=>{}} initialDate="2026-12-09"/>}
@@ -40,7 +59,7 @@ function App(){
  {view==="plan"&&<TrainingPlanEditor plan={{...trainingTemplate(),version:1,updatedAt:""}} suggestions={suggestions} onClose={close} onSaved={()=>{}}/>}
  </main></HealthDataProvider></LocaleController>;
 }
-createRoot(document.getElementById("root")!).render(<App/>);
+createRoot(document.getElementById("root")!).render(sessionStorage.getItem("eoTestSplitTraining")==="yes"?<SplitShell/>:<App/>);
 `;
 await fs.writeFile(path.join(directory,"fixture.tsx"),fixture);
 await build({entryPoints:[path.join(directory,"fixture.tsx")],outfile:path.join(directory,"app.js"),bundle:true,format:"iife",platform:"browser",banner:{js:"var process={env:{},nextTick:queueMicrotask};"},jsx:"automatic",alias:{"@":path.resolve("src")},define:{"process.env.NODE_ENV":'"production"', "process.env.EVAORBIT_TIME_ZONE":'"Asia/Shanghai"'},loader:{".ttf":"file",".woff2":"file",".otf":"file"},assetNames:"fixture-assets/[name]-[hash]",external:["/fonts/*","/icons/*","/images/*","/ui/*","/textures/*","/eva-home-cat.png"],logLevel:"warning"});
@@ -168,8 +187,10 @@ try {
    await page.setViewportSize({width,height:874});
    await page.locator("html").evaluate((node,[theme,mode])=>{node.dataset.designTheme=theme;node.dataset.mode=mode;},[theme,mode]);
    const image=await video.locator("img").boundingBox(),label=await video.locator("strong").boundingBox();
-   assert(image.width>=70&&image.width<=112&&Math.abs(image.width/image.height-16/9)<0.03);
-   assert(label.x>=image.x+image.width+8);
+   assert(image.width>=110&&Math.abs(image.width/image.height-16/9)<0.03);
+   assert(label.y>=image.y+image.height);
+   const other=await fallback.boundingBox();
+   assert(Math.abs(other.y-(await video.boundingBox()).y)<1 && other.x>=image.x+image.width,"mobile video cards are side by side");
    const part=await management.getByRole("combobox",{name:"训练部位",exact:true}).boundingBox(),teacher=await managerTeacher.boundingBox();
    assert(part.width>=92&&teacher.width>=92&&part.height===teacher.height&&part.y===teacher.y&&part.x+part.width<teacher.x);
    assert(await video.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
@@ -806,6 +827,37 @@ try {
  await button("常规",cycle).click();
  await cycle.getByText("跪姿俯卧撑",{exact:true}).waitFor();
  assert.equal(await cycle.getByText("站姿单臂划船",{exact:true}).count(),0);
+
+ const shell=await context.newPage();
+ await shell.addInitScript(()=>sessionStorage.setItem("eoTestSplitTraining","yes"));
+ await shell.route("**/api/**",route=>route.fulfill({json:new URL(route.request().url()).pathname.endsWith("/library")?[fixtureVideo,{id:880,kind:"exercise",name:"死虫式",exercise:{sets:2,target:"30 秒",phase:"training"}}]:[]}));
+ await shell.setViewportSize({width:320,height:874});
+ await shell.goto("http://127.0.0.1:"+port+"/health?view=training");
+ const header=shell.locator(".compact-page-heading");
+ const videos=header.getByRole("link",{name:"视频库",exact:true});
+ const exercises=header.getByRole("link",{name:"动作库",exact:true});
+ await videos.waitFor();
+ const layout=await header.evaluate(node=>({fits:node.scrollWidth<=node.clientWidth,links:[...node.querySelectorAll("a")].map(link=>link.getBoundingClientRect().height)}));
+ assert(layout.fits&&layout.links.length===2&&layout.links.every(height=>height>=44));
+ await videos.click();
+ await shell.getByRole("heading",{name:"视频库",exact:true}).waitFor();
+ assert.match(shell.url(),/section=video$/);
+ assert.equal(await shell.getByRole("group",{name:"模板类型",exact:true}).count(),0);
+ assert.equal(await header.getByRole("button").count(),0,"no add button in subpage heading");
+ await shell.getByRole("link",{name:new RegExp(videoTitle)}).waitFor();
+ await shell.getByRole("button",{name:"新增视频",exact:true}).click();
+ await shell.getByRole("dialog").getByRole("heading",{name:"新增视频",exact:true}).waitFor();
+ await shell.keyboard.press("Escape");
+ await shell.getByRole("dialog").waitFor({state:"detached"});
+ await shell.getByRole("button",{name:"返回训练",exact:true}).click();
+ await exercises.click();
+ await shell.getByRole("heading",{name:"动作库",exact:true}).waitFor();
+ assert.match(shell.url(),/section=exercise$/);
+ assert.equal(await shell.getByRole("group",{name:"模板类型",exact:true}).count(),0);
+ await shell.getByText("死虫式",{exact:true}).waitFor();
+ await shell.getByRole("button",{name:"新增动作",exact:true}).click();
+ await shell.getByRole("dialog").getByRole("heading",{name:"新增动作",exact:true}).waitFor();
+ await shell.close();
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({pass:true,historyImport:true,search:true,temporaryTraining:true,plannedDay:true,copyIsolation:true,batchAcrossSearch:true,replacedCourses:true,videoShareAndBlank:true,zeroSilentType:true,output}));
 } catch(error) {

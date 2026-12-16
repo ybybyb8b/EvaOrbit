@@ -1,7 +1,7 @@
 "use client";
 import { Disclosure } from "@/components/disclosure";
 import {useFormPreview} from "@/components/form-preview";
-import {HealthLink, useHealthData} from "@/components/health-data-context";
+import {useHealthData} from "@/components/health-data-context";
 import { ErrorNotice } from "@/components/error-notice";
 import { useServerDataState, useDataRefresh } from "@/components/use-data-refresh";
 import { PageLogAction } from "@/components/bottom-log-core";
@@ -285,7 +285,7 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
         {planError && <ErrorNotice role="alert">{planError}</ErrorNotice>}
       </>}
     </article>
-    <div className="section-heading"><div><h2>{english ? "Today's training" : "今日训练"}</h2></div><div className="training-heading-actions"><HealthLink className={`text-button ${styles.libraryLink}`} href="/health?view=training-library">{english ? "Training library" : "训练库"}</HealthLink><PageLogAction label={english ? "Log training" : "记录训练"} className="text-button training-add" onClick={() => openRecord()}><Icon name="plus" />{english ? "Log training" : "记录训练"}</PageLogAction></div></div>
+    <div className="section-heading"><div><h2>{english ? "Today's training" : "今日训练"}</h2></div><div className="training-heading-actions"><PageLogAction label={english ? "Log training" : "记录训练"} className="text-button training-add" onClick={() => openRecord()}><Icon name="plus" />{english ? "Log training" : "记录训练"}</PageLogAction></div></div>
     {recordError && <ErrorNotice>{recordError}</ErrorNotice>}
     {todayRecords.length ? <div className="training-log-list">{todayRecords.map((log) => <TrainingRecordRow key={log.id} log={log} sourceRows={sourceRows} english={english} onEdit={() => void openEdit(log)} />)}</div> : <p className="health-inline-empty">{english ? "No training logged today." : "今日还没有训练记录。"}</p>}
     <Disclosure className="training-history" title={english ? "Training history" : "训练记录"} description={english ? "Last 7 days" : "最近 7 天"} trailing={pastRecords.length}>

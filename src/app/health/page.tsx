@@ -14,6 +14,7 @@ import { HealthView, type HealthViewName } from "./health-view";
 import { getDailySleepSummary, getMeasuredSleepHistory } from "../../lib/services/sleep";
 import { buildDailySleepSummary } from "../../lib/sleep";
 import { calculateDailyNutrition } from "../../lib/nutrition";
+import { parseTrainingLibrarySection } from "@/lib/training-library-navigation";
 import { healthPeriodHistoryFrom } from "../../lib/health-period-range";
 
 export const metadata: Metadata = {
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function HealthPage({ searchParams }: { searchParams: Promise<{ training?: string; weight?: string; view?: string }> }) {
+export default async function HealthPage({ searchParams }: { searchParams: Promise<{ training?: string; weight?: string; view?: string; section?: string | string[] }> }) {
   const today = dateInEvaOrbit();
   const params = await searchParams;
   const requestedTraining = Number(params.training);
@@ -65,5 +66,5 @@ export default async function HealthPage({ searchParams }: { searchParams: Promi
   const cycleFlows = [...new Map([...menstrualFlows, ...activeFlows].map(item => [item.id, item])).values()].sort((a,b) => b.occurredAt.localeCompare(a.occurredAt));
   const cycleDoses = [...new Map([...medicationDoses, ...activeDoses].map(item => [item.id, item])).values()].sort((a,b) => b.takenAt.localeCompare(a.takenAt));
 
-  return <HealthView key={view} view={view} initialSleepHistory={sleepHistory} initialSleep={initialSleep} initial={buildHealthDashboard(records)} initialEnergy={dailyEnergy} initialEnergyHistory={energyHistory} initialTrainingPlan={trainingPlan} initialTraining={training} initialRecentTraining={recentTraining} initialTrainingSuggestions={trainingSuggestions} initialFocusedTraining={focusedTraining ?? undefined} initialWeights={weights} initialWeightSettings={weightSettings} initialFocusedWeight={focusedWeight ?? undefined} initialPeriods={cyclePeriods} initialMenstrualFlows={cycleFlows} initialMedicationPresets={medicationPresets} initialMedicationDoses={cycleDoses} initialMedicationReminders={scheduledNotifications.filter(item=>item.sourceType===PERIOD_MEDICATION_REMINDER_SOURCE)} today={today} />;
+  return <HealthView key={view} view={view} librarySection={view === "training-library" ? parseTrainingLibrarySection(params.section) : undefined} initialSleepHistory={sleepHistory} initialSleep={initialSleep} initial={buildHealthDashboard(records)} initialEnergy={dailyEnergy} initialEnergyHistory={energyHistory} initialTrainingPlan={trainingPlan} initialTraining={training} initialRecentTraining={recentTraining} initialTrainingSuggestions={trainingSuggestions} initialFocusedTraining={focusedTraining ?? undefined} initialWeights={weights} initialWeightSettings={weightSettings} initialFocusedWeight={focusedWeight ?? undefined} initialPeriods={cyclePeriods} initialMenstrualFlows={cycleFlows} initialMedicationPresets={medicationPresets} initialMedicationDoses={cycleDoses} initialMedicationReminders={scheduledNotifications.filter(item=>item.sourceType===PERIOD_MEDICATION_REMINDER_SOURCE)} today={today} />;
 }

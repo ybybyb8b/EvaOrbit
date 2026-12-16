@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { Disclosure } from "@/components/disclosure";
 import { FormSheet } from "@/components/form-sheet";
 import { useFormPreview } from "@/components/form-preview";
-import { useHealthData } from "@/components/health-data-context";
+import { HealthLink, useHealthData } from "@/components/health-data-context";
 import { useLocale } from "@/components/locale-controller";
 import { ChoiceSelect } from "@/components/choice-select";
 import { SuggestedInput } from "@/components/suggested-input";
@@ -20,6 +20,8 @@ import { TrainingVideoField } from "./training-video-field";
 import { TrainingVideoList, trainingVideoAreaLabel } from "./training-video-picker";
 import { ExerciseBatchChoices, TrainingExercises } from "./training-exercises";
 import styles from "./training-library.module.css";
+
+import type { TrainingLibrarySection } from "@/lib/training-library-navigation";
 
 const endpoint = "/api/health/training/library";
 type LibraryKind = TrainingLibraryInput["kind"] | "video";
@@ -143,10 +145,10 @@ function ExercisePhotoViewer({ name, image, onClose }: { name: string; image: st
   </dialog>;
 }
 
-function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch, hideLegacy = false, existingVideos, onVideos, onVideoEdit, onManageTeachers, onExerciseImage }: {
+function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch, hideLegacy = false, existingVideos, onVideos, onVideoEdit, onManageTeachers, onExerciseImage, section }: {
   data:ReturnType<typeof useLibrary>; kind:LibraryKind; setKind:(kind:LibraryKind)=>void;
   onSelect:(item:TrainingLibraryItem)=>void; onAdd?:(phase:ExercisePhase)=>void; addDisabled?:boolean; onExerciseImage?:(item:SavedExercise)=>void;
-  batch?: { existing: TrainingExerciseLog[]; onAdd: (items: TrainingExercisePreset[])=>void }; hideLegacy?:boolean; existingVideos?:TrainingVideoRef[]; onVideos?:(items:TrainingVideoRef[])=>void; onVideoEdit?:(video:LibraryVideo)=>void; onManageTeachers?:()=>void;
+  batch?: { existing: TrainingExerciseLog[]; onAdd: (items: TrainingExercisePreset[])=>void }; hideLegacy?:boolean; existingVideos?:TrainingVideoRef[]; onVideos?:(items:TrainingVideoRef[])=>void; onVideoEdit?:(video:LibraryVideo)=>void; onManageTeachers?:()=>void; section?:TrainingLibrarySection;
 }) {
   const {english} = useLocale();
   const [query,setQuery] = useState("");
@@ -157,14 +159,14 @@ function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch,
   const exercises = exerciseGrid ? list.filter((item): item is SavedExercise => item.kind === "exercise" && (item.exercise.phase ?? "training") === phase) : [];
   const hasLegacy = !hideLegacy && (kind==="course" || data.items.some(isLegacyCourse));
   return <div className={`training-workout-picker vintage-recessed-fields ${styles.picker} ${batch?styles.boundedPicker:""}`}>
-    <div className={onVideoEdit?styles.libraryNavigation:undefined}>
+    {!section && <div className={onVideoEdit?styles.libraryNavigation:undefined}>
     <div role="group" aria-label={english ? "Template type" : "模板类型"} className={`segmented segmented-control ${styles.categoryTabs}`}>
       <button type="button" className={kind==="video"?"active":""} aria-pressed={kind==="video"} onClick={()=>{setKind("video");setQuery("");}}>{english?"Videos":"视频"}</button>
       <button type="button" className={kind==="exercise"?"active":""} aria-pressed={kind==="exercise"} onClick={()=>{setKind("exercise");setQuery("");}}>{english?"Exercises":"动作"}</button>
       {hasLegacy&&!onVideoEdit&&<button type="button" className={kind==="course"?"active":""} aria-pressed={kind==="course"} onClick={()=>{setKind("course");setQuery("");}}>{english?"Legacy courses":"旧课程"}</button>}
     </div>
       {hasLegacy&&onVideoEdit&&<button type="button" className={"text-button "+styles.legacyNavigation} aria-pressed={kind==="course"} onClick={()=>{setKind("course");setQuery("");}}>{english?"Legacy courses":"旧课程"}</button>}
-    </div>
+    </div>}
     {exerciseGrid && <div className={styles.exerciseToolbar}>
       <div className={styles.exercisePhases} role="group" aria-label={english ? "Exercise phase" : "动作分组"}>
         {(["training", "warmup"] as const).map(value => <button key={value} type="button" aria-pressed={phase === value} onClick={() => setPhase(value)}>{phaseLabel(value)}</button>)}
@@ -213,13 +215,14 @@ export function TrainingLibraryPicker({onSelect, exercises, onExercises, videos,
   </Disclosure></div>;
 }
 
-export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:TrainingInputSuggestions;history?:TrainingLog[]}) {
+export function TrainingLibraryManager({suggestions,history=[],section}:{suggestions:TrainingInputSuggestions;history?:TrainingLog[];section?:TrainingLibrarySection}) {
   const library = useLibrary(true);
   const {read,local} = useHealthData();
   const preview = useFormPreview();
   const {english} = useLocale();
   const t=(en:string,zh:string)=>english?en:zh;
-  const [kind,setKind] = useState<LibraryKind>("video");
+  const [selectedKind,setKind] = useState<LibraryKind>("video");
+  const kind = section ?? selectedKind;
   const [editing,setEditing] = useState<{ id:number|null; input:TrainingLibraryInput }|null>(null);
   const [bookmarkStatus,setBookmarkStatus]=useState<"copied"|"failed"|null>(null);
   const [viewingExercise,setViewingExercise] = useState<SavedExercise | null>(null);
@@ -361,7 +364,8 @@ export function TrainingLibraryManager({suggestions,history=[]}:{suggestions:Tra
     } finally {lock.current=false;setBusy(false);}
   }
   const management = <section className={`health-section vintage-recessed-fields ${styles.management}`} aria-label={t("Training library templates","训练库模板")}>
-    <LibraryList data={library} kind={kind} setKind={setKind} onSelect={item=>open(item,item.id)} onExerciseImage={setViewingExercise} onVideoEdit={openVideo} onManageTeachers={!preview&&!library.loading&&!library.error?()=>{setError("");savedTeacherIds.current.clear();setTeacherGroup(true);setTeacherDraft(teachers);}:undefined} addDisabled={preview} onAdd={kind==="course"?undefined:phase=>open(kind==="exercise"?emptyExercise(phase):videoEntry())} />
+    <LibraryList data={library} kind={kind} setKind={setKind} section={section} onSelect={item=>open(item,item.id)} onExerciseImage={setViewingExercise} onVideoEdit={openVideo} onManageTeachers={!preview&&!library.loading&&!library.error?()=>{setError("");savedTeacherIds.current.clear();setTeacherGroup(true);setTeacherDraft(teachers);}:undefined} addDisabled={preview} onAdd={kind==="course"?undefined:phase=>open(kind==="exercise"?emptyExercise(phase):videoEntry())} />
+    {section==="video" && library.items.some(isLegacyCourse) && <HealthLink href="/health?view=training-library" className="text-button">{t("Classic training library","旧版训练库")}</HealthLink>}
     {!local && !preview && kind==="video" && <>
       <button type="button" className="text-button" onClick={()=>void copyVideoBookmark()}>{t("Copy Bilibili import bookmark","复制 B 站导入书签")}</button>
       {bookmarkStatus&&<span role="status" className="training-plan-hint">{bookmarkStatus==="copied"
