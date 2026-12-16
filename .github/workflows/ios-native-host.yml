@@ -29,7 +29,7 @@ jobs:
     needs: tracker-isolation
     # Native HealthKit workout zones require the Xcode 27 SDK.
     runs-on: xcode-27
-    timeout-minutes: ${{ inputs.run_native_tests && 75 || 30 }}
+    timeout-minutes: ${{ (inputs.run_native_tests || github.ref == 'refs/heads/codex/heart-rate-ipa-20261216') && 75 || 30 }}
 
     steps:
       - uses: actions/checkout@v5
@@ -93,7 +93,7 @@ jobs:
 
       - name: Run full native tests on iPhone Simulator
         id: native_tests
-        if: ${{ inputs.run_native_tests }}
+        if: ${{ (inputs.run_native_tests || github.ref == 'refs/heads/codex/heart-rate-ipa-20261216') }}
         timeout-minutes: 40
         working-directory: ios/EvaOrbitHost
         shell: bash
@@ -159,7 +159,7 @@ jobs:
           NODE
 
       - name: Upload native test diagnostics
-        if: ${{ always() && inputs.run_native_tests && steps.native_tests.outcome != 'skipped' }}
+        if: ${{ always() && (inputs.run_native_tests || github.ref == 'refs/heads/codex/heart-rate-ipa-20261216') && steps.native_tests.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7
         with:
           name: EvaOrbitHost-native-tests
@@ -168,7 +168,7 @@ jobs:
           retention-days: 14
 
       - name: Build ad-hoc signed device app
-        if: ${{ success() && (!inputs.run_native_tests || steps.native_tests.outcome == 'success') }}
+        if: ${{ success() && (!(inputs.run_native_tests || github.ref == 'refs/heads/codex/heart-rate-ipa-20261216') || steps.native_tests.outcome == 'success') }}
         working-directory: ios/EvaOrbitHost
         env:
           SUBSCRIPTION_POC: ${{ inputs.subscription_poc }}
@@ -202,6 +202,8 @@ jobs:
         run: |
           app="$RUNNER_TEMP/EvaOrbitHost-Device/Build/Products/Release-iphoneos/EvaOrbitHost.app"
           output="$RUNNER_TEMP/EvaOrbitHost-Artifact"
+          scene_path=':UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName'
+          /usr/libexec/PlistBuddy -c "Print $scene_path" "$app/Info.plist" | grep -qx 'EvaOrbitHost.SceneDelegate'
           bash scripts/ios/package-ad-hoc-ipa.sh "$app" "$output"
           {
             echo '### EvaOrbitHost-ad-hoc.ipa'
