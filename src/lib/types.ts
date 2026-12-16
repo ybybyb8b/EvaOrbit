@@ -602,6 +602,7 @@ export interface TrainingPlanDay {
   videoTeachers?: Record<string, string>;
   videoLibraryIds?: Record<string, number>;
   exercises?: TrainingExercise[];
+  shortVersion?: { durationMinutes: number | null; videos: TrainingVideoRef[]; content?: string; exercises?: TrainingExercise[] };
 }
 export interface TrainingExercise {
   id: string;

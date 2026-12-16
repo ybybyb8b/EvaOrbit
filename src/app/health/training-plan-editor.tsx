@@ -10,7 +10,7 @@ import { FormSheet } from "@/components/form-sheet";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
 import { TRAINING_BODY_PARTS, type TrainingInputSuggestions, type TrainingPlan, type TrainingPlanDay, type TrainingType, type TrainingExercisePreset, type TrainingVideoRef } from "@/lib/types";
-import { parseTrainingPlanWrite, retainedTrainingDay, trainingTemplate } from "@/lib/training-plan";
+import { parseTrainingPlanWrite, retainedTrainingDay, trainingTemplate, videoCycleTemplate } from "@/lib/training-plan";
 import { trainingBodyPartLabels, trainingTypeLabels } from "./training-log-editor";
 import { TrainingExercises } from "./training-exercises";
 
@@ -18,6 +18,7 @@ import { useTrainingSuggestions } from "./use-training-suggestions";
 import { suggestionValue } from "@/lib/training-suggestions";
 
 import { TrainingLibraryPicker } from "./training-library";
+import { TrainingVideoQuickAdd } from "./training-video-picker";
 import { applyTrainingCourse, type AppliedCourse } from "@/lib/training-course-application";
 import { type TrainingLibraryItem } from "@/lib/training-library";
 import { reuseTrainingExercises } from "@/lib/training-session";
@@ -121,6 +122,11 @@ export function TrainingPlanEditor({ plan, exerciseSuggestions = [], suggestions
       requestAnimationFrame(() => { field.focus(); field.scrollIntoView({ block: "nearest" }); });
     }}>
       <label className="field"><span>{t("Plan name", "计划名称")}</span><input required maxLength={120} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
+      {!draft.days.some(day=>day.id.startsWith("video-cycle-")) && <button type="button" className="text-button" data-form-change disabled={saving} onClick={()=>{
+        const next=videoCycleTemplate(english);
+        setDraft(current=>({...current,...next}));
+        setExpandedDayId(next.currentDayId);setError("");setErrorDayId(null);
+      }}>{t("Use 3-workout video template","套用三练视频计划")}</button>}
       <div className="training-plan-list-heading"><strong>{t(`${draft.days.length} training days`, `${draft.days.length} 个训练日`)}</strong><span>{t("In order · No fixed dates", "按顺序循环 · 不限日期")}</span></div>
       {error && !errorDayId && <ErrorNotice role="alert">{error}</ErrorNotice>}
       <div className="training-plan-days">{draft.days.map((day, index) => <Disclosure className="training-plan-day" key={day.id} id={`training-day-${day.id}`} open={expandedDayId === day.id} onOpenChange={open=>setExpandedDayId(current=>open?day.id:current===day.id?null:current)} title={`Day ${index + 1} · ${day.name || t("Untitled training day", "未命名训练日")}`} description={[trainingTypeLabels[day.trainingType][english ? "en" : "zh"], day.durationMinutes ? `${day.durationMinutes} ${t("min", "分钟")}` : "", day.videoUrls.filter(url => url.trim()).length ? t(`${day.videoUrls.filter(url => url.trim()).length} videos`, `${day.videoUrls.filter(url => url.trim()).length} 个视频`) : ""].filter(Boolean).join(" · ")}>
@@ -144,6 +150,14 @@ export function TrainingPlanEditor({ plan, exerciseSuggestions = [], suggestions
               <button type="button" className="icon-button subtle" aria-label={`${t("Remove video","移除视频")} ${index + 1}`} data-form-change onClick={() => updateDay(day.id,planVideoFields(dayVideos(day).filter((_, i) => i !== index)))}><Icon name="trash" /></button>
             </div>)}
           </section>}
+          <Disclosure className="training-plan-content-group" title={t("Light workout","轻量跟练")} description={day.shortVersion ? t(`${day.shortVersion.videos.length} videos`,`${day.shortVersion.videos.length} 个视频`) : undefined}>
+            {day.shortVersion && <label className="field"><span>{t("Light workout minutes","轻量预计分钟")}</span><input type="number" inputMode="numeric" min={1} max={1440} step={1} value={day.shortVersion.durationMinutes??""} onChange={e=>updateDay(day.id,{shortVersion:{...day.shortVersion!,durationMinutes:e.target.value?Number(e.target.value):null}})} /></label>}
+            {day.shortVersion?.content !== undefined && <label className="field"><span>{t("Light workout notes","轻量跟练说明")}</span><textarea rows={2} maxLength={2500} value={day.shortVersion.content} onChange={e=>updateDay(day.id,{shortVersion:{...day.shortVersion!,content:e.target.value}})} /></label>}
+            {day.shortVersion?.exercises !== undefined && <TrainingExercises libraryOnly items={day.shortVersion.exercises.map(exercise=>({...exercise,completedSets:0,completed:false}))} suggestions={candidates.data.exercises??[]} onChange={items=>updateDay(day.id,{shortVersion:{...day.shortVersion!,exercises:items.map(({completed,completedSets,...exercise})=>exercise)}})} />}
+            {day.shortVersion?.videos.map(video=><div className="training-plan-link-row" key={video.url}><a className="text-button" href={video.url} target="_blank" rel="noopener noreferrer">{video.title||video.url}</a>
+              <button type="button" className="icon-button subtle" aria-label={t("Remove light workout video","移除轻量跟练视频")} onClick={()=>{const videos=day.shortVersion!.videos.filter(v=>v.url!==video.url);updateDay(day.id,{shortVersion:videos.length?{...day.shortVersion!,videos}:undefined});}} data-form-change><Icon name="trash"/></button></div>)}
+            <TrainingVideoQuickAdd existing={day.shortVersion?.videos??[]} onAdd={videos=>updateDay(day.id,{shortVersion:{...day.shortVersion,durationMinutes:day.shortVersion?.durationMinutes??null,videos:[...(day.shortVersion?.videos??[]),...videos]}})} />
+          </Disclosure>
           <div className="training-plan-day-actions"><div>
             <button type="button" className="text-button" disabled={index === 0} data-form-change onClick={() => move(index, -1)} aria-label={`${t("Move up", "上移")} Day ${index + 1}`}><Icon name="arrow" />{t("Move up", "上移")}</button>
             <button type="button" className="text-button" disabled={index === draft.days.length - 1} data-form-change onClick={() => move(index, 1)} aria-label={`${t("Move down", "下移")} Day ${index + 1}`}><Icon name="arrow" />{t("Move down", "下移")}</button>

@@ -45,3 +45,7 @@
 .workoutSegments strong { font-weight:600; overflow-wrap:anywhere; }
 .workoutSegments time,.workoutSegments span { color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
 .workoutSegments span { justify-self:end; white-space:nowrap; }
+
+.cycleVersions {display:flex;flex-wrap:wrap;gap:6px;margin-block:8px;}
+.cycleVersions :global(.text-button) {min-block-size:44px;padding-inline:12px;border-radius:var(--radius-control);}
+.cycleVersions :global(.text-button)[aria-pressed="true"] {background:var(--surface-accent-soft);color:var(--text-primary);}

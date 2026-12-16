@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseTrainingPlanCompletion, parseTrainingPlanWrite, retainedTrainingDay, trainingDayDraft, trainingTemplate } from "./training-plan.ts";
+import { parseTrainingPlanCompletion, parseTrainingPlanWrite, retainedTrainingDay, trainingDayDraft, trainingTemplate, videoCycleTemplate } from "./training-plan.ts";
 
 test("training template reuses log fields, with no invented duration or video URL", () => {
   const template = trainingTemplate();
@@ -40,4 +40,44 @@ test("plan boundaries reject invalid references, duplicate days, unsafe links an
   const withLinks = parseTrainingPlanWrite({ ...valid, days: [{ ...valid.days[0], videoUrls: ["https://example.com/a", "https://example.com/b"] }] });
   assert.equal(trainingDayDraft({ ...withLinks, version: 1, updatedAt: "" }).sessionDetails.videos.length, 2);
   assert.throws(() => parseTrainingPlanCompletion({ expectedVersion: 1, dayId: "day-1", requestKey: "invalid", log: {} }));
+});
+
+test("video trial persists alternate videos without replacing the cycle position", () => {
+  for (const english of [false,true]) {
+    const template=videoCycleTemplate(english);
+    const written=parseTrainingPlanWrite({...template,expectedVersion:2});
+    const plan={...written,version:3,updatedAt:""};
+    assert.equal(plan.days.length,3);
+    const full=trainingDayDraft(plan);
+    const short=trainingDayDraft(plan,true);
+    assert.match(full.sessionDetails.videos[0].url,/BV1MLkvzME8o/);
+    assert.match(short.sessionDetails.videos[0].url,/BV1iz421m79N/);
+    assert.equal(full.sessionDetails.plan.dayNumber,short.sessionDetails.plan.dayNumber);
+    assert.notEqual(full.durationMinutes,short.durationMinutes);
+    assert.equal(full.sessionDetails.exercises[0].id,"video-cycle-knee-pushup");
+    assert.equal(short.sessionDetails.exercises[0].id,"video-cycle-interval-row");
+    assert.notEqual(full.sessionDetails.plan.content,short.sessionDetails.plan.content);
+    const legacy=structuredClone(plan);
+    delete legacy.days[0].shortVersion!.content;
+    delete legacy.days[0].shortVersion!.exercises;
+    const inherited=trainingDayDraft({...legacy,...parseTrainingPlanWrite({...legacy,expectedVersion:3})},true);
+    assert.equal(inherited.sessionDetails.exercises[0].id,"video-cycle-knee-pushup");
+    const b={...plan,currentDayId:plan.days[1].id};
+    assert.equal(trainingDayDraft(b,true).sessionDetails.videos.length,1);
+    assert.match(trainingDayDraft(b).sessionDetails.videos[0].url,/BV1PeLm6JEFw/);
+    assert.match(trainingDayDraft(b,true).sessionDetails.videos[0].url,/BV1M64y117Mw/);
+    const c={...plan,currentDayId:plan.days[2].id};
+    assert.equal(trainingDayDraft(c,true).sessionDetails.exercises[0].target,"30s");
+    assert.equal(trainingDayDraft(c).sessionDetails.exercises.length,0);
+    assert.deepEqual(trainingDayDraft(c).sessionDetails.videos.map(v => v.url.split("/")[4]),["BV1X5411d71V","BV1oy4y167Ui"]);
+  }
+});
+test("alternate videos reject unsafe links and invalid durations", () => {
+  const template=videoCycleTemplate(false);
+  const payload={...template,expectedVersion:0};
+  template.days[0].shortVersion!.durationMinutes=0;
+  assert.throws(()=>parseTrainingPlanWrite(payload));
+  template.days[0].shortVersion!.durationMinutes=20;
+  template.days[0].shortVersion!.videos[0].url="javascript:alert(1)";
+  assert.throws(()=>parseTrainingPlanWrite(payload));
 });

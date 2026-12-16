@@ -154,7 +154,17 @@ button.exerciseImage {cursor:zoom-in;}
 .collection {container:video-shelf / inline-size;min-width:0;}
 :global(html[data-local-appearance="true"]) .collection {container-name:none;}
 .collectionLayout,.collectionContents {min-width:0;}
-.management .collectionGrid > .videoCard:global(.training-log-main) {padding:9px 10px;}
+.videoShelfItem {position:relative; min-width:0;}
+.videoShelfItem[data-editable="true"] > a {touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;}
+.videoShelfItem > a { color:inherit; text-decoration:none; }
+.videoShelfItem > .videoCard:global(.training-log-main) {padding:9px 10px;}
+.videoEdit:global(.icon-button) {position:absolute;inset-inline-end:0;inset-block-start:50%;translate:0 -50%;width:44px;height:44px;opacity:0;pointer-events:none;}
+.videoEdit:global(.icon-button):focus-visible {opacity:1;pointer-events:auto;}
+@media (hover:hover) and (pointer:fine) {
+  .videoShelfItem[data-editable="true"] > .videoCard {padding-inline-end:48px;}
+  .videoShelfItem:hover > .videoEdit {opacity:1;pointer-events:auto;}
+}
+.videoEdit:global(.icon-button) :global(.icon) {width:16px;height:16px;}
 .collectionGrid .videoCaption small:empty {display:none;}
 .collectionNav {display:none;}
 .collectionFilters:has(>*) {display:flex;align-items:center;gap:8px;min-width:0;margin-block-end:8px;}
@@ -196,7 +206,11 @@ button.exerciseImage {cursor:zoom-in;}
   .collectionNav button[aria-pressed="true"] {background:color-mix(in srgb,var(--text-primary) 10%,var(--surface-accent-soft));color:var(--text-primary);font-weight:600;}
   .collectionNav button:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-2px;}
   .management .collectionGrid:global(.training-workout-options) {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));align-items:stretch;gap:16px 12px;}
-  .management .collectionGrid > .videoCard:global(.training-log-main) {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;align-items:start;gap:8px;padding:4px;min-width:0;border-radius:12px;}
+  .videoEdit:global(.icon-button) {inset-block-start:auto;inset-block-end:0;translate:none;}
+  @media (hover:hover) and (pointer:fine) {
+    .videoShelfItem[data-editable="true"] .videoCaption {padding-inline-end:44px;}
+  }
+  .videoShelfItem > .videoCard:global(.training-log-main) {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;align-items:start;gap:8px;padding:4px;min-width:0;border-radius:12px;}
   .collectionGrid .videoCard > .videoCover {inline-size:100%;}
   .collectionGrid .videoCaption strong {min-block-size:2.7em;}
   .collectionGrid .videoCaption {padding:0 3px 5px;text-align:start;}
