@@ -109,10 +109,12 @@ export function readHealthSnapshot(value:HealthReadonlySnapshot,path:string,init
   }
   else if(p==="/api/health/training"&&q.get("pendingDetails")==="true")data=limit(trainingRecordsWithoutSources((value.pendingTraining??value.recentTraining).filter(row=>row.workout&&!row.workoutDeleted&&!row.planCompleted&&!row.detailsCompletedAt),[...value.training,...value.recentTraining]));
   else if(p==="/api/health/training"){
+    if(q.get("history")==="recent"||q.get("history")==="days") throw new Error("Connect to load the full training history.");
     const date=q.get("date"), first=shiftDate(value.today,-6);
     if(date){
       const rows=date===value.today?value.training:day(date)&&date>=first&&date<value.today&&value.recentTraining.length<100?value.recentTraining.filter(row=>dateInEvaOrbit(new Date(row.occurredAt))===date):null;
-      if(rows)data=limit(q.get("unlinkedWorkouts")==="true"?trainingRecordsWithoutSources(rows.filter(row=>row.workout&&!row.workoutDeleted&&!row.planCompleted),[...value.training,...value.recentTraining]):rows);
+      if(rows&&q.get("history")==="day")data=limit(trainingRecordsWithoutSources(rows,[...value.training,...value.recentTraining]));
+      else if(rows)data=limit(q.get("unlinkedWorkouts")==="true"?trainingRecordsWithoutSources(rows.filter(row=>row.workout&&!row.workoutDeleted&&!row.planCompleted),[...value.training,...value.recentTraining]):rows);
       else throw new Error("This training date has not been downloaded.");
     }else if(q.has("month")||from!==null&&from<Date.parse(dateRange(first).from)||to!==null&&to>Date.parse(dateRange(value.today).to))throw new Error("This training range has not been downloaded.");
     else data=limit(value.recentTraining.filter(row=>inRange(row.occurredAt)));

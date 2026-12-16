@@ -54,6 +54,9 @@ const server=createServer(async (request,response)=>{
     } else if (url.pathname===route+'/suggestions') json(suggestions);
     else if (request.method==='GET' && url.pathname===route+'/library') json(repository.listTrainingLibrary());
     else if (request.method==='GET' && url.pathname===route+'/plan') json(repository.getTrainingPlan());
+    else if (request.method==='GET' && url.pathname===route && url.searchParams.get('history')==='recent') json(await trainingService.getRecentTrainingHistory(day));
+    else if (request.method==='GET' && url.pathname===route && url.searchParams.get('history')==='day') json(await trainingService.getTrainingHistoryDay(url.searchParams.get('date')));
+    else if (request.method==='GET' && url.pathname===route && url.searchParams.get('history')==='days') json(await trainingService.getTrainingHistoryDays(url.searchParams.get('month')));
     else if (request.method==='GET' && url.pathname===route) json(await trainingService.listTrainingLogs({date:url.searchParams.get('date')??undefined,pendingDetails:url.searchParams.get('pendingDetails')==='true',unlinkedWorkouts:url.searchParams.get('unlinkedWorkouts')==='true'}));
     else if (request.method==='GET' && url.pathname.startsWith(route+'/')) {
       const id=Number(url.pathname.split('/').at(-1));
@@ -425,8 +428,7 @@ try {
   assert.deepEqual(errors,[]);
   await api(route,'POST',{occurredAt:shiftDate(day,-1)+'T07:00:00Z',trainingType:'strength',bodyParts:['背'],durationMinutes:8,notes:'Yesterday training note',trainingContent:'Yesterday older details'});
   await page.goto(base+'/health');
-  await page.getByRole('button',{name:/^Training history/}).click();
-  const past=page.locator('.training-recent-list');
+  const past=page.getByRole('region',{name:'Training history',exact:true});
   await past.getByRole('button',{name:/^View training:/}).first().click();
   await detailPage.getByText('Yesterday training note',{exact:true}).waitFor();
   await detailPage.getByText('Yesterday older details',{exact:true}).waitFor();

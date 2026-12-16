@@ -19,6 +19,7 @@ import { trainingRecordsWithoutSources, trainingWorkoutSession, workoutStatus } 
 import { TrainingPlanEditor } from "./training-plan-editor";
 import { PageHeading } from "@/components/page-heading";
 import { PageNavigationBackAction } from "@/components/page-navigation-heading";
+import { TrainingHistory } from "./training-history";
 import { TrainingSessionDetail, trainingRecordTitle } from "./training-session-detail";
 import styles from "./training-section.module.css";
 
@@ -123,6 +124,7 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
   const [suggestions, setSuggestions] = useServerDataState(initialSuggestions);
   const [editing, setEditing] = useState<TrainingLog>();
   const [open, setOpen] = useState(false);
+  const [historyRevision,setHistoryRevision]=useState(0);
   const [viewing, setViewing] = useState<TrainingLog | undefined>(initialFocused);
   const origin = useRef<{button:HTMLButtonElement; y:number} | null>(null);
   const restoreOrigin = useRef(false);
@@ -245,6 +247,7 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
 
   async function reload(completedPlan?: TrainingPlan) {
     if (completedPlan) acceptPlan(completedPlan);
+    setHistoryRevision(value=>value+1);
     try {
     const [logsResponse, recentResponse, suggestionsResponse] = await Promise.all([read(`/api/health/training?date=${encodeURIComponent(today)}`), read(`/api/health/training?from=${shiftDate(today,-6)}&to=${shiftDate(today,1)}`), read("/api/health/training/suggestions")]);
     if (logsResponse.ok) setLogs(await logsResponse.json());
@@ -300,9 +303,6 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
     </article>
     <div className="section-heading"><div><h2>{english ? "Today's training" : "今日训练"}</h2></div><div className="training-heading-actions"><PageLogAction label={english ? "Log training" : "记录训练"} className="text-button training-add" onClick={() => openRecord()}><Icon name="plus" />{english ? "Log training" : "记录训练"}</PageLogAction></div></div>
     {todayRecords.length ? <div className="training-log-list">{todayRecords.map((log) => <TrainingRecordRow key={log.id} log={log} english={english} onOpen={button => openDetail(log,button)} />)}</div> : <p className="health-inline-empty">{english ? "No training logged today." : "今日还没有训练记录。"}</p>}
-    <Disclosure className="training-history" title={english ? "Training history" : "训练记录"} description={english ? "Last 7 days" : "最近 7 天"} trailing={pastRecords.length}>
-      {pastRecords.length ? <div className="training-log-list training-recent-list">{pastRecords.map((log) => <TrainingRecordRow key={log.id} log={log} english={english} dateLabel={new Intl.DateTimeFormat(english ? "en" : "zh-CN", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${dateInEvaOrbit(new Date(log.occurredAt))}T12:00:00Z`))} onOpen={button => openDetail(log,button)} />)}</div> : <p className="health-inline-empty">{english ? "No earlier training in the last 7 days." : "最近 7 天没有更早的训练记录。"}</p>}
-      <p className="training-history-note">{english ? "Earlier training stays available in Home Calendar + Timeline." : "更早训练请通过首页 Calendar + Timeline 查看。"}</p>
-    </Disclosure>
+    <TrainingHistory today={today} revision={historyRevision} seed={pastRecords} english={english} renderRow={log=><TrainingRecordRow key={log.id} log={log} english={english} onOpen={button=>openDetail(log,button)} />}/>
   </section></div></>;
 }

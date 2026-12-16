@@ -26,9 +26,22 @@ const detail={...base,sessionDetails:{workoutLogIds:[21,22],exercises:[],videos:
 const sourceA={...base,id:21,course:"",notes:"",trainingType:"strength",durationMinutes:20,workout:{metric:"workout",startAt:"2026-12-16T10:30:00Z",endAt:"2026-12-16T10:50:00Z",timeZone:"Asia/Shanghai",workout:{activityType:50,activityName:"traditionalStrengthTraining",durationSeconds:1200,activeEnergyKcal:74}}};
 const sourceB={...base,id:22,course:"",notes:"",occurredAt:"2026-12-16T10:52:00Z",trainingType:"cardio",durationMinutes:27,workout:{metric:"workout",startAt:"2026-12-16T10:52:00Z",endAt:"2026-12-16T11:19:00Z",timeZone:"Asia/Shanghai",workout:{activityType:73,activityName:"mixedCardio",durationSeconds:1620,activeEnergyKcal:130}}};
 const manual={...base,id:11,course:"垫上拉伸",notes:"",durationMinutes:10};
-const read=async url=>new Response(JSON.stringify(url.includes("plan")?null:[]));
+const past=[
+ {...manual,id:31,course:"肩背放松",occurredAt:"2026-12-14T09:15:00Z",durationMinutes:15},
+ {...manual,id:32,course:"核心与侧臀",occurredAt:"2026-12-11T07:10:00Z",durationMinutes:23},
+ {...manual,id:33,course:"低冲击有氧",occurredAt:"2026-12-02T07:05:00Z",durationMinutes:32},
+ {...manual,id:34,course:"全身灵活性练习",occurredAt:"2026-11-18T07:05:00Z",durationMinutes:20},
+];
+const read=async url=>{
+ const q=new URL(url,"https://preview.test").searchParams;
+ const mode=q.get("history");
+ const data=mode==="days"?[...past,manual].map(row=>row.occurredAt.slice(0,10)).filter(day=>day.startsWith(q.get("month"))):
+  mode==="day"?past.filter(row=>row.occurredAt.startsWith(q.get("date"))):
+  mode==="recent"?past.slice(0,3):url.includes("plan")?null:[];
+ return new Response(JSON.stringify(data));
+};
 function Bar(){const back=usePageNavigationBack();return <div className="fixture-header">{back&&<button className="icon-button subtle" aria-label="返回训练" onClick={back}>‹</button>}<PageNavigationSlot kind="title"/><PageNavigationSlot kind="actions"/></div>;}
-function App(){return <LocaleController localOnly><PageNavigationProvider><HealthDataProvider Link={props=><a {...props}/>} read={read}><Bar/><main className="page health-page health-refined" data-view="training" style={{padding:"14px 19px 38px",margin:"0 auto"}}><TrainingSection initial={[detail,sourceA,sourceB,manual]} initialRecent={[]} initialSuggestions={{exercises:[],teachers:[],courses:[],presets:[]}} initialFocused={location.search.includes("deep")?detail:undefined} initialPlan={null} today="2026-12-16"/></main></HealthDataProvider></PageNavigationProvider></LocaleController>;}
+function App(){return <LocaleController localOnly><PageNavigationProvider><HealthDataProvider Link={props=><a {...props}/>} read={read}><Bar/><main className="page health-page health-refined" data-view="training" style={{padding:"14px 19px 38px",margin:"0 auto"}}><TrainingSection initial={[detail,sourceA,sourceB,manual]} initialRecent={past.slice(0,2)} initialSuggestions={{exercises:[],teachers:[],courses:[],presets:[]}} initialFocused={location.search.includes("deep")?detail:undefined} initialPlan={null} today="2026-12-16"/></main></HealthDataProvider></PageNavigationProvider></LocaleController>;}
 createRoot(document.getElementById("app")).render(<App/>);
 `;
 await fs.writeFile(path.join(dir,"fixture.tsx"),app);
@@ -91,6 +104,38 @@ try{
    await detail.getByRole("heading",{name:"垫上拉伸"}).waitFor();
    assert.equal(await detail.getByRole("heading",{name:"心率",exact:true}).count(),0);
    assert.equal(await page.getByRole("dialog").count(),0);
+   await page.getByRole("button",{name:"返回训练",exact:true}).click();
+   const history=page.getByRole("region",{name:"训练历史",exact:true});
+   const historyRows=history.getByRole("button",{name:/^查看训练：/});
+   await historyRows.nth(2).waitFor();
+   assert.equal(await historyRows.count(),3);
+   await history.getByRole("button",{name:"查看训练：低冲击有氧",exact:true}).waitFor();
+   const todayRow=page.getByRole("button",{name:"查看训练：垫上拉伸",exact:true});
+   await todayRow.waitFor();
+   if(width===402)await page.screenshot({path:path.join(target,"training-history-default.png"),fullPage:true,animations:"disabled"});
+   await history.getByRole("button",{name:"选择训练日期",exact:true}).click();
+   const calendar=page.getByRole("dialog",{name:"选择训练日期",exact:true});
+   await calendar.getByRole("button",{name:/2026年12月14日，有训练记录/}).waitFor();
+   await calendar.getByRole("button",{name:"上个月",exact:true}).click();
+   const older=calendar.getByRole("button",{name:/2026年11月18日，有训练记录/});
+   await older.waitFor();
+   assert.equal(await calendar.getByRole("button",{name:/2026年11月17日，有训练记录/}).count(),0);
+   if(width===402)await page.screenshot({path:path.join(target,"training-history-calendar.png"),animations:"disabled"});
+   await older.click();
+   await calendar.waitFor({state:"hidden"});
+   const archived=history.getByRole("button",{name:"查看训练：全身灵活性练习",exact:true});
+   await archived.waitFor(); await todayRow.waitFor();
+   assert.equal(await historyRows.count(),1);
+   if(width===402)await page.screenshot({path:path.join(target,"training-history-selected.png"),fullPage:true,animations:"disabled"});
+   await archived.click();
+   await detail.getByRole("heading",{name:"全身灵活性练习"}).waitFor();
+   await page.getByRole("button",{name:"返回训练",exact:true}).click();
+   await archived.waitFor();
+   await history.getByRole("button",{name:/^更改训练日期/}).click();
+   await calendar.getByRole("button",{name:"2026年11月17日",exact:true}).click();
+   await history.getByText("这天没有训练记录。",{exact:true}).waitFor(); await todayRow.waitFor();
+   await history.getByRole("button",{name:"清除训练日期",exact:true}).click();
+   await historyRows.nth(2).waitFor();assert.equal(await historyRows.count(),3);
    await page.goto(url+"?deep&web");
    await detail.getByText(/心率可在 iPhone App/).first().waitFor();
    assert.deepEqual(await page.evaluate(()=>window.heartReads),[]);

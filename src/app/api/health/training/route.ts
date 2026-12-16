@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiError } from "@/lib/api";
-import { createTrainingLog, listTrainingLogs } from "@/lib/services/training";
+import { createTrainingLog, getRecentTrainingHistory, getTrainingHistoryDay, getTrainingHistoryDays, listTrainingLogs } from "@/lib/services/training";
 import { parseNewTrainingLog, ValidationError } from "@/lib/validation";
-import { dateRange } from "@/lib/time";
+import { dateInEvaOrbit, dateRange } from "@/lib/time";
 
 export const runtime = "nodejs";
 
@@ -22,6 +22,20 @@ function optionalMonth(value: string | null) {
 
 export async function GET(request: NextRequest) {
   try {
+    const q=request.nextUrl.searchParams;
+    switch(q.get("history")){
+      case "recent": return NextResponse.json(await getRecentTrainingHistory(dateInEvaOrbit()));
+      case "day": {
+        const date=optionalDate(q.get("date"));
+        if(!date)throw new ValidationError("请选择训练日期");
+        return NextResponse.json(await getTrainingHistoryDay(date));
+      }
+      case "days": {
+        const month=optionalMonth(q.get("month"));
+        if(!month)throw new ValidationError("请选择训练月份");
+        return NextResponse.json(await getTrainingHistoryDays(month));
+      }
+    }
     const from=optionalDate(request.nextUrl.searchParams.get("from")),to=optionalDate(request.nextUrl.searchParams.get("to"));
     return NextResponse.json(await listTrainingLogs({ pendingDetails: request.nextUrl.searchParams.get("pendingDetails") === "true", unlinkedWorkouts: request.nextUrl.searchParams.get("unlinkedWorkouts") === "true", date: optionalDate(request.nextUrl.searchParams.get("date")), month: optionalMonth(request.nextUrl.searchParams.get("month")), from:from?dateRange(from).from:undefined, to:to?dateRange(to).from:undefined, limit: 100 }));
   }

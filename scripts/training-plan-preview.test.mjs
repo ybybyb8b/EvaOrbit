@@ -39,6 +39,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
     if (name.endsWith("bottom-log-core")) return { PageLogAction: "log-action" };
     if (name.endsWith("page-heading")) return { PageHeading:"page-heading" };
     if (name.endsWith("page-navigation-heading")) return { PageNavigationBackAction:"page-back" };
+    if (name === "./training-history") return { TrainingHistory:"training-history" };
     if (name === "./training-session-detail") return { TrainingSessionDetail:"training-session-detail" };
     if (name.endsWith("form-sheet")) return {FormSheet:"form-sheet"};
     if (name.endsWith("disclosure")) return {Disclosure:"disclosure"};
