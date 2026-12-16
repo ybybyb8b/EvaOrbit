@@ -303,6 +303,6 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
     </article>
     <div className="section-heading"><div><h2>{english ? "Today's training" : "今日训练"}</h2></div><div className="training-heading-actions"><PageLogAction label={english ? "Log training" : "记录训练"} className="text-button training-add" onClick={() => openRecord()}><Icon name="plus" />{english ? "Log training" : "记录训练"}</PageLogAction></div></div>
     {todayRecords.length ? <div className="training-log-list">{todayRecords.map((log) => <TrainingRecordRow key={log.id} log={log} english={english} onOpen={button => openDetail(log,button)} />)}</div> : <p className="health-inline-empty">{english ? "No training logged today." : "今日还没有训练记录。"}</p>}
-    <TrainingHistory today={today} revision={historyRevision} seed={pastRecords} english={english} renderRow={log=><TrainingRecordRow key={log.id} log={log} english={english} onOpen={button=>openDetail(log,button)} />}/>
+    <TrainingHistory today={today} revision={historyRevision} seed={pastRecords} english={english} renderRow={(log,dateLabel)=><TrainingRecordRow key={log.id} log={log} dateLabel={dateLabel} english={english} onOpen={button=>openDetail(log,button)} />}/>
   </section></div></>;
 }

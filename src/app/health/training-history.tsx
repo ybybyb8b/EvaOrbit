@@ -15,7 +15,7 @@ const byDate = (a:TrainingLog,b:TrainingLog)=>Date.parse(b.occurredAt)-Date.pars
 
 export function TrainingHistory({today,seed,english,revision,renderRow}:{
   today:string;seed:TrainingLog[];english:boolean;revision:number;
-  renderRow:(log:TrainingLog)=>ReactNode;
+  renderRow:(log:TrainingLog,dateLabel?:string)=>ReactNode;
 }) {
   const {read}=useHealthData();
   const [selected,setSelected]=useState<string|null>(null);
@@ -27,12 +27,7 @@ export function TrainingHistory({today,seed,english,revision,renderRow}:{
   const key=String(revision)+":"+attempt+":"+(selected??today);
   const result=state?.key===key?state:null;
   const fallback=useMemo(()=>[...seed].filter(row=>selected?dayOf(row)===selected:dayOf(row)<today).sort(byDate).slice(0,selected?100:3),[seed,selected,today]);
-  const groups=useMemo(()=>{
-    const dates=new Map<string,TrainingLog[]>();
-    const rows=result?.unavailable||!result?fallback:result.rows;
-    for(const log of rows){const day=dayOf(log); const group=dates.get(day)??[]; group.push(log);dates.set(day,group);}
-    return [...dates];
-  },[result,fallback]);
+  const rows=result?.unavailable||!result?fallback:result.rows;
   useEffect(()=>{
     const controller=new AbortController();
     const url=selected?"/api/health/training?history=day&date="+encodeURIComponent(selected):"/api/health/training?history=recent";
@@ -47,6 +42,8 @@ export function TrainingHistory({today,seed,english,revision,renderRow}:{
 
   const locale=t("en","zh-CN");
   const displayDate=(day:string)=>new Intl.DateTimeFormat(locale,{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}).format(asDate(day));
+  const shortDate=new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",timeZone:"UTC"});
+  const rowDate=(day:string)=>day.slice(0,4)===today.slice(0,4)?shortDate.format(asDate(day)):displayDate(day);
   return <section className={styles.history} aria-label={t("Training history","训练历史")}>
     <header className={styles.header}>
       <h2>{t("Training history","训练历史")}</h2>
@@ -59,15 +56,14 @@ export function TrainingHistory({today,seed,english,revision,renderRow}:{
       </div>
     </header>
     <div className={styles.records} aria-live="polite" aria-busy={!result}>
-      {groups.map(([day,rows])=><section key={day} className={styles.group} aria-label={displayDate(day)}>
-        {!selected&&<h3>{displayDate(day)}</h3>}
-        <div className="training-log-list">{rows.map(renderRow)}</div>
-      </section>)}
-      {!groups.length&&!result&&<p className={styles.message}>{t("Loading training records…","正在加载训练记录…")}</p>}
+      {rows.length>0&&<div className="training-log-list">
+        {rows.map(row=>renderRow(row,selected?undefined:rowDate(dayOf(row))))}
+      </div>}
+      {!rows.length&&!result&&<p className={styles.message}>{t("Loading training records…","正在加载训练记录…")}</p>}
       {result?.unavailable?<p className={styles.message}>
-        {groups.length?t("Showing downloaded records only.","暂时只能显示已下载的记录。"):t("Records for this date are not available offline.","暂时读不到这段训练记录。")}
+        {rows.length?t("Showing downloaded records only.","暂时只能显示已下载的记录。"):t("Records for this date are not available offline.","暂时读不到这段训练记录。")}
         {" "}<button type="button" className="text-button" onClick={()=>setAttempt(index=>index+1)}>{t("Retry","重试")}</button>
-      </p>:result&&!groups.length?<p className={styles.message}>{selected?t("No training on this date.","这天没有训练记录。"):t("No earlier training records yet.","还没有历史训练记录。")}</p>:null}
+      </p>:result&&!rows.length?<p className={styles.message}>{selected?t("No training on this date.","这天没有训练记录。"):t("No earlier training records yet.","还没有历史训练记录。")}</p>:null}
     </div>
     {open&&<HistoryCalendar today={today} selected={selected} english={english} seed={seed}
       onClose={()=>setOpen(false)} onSelect={day=>{setSelected(day);setOpen(false);}}/>}

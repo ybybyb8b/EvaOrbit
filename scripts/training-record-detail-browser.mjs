@@ -109,10 +109,12 @@ try{
    const historyRows=history.getByRole("button",{name:/^查看训练：/});
    await historyRows.nth(2).waitFor();
    assert.equal(await historyRows.count(),3);
+   assert.equal(await history.locator(".training-log-list").count(),1);
+   assert.match(await historyRows.first().innerText(),/12月14日 · 17:15/);
    await history.getByRole("button",{name:"查看训练：低冲击有氧",exact:true}).waitFor();
    const todayRow=page.getByRole("button",{name:"查看训练：垫上拉伸",exact:true});
    await todayRow.waitFor();
-   if(width===402)await page.screenshot({path:path.join(target,"training-history-default.png"),fullPage:true,animations:"disabled"});
+   if(width===402){await page.screenshot({path:path.join(target,"training-history-default.png"),fullPage:true,animations:"disabled"});await history.screenshot({path:path.join(target,"training-history-panel.png"),animations:"disabled"});}
    await history.getByRole("button",{name:"选择训练日期",exact:true}).click();
    const calendar=page.getByRole("dialog",{name:"选择训练日期",exact:true});
    await calendar.getByRole("button",{name:/2026年12月14日，有训练记录/}).waitFor();
