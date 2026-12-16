@@ -1,5 +1,9 @@
 # EvaOrbit iOS Native Host：Windows / WSL 安装与续签 Runbook
 
+## 单条训练心率（源码候选）
+
+本地 Host 在训练详情由用户点击后通过受限的 native.invoke 读取。校验主账户和会话，服务端 GET 只用于从已有训练条目解析 Apple 运动 UUID，不上传心率。系统只请求心率读取，不改变默认同步、后台 observer、数据库和签名。iOS 27 且使用含新 SDK 的构建时原样展示 Apple 区间，旧构建或无区间时只显示可用的心率统计与曲线，不重估区间。旧 IPA／纯网页无入口，真机验收需要单独构建新 IPA，对比同一场 Apple 健身详情。
+
 ## 图片备份补齐（下一批源码）
 
 `trackers.exportState` 保持 v1 bridge 和 v2 JSON，新增 `images` / `missingImages`，导出记录、原有待提交队列以及版本匹配的已下载图标；未下载或过期图标明确列出，不冒充完整云端备份。Native 等待系统分享完成，取消不更新最近导出时间；随机临时文件在回调后清理。无新权限、entitlement、framework 或签名链变化。需要后续新版 IPA；新增 XCTest 和 iPhone 分享/取消尚未运行，当前已打包版本不包含这些修改。云端业务 ZIP 的范围与隔离恢复步骤见 [备份与图片恢复](DATA_BACKUP.md)，源码说明见 [维护契约](IOS_NATIVE_MAINTENANCE.md#图片备份补齐下一批源码)。
@@ -111,7 +115,7 @@ EventKit 稳定性更新新增 bridge v1 的 `eventkit.getItem`：已有 mapping
 
 日常页面、组件、样式、前端依赖和业务代码改动可正常提交并 push，iOS workflow 不自动打包；生成的 `ios/EvaOrbitHost/Resources/TrackerWeb/**` 也不自动触发。原生工程、资源准备/IPA 打包脚本或 workflow 自身改动仍自动构建。需要安装累计的前端更新时，在 Actions 手动运行 `iOS Native Host`，本地 React 版选择 `local_trackers=true`；提交到远端不等于已安装包获得了新界面。
 
-GitHub Actions 的 `iOS Native Host` workflow 当前配置使用标准 `macos-15-intel` runner（2026-10-05 从 `macos-15` 切换，避开 arm64 容量排队；不是付费 large runner）。同时升级为 Node.js 24 runtime 的 `actions/checkout@v5` / `actions/upload-artifact@v6`。以下打包与签名步骤保持不变；新 runner 的 Simulator 单测和 IPA 构建结果须由下一次 macOS CI 验证，尚不能宣称新配置已实跑通过：
+GitHub Actions 的 iOS Native Host 使用标准 xcode-27（arm64）runner，固定选择 Xcode 27.2 并在编译前检查设备 SDK；不使用 xlarge 池。IPA 的签名、entitlement 检查和直接上传保持不变：
 
 1. 安装 XcodeGen 并从 `ios/EvaOrbitHost/project.yml` 生成 Xcode 工程。
 2. 为 Simulator 编译 Host 和测试 bundle。

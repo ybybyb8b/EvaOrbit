@@ -14,7 +14,9 @@ export function useDateBackgroundImage(item:Pick<ImportantDate,"id"|"background"
 }
 export function DateBackground({item,compact=false}:{item:Pick<ImportantDate,"id"|"background"|"backgroundImageVersion">;compact?:boolean}){
   const image=useDateBackgroundImage(item),background=item.background;
-  if(!background||background.kind==="none")return null;
-  const style:CSSProperties=background.kind==="solid"?{background:background.color}:background.kind==="gradient"?{background:`linear-gradient(140deg,${background.color},${background.secondary})`}:image?{backgroundImage:`url("${image}")`,backgroundPosition:`${background.x}% ${background.y}%`,transform:`scale(${background.zoom??1})`,transformOrigin:`${background.x}% ${background.y}%`} as CSSProperties:{};
-  return <span aria-hidden="true" className={styles.cardBackdrop} data-compact={compact||undefined} data-kind={background.kind} data-photo={Boolean(image)||undefined} style={background.kind==="photo"?{"--photo-shade":background.shade} as CSSProperties:style}>{background.kind==="photo"&&image&&<span className={styles.photoPixels} style={style}/>}</span>;
+  if(background?.kind!=="photo")return <span aria-hidden="true" className={styles.cardBackdrop} data-compact={compact||undefined} data-kind="theme"/>;
+  const style=image?{backgroundImage:`url("${image}")`,backgroundPosition:`${background.x}% ${background.y}%`,transform:`scale(${background.zoom??1})`,transformOrigin:`${background.x}% ${background.y}%`}:undefined;
+  return <span aria-hidden="true" className={styles.cardBackdrop} data-compact={compact||undefined} data-kind="photo" data-photo={Boolean(image)||undefined} style={{"--photo-shade":background.shade} as CSSProperties}>
+    {image&&<span className={styles.photoPixels} style={style}/>}
+  </span>;
 }
