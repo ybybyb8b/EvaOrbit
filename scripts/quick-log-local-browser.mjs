@@ -35,7 +35,7 @@ try{
  await page.reload({waitUntil:"networkidle"});await page.locator(".home-calendar-grid").waitFor();
  const day=page.locator(".home-calendar-grid button").first();const selectedDate=(await day.getAttribute("aria-label")).slice(0,10);await day.click();
  await page.locator(".home-quick-log-trigger").click();await page.locator(".home-quick-log-grid button").last().waitFor();assert.equal(await page.locator(".home-quick-log-grid button").count(),10);await close(page);
- await picker(page,"Tracker");await page.getByRole("button",{name:/Manual capture/}).click();assert((await page.locator('input[type="datetime-local"]').inputValue()).startsWith(selectedDate));
+ await picker(page,"Tracker");await page.getByRole("button",{name:/Manual capture/}).click();assert((await page.locator('[data-date-time-input="datetime-local"] [data-date-trigger]').innerText()).includes(selectedDate.replaceAll("-","/")));
  await page.locator('#tracker-entry-form input[type="number"]').fill("12");await page.locator('#tracker-entry-form textarea').fill("Universal Log canary");await page.locator('button[form="tracker-entry-form"]').click();await page.locator("#tracker-entry-form").waitFor({state:"detached"});
  let saved=await cache(page,account);assert.equal(saved.records.filter(row=>row.resourceType==="tracker_entry").length,1);assert.equal(saved.outbox.length,1);assert.equal(saved.records.find(row=>row.resourceType==="tracker_entry").payload.note,"Universal Log canary");
  await picker(page,"Tracker");await page.getByRole("button",{name:/Quick capture/}).click();await page.locator(".form-sheet-layer").waitFor({state:"detached"});
@@ -45,7 +45,7 @@ try{
  await navigateLocal(page,"Home");await page.locator(".home-calendar-grid").waitFor();await page.locator('.home-calendar-grid button[aria-label^="'+selectedDate+'"]').click();
  for(const name of ["Training","Weight","Period / Flow","Medication dose","Health record","Cats","Food","Drink","Inbox"]){
   console.log("Checking preview: "+name);await picker(page,name);if(name==="Cats")await page.locator(".cat-log-choices button").first().click();await page.locator(".form-sheet-layer form").first().waitFor();
-  if(name==="Weight")assert((await page.locator('input[type="date"]').first().inputValue()).startsWith(selectedDate));
+  if(name==="Weight")assert((await page.locator('[data-date-trigger]').first().innerText()).includes(selectedDate.replaceAll("-","/")));
   // Even a synthetic submit bypassing a disabled button must never reach an API.
   for(const form of await page.locator(".form-sheet-layer form").all())await form.evaluate(element=>element.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
   await close(page);

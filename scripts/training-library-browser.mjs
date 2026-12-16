@@ -722,11 +722,11 @@ try {
  assert(await removeTemplate.locator("svg").count());
  const removeBox=await removeTemplate.boundingBox();
  assert(removeBox.width>=44&&removeBox.height>=44);
- page.once("dialog",confirmation=>confirmation.dismiss());
  await removeTemplate.click();
+ await page.locator('.eo-confirm-modal button[value=cancel]').click();
  assert(rows.some(row=>row.name==="另一支跟练"));
- page.once("dialog",confirmation=>confirmation.accept());
  await removeTemplate.click();
+ await page.locator('.eo-confirm-modal button[value=confirm]').click();
  await dialog.waitFor({state:"detached"});
  assert(!rows.some(row=>row.name==="另一支跟练"));
  const sourcePage="https://www.bilibili.com/video/BV1PeLm6JEFw/?p=2&share_source=copy";

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Disclosure } from "@/components/disclosure";
 import { FormSheet } from "@/components/form-sheet";
@@ -470,7 +471,7 @@ export function TrainingLibraryManager({suggestions,history=[],section}:{suggest
         <label className="field"><span>{t("Notes","说明")}</span>{course.notes.length>2500&&<small>{t("Shorten copied notes to 2,500 characters before saving.","历史说明超过 2500 字，请删减后保存。")}</small>}<textarea rows={3} maxLength={2500} value={course.notes} onChange={event=>change({...draft,course:{...course,notes:event.target.value}})} /></label>
       </>}
       {error&&<ErrorNotice>{error}</ErrorNotice>}
-      {editing.id!==null&&!preview&&<button type="button" className={`danger-icon ${styles.deleteTemplate}`} aria-label={t("Delete template","删除模板")} title={t("Delete template","删除模板")} disabled={busy} onClick={()=>{if(confirm(t("Delete this template? Existing plans and logs will stay unchanged.","删除这个模板？已有计划和记录不会受影响。")))void write("DELETE",editing.id);}}><Icon name="trash" /></button>}
+      {editing.id!==null&&!preview&&<button type="button" className={`danger-icon ${styles.deleteTemplate}`} aria-label={t("Delete template","删除模板")} title={t("Delete template","删除模板")} disabled={busy} onClick={async ()=>{if((await confirmDestructive(t("Delete this template? Existing plans and logs will stay unchanged.","删除这个模板？已有计划和记录不会受影响。"))))void write("DELETE",editing.id);}}><Icon name="trash" /></button>}
     </form>
   </FormSheet></>;
 }

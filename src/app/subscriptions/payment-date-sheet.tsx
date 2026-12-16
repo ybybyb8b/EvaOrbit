@@ -1,4 +1,5 @@
 "use client";
+import { DateTimeInput } from "@/components/date-time-input";
 import {useId,useState,type FormEvent} from "react";
 import {useBusinessRequest} from "@/components/business-request-context";
 import {useFormPreview,FormPreviewNotice} from "@/components/form-preview";
@@ -20,7 +21,7 @@ export function PaymentDateSheet({payment,onClose,onSaved}:{payment:Subscription
   return <FormSheet title={english?"Correct payment date":"修正付款日期"} formId={id} onClose={onClose} busy={busy} submitLabel={english?"Save date":"保存日期"} submitDisabled={preview||paidOn===payment.paidOn}>
     <form id={id} className="editor-card" onSubmit={save}>{preview&&<FormPreviewNotice/>}
       <p className="date-only-note">{english?`Billing date stays ${payment.scheduledFor}. This corrects when you paid; the renewal schedule stays unchanged.`:`账期归属日仍为 ${payment.scheduledFor}。此处修正实际付款日，续费计划保持不变。`}</p>
-      <label className="field"><span>{english?"Actual payment date":"实际付款日期"}</span><input required type="date" max={dateInEvaOrbit()} value={paidOn} onChange={event=>setPaidOn(event.target.value)}/></label>
+      <label className="field"><span>{english?"Actual payment date":"实际付款日期"}</span><DateTimeInput required type="date" max={dateInEvaOrbit()} value={paidOn} onChange={event=>setPaidOn(event.target.value)}/></label>
       {error&&<ErrorNotice>{error}</ErrorNotice>}
     </form>
   </FormSheet>;

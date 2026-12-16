@@ -1,0 +1,19 @@
+.eva-date-time-input { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; min-width: 0; width: 100%; font: inherit; }
+.eva-date-time-input[data-date-time-input="datetime-local"] { grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); }
+.eva-date-time-sink[hidden] { display: none !important; }
+.eva-date-time-input :is(.eva-date-time-apply,.eva-date-time-error) { grid-column: 1 / -1; }
+.eva-date-time-input .eva-date-time-error { color: var(--state-danger); font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+.eva-date-time-input .date-time-add { width: 100%; min-width: 0; }
+.eva-date-time-input .date-time-clock-row { min-width: 0; }
+.eva-date-time-input .eva-time-entry { min-width: 0; font-variant-numeric: tabular-nums; }
+.eva-date-time-input .date-time-clear { padding: 0; }
+.field > .eva-date-time-input { color: inherit; font-size: inherit; font-weight: inherit; }
+.eva-date-time-input [data-date-trigger] { height: 48px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.eva-date-time-input [data-date-trigger] > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.eva-date-time-input .date-time-clear { flex-basis: 44px; }
+html[data-design-theme="vintage"][data-mode="light"] .eva-date-time-input {
+  --sheet-control-depth: inset 0 2px 4px rgb(var(--shadow-rgb) / .12);
+}
+@media (max-width: 360px) {
+  .eva-date-time-input [data-date-trigger] { gap: 4px; padding-inline: 8px; font-size: 14px; }
+}

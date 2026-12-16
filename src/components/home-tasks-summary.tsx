@@ -1,5 +1,6 @@
 "use client";
 
+import { DateTimeInput } from "@/components/date-time-input";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { ReiconGlyph } from "./reicon-icons";
 import { Checklist, CheckCircle } from "reicon-react";
@@ -202,7 +203,7 @@ export function HomeTasksSummary({tasks,completedItems=[],reminders,remindersAva
       event.preventDefault();void changeCompletion(task,completion,completionEditor.date);
     }}>
       <label><span>{english?"Completion date":"完成日期"}</span>
-        <input type="date" required max={today} value={completionEditor.date} disabled={completionBusy}
+        <DateTimeInput type="date" required max={today} value={completionEditor.date} disabled={completionBusy}
           onChange={event=>setCompletionEditor({key,date:event.target.value})}/>
       </label>
       <button type="submit" disabled={completionBusy||!completionEditor.date||completionEditor.date===date}>
@@ -235,7 +236,7 @@ export function HomeTasksSummary({tasks,completedItems=[],reminders,remindersAva
         {row.reminders.map(item=><div className="vintage-reminder" key={item.id} data-completed={done||Boolean(localCompletion(item))||undefined}>
           <div className="vintage-task-meta"><span className={done||localCompletion(item)?undefined:"vintage-overdue"}>{localCompletion(item)?.saving||saving?(english?"Saving…":"保存中…"):done||localCompletion(item)?item.targetType==="tracker"?(english?"Handled":"已处理"):(english?"Completed":"已完成"):overdue(item,english)}</span>{!done&&!localCompletion(item)?<time>{reminderDate(item,english)}</time>:confirmed?.hasExplicitTime?<time>{completionTime(confirmed.completedAt)}</time>:null}{row.reminders.length>1&&<span>{item.title}</span>}</div>
           {openActions===row.key&&!localCompletion(item)&&<div className="vintage-reminder-actions"><button type="button" disabled={readOnly||busy!==null} onClick={()=>void performReminderAction(item.id,"complete")}>{item.targetType==="subscription"?(english?"Paid":"已扣款"):(english?"Complete":"完成")}</button><button type="button" disabled={readOnly||busy!==null} aria-expanded={snoozing===item.id} onClick={()=>setSnoozing(snoozing===item.id?null:item.id)}>{english?"Snooze":"稍后"}</button><button type="button" disabled={readOnly||busy!==null} onClick={()=>void performReminderAction(item.id,"skip")}>{item.targetType==="subscription"?(english?"Skip cycle":"跳过本期"):(english?"Skip":"跳过")}</button></div>}
-          {snoozing===item.id&&!localCompletion(item)&&<div className="vintage-snooze"><button type="button" disabled={readOnly||busy!==null} onClick={()=>void performReminderAction(item.id,"snooze",{choice:"later_today"})}>{english?"Later today":"今天稍后"}</button><button type="button" disabled={readOnly||busy!==null} onClick={()=>void performReminderAction(item.id,"snooze",{choice:"tomorrow"})}>{english?"Tomorrow":"明天"}</button><label>{english?"Custom":"自定义"}<input type="datetime-local" disabled={readOnly||busy!==null} onChange={event=>event.target.value&&void performReminderAction(item.id,"snooze",{choice:"custom",custom:new Date(event.target.value).toISOString()})}/></label></div>}
+          {snoozing===item.id&&!localCompletion(item)&&<div className="vintage-snooze"><button type="button" disabled={readOnly||busy!==null} onClick={()=>void performReminderAction(item.id,"snooze",{choice:"later_today"})}>{english?"Later today":"今天稍后"}</button><button type="button" disabled={readOnly||busy!==null} onClick={()=>void performReminderAction(item.id,"snooze",{choice:"tomorrow"})}>{english?"Tomorrow":"明天"}</button><label>{english?"Custom":"自定义"}<DateTimeInput apply aria-label={english?"Custom snooze date":"自定义稍后日期"} type="datetime-local" disabled={readOnly||busy!==null} onChange={event=>event.target.value&&void performReminderAction(item.id,"snooze",{choice:"custom",custom:new Date(event.target.value).toISOString()})}/></label></div>}
         </div>)}
         {done&&completionForm(key,task,confirmed)}
       </li>;

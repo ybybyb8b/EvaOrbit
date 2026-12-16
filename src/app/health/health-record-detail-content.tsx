@@ -1,4 +1,5 @@
 "use client";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import {PageTitle} from "@/components/page-navigation-heading";
 import {useFormPreview} from "@/components/form-preview";
 import {useHealthData} from "@/components/health-data-context";
@@ -42,7 +43,7 @@ export function HealthRecordDetailContent({ initial,navigation }: { initial: Hea
 
   async function remove() {
     if(preview)return;
-    if (!confirm(`Delete “${record.title}”? This cannot be undone.`)) return;
+    if (!(await confirmDestructive(`Delete “${record.title}”? This cannot be undone.`))) return;
     setError("");
     try {
       const response = await read(`/api/health/records/${record.id}`, { method: "DELETE" });

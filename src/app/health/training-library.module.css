@@ -171,25 +171,24 @@ button.exerciseImage {cursor:zoom-in;}
 .collectionFilters > .videoToolbar {flex:1;min-width:0;margin:0;}
 .collectionFilters > .videoGroups {flex:1;min-width:0;}
 .filterControl {position:relative;display:grid;min-width:0;color:var(--text-secondary);}
-.filterControl > select {appearance:none;inline-size:100%;min-inline-size:0;min-block-size:44px;border:0;border-radius:9px;background:transparent;box-shadow:none;padding:0 27px 0 12px;color:inherit;font:inherit;font-size:13px;text-overflow:ellipsis;cursor:pointer;}
-.filterControl > select option {background:var(--surface-card);color:var(--text-primary);}
-.filterControl > select:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-2px;}
-.filterControl > :global(.icon) {position:absolute;inset-inline-end:9px;top:50%;width:13px;height:13px;translate:0 -50%;pointer-events:none;}
+.filterControl :global(.searchable-select summary) {appearance:none;inline-size:100%;min-inline-size:0;min-block-size:44px;border:0;border-radius:9px;background:transparent;box-shadow:none;padding:0 10px 0 12px;color:inherit;font:inherit;font-size:13px;text-overflow:ellipsis;cursor:pointer;}
+.filterControl :global(.searchable-select summary:focus-visible) {outline:2px solid var(--focus-ring);outline-offset:-2px;}
+
 .filterControl[data-active="true"] {color:var(--text-primary);font-weight:600;}
-.filterControl[data-active="true"] > select {background:var(--surface-accent-soft);}
+.filterControl[data-active="true"] :global(.searchable-select summary) {background:var(--surface-accent-soft);}
 .collectionFilters > .filterControl {flex:none;max-inline-size:45%;background:var(--surface-soft);border-radius:9px;}
 .shelfToolbar {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:center;margin-block-end:8px;}
 .shelfFilters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding-inline:2px;border-radius:11px;background:color-mix(in srgb,var(--text-primary) 5%,transparent);}
 :global(html[data-design-theme="vintage"]) .shelfFilters {gap:8px;padding:0;background:transparent;}
-:global(html[data-design-theme="vintage"]) .shelfFilters > .filterControl > select {
+:global(html[data-design-theme="vintage"]) .shelfFilters > .filterControl :global(.searchable-select summary) {
   border-radius:var(--radius-control);
   background:color-mix(in srgb,var(--surface-soft) 68%,var(--surface-canvas));
   box-shadow:inset 0 1px 0 var(--vintage-glass-edge),0 2px 4px rgb(var(--shadow-rgb) / .12);
 }
-:global(html[data-design-theme="vintage"][data-mode="dark"]) .shelfFilters > .filterControl > select {
+:global(html[data-design-theme="vintage"][data-mode="dark"]) .shelfFilters > .filterControl :global(.searchable-select summary) {
   box-shadow:inset 0 1px 0 var(--vintage-glass-edge),0 2px 4px rgb(var(--shadow-rgb) / .32);
 }
-:global(html[data-design-theme="vintage"]) .shelfFilters > .filterControl[data-active="true"] > select {
+:global(html[data-design-theme="vintage"]) .shelfFilters > .filterControl[data-active="true"] :global(.searchable-select summary) {
   background:color-mix(in srgb,var(--surface-accent-soft) 90%,var(--accent-primary));
 }
 .libraryNavigation {display:flex;align-items:center;gap:12px;}

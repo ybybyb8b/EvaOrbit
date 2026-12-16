@@ -27,7 +27,7 @@ type FormSheetPhase = "opening" | "open" | "closing" | "closed";
 const FORM_SHEET_CLOSE_FALLBACK_MS = 340;
 
 export function scrollFormSheetField(body: HTMLElement | null, target: HTMLElement, alignStart = false) {
-  if (!body || !body.contains(target)) return;
+  if (!body || !body.contains(target) || target.closest(".eo-select-dropdown:not([data-inline-fallback])")) return;
   const bounds = body.getBoundingClientRect(), field = target.getBoundingClientRect();
   const padding = getComputedStyle(body);
   const top = bounds.top + (parseFloat(padding.scrollPaddingTop) || 0);
@@ -151,11 +151,15 @@ export function FormSheet({
         if (focused instanceof HTMLElement && bodyRef.current?.contains(focused)) scrollFormSheetField(bodyRef.current, focused);
       });
     };
+    const canFocus = (element: HTMLElement) =>
+      element.tabIndex >= 0 && !element.closest('[hidden], [inert], [aria-hidden="true"]')
+      && element.getAttribute("aria-disabled") !== "true"
+      && element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible";
     const getFocusable = () => dialog ? [...Array.from((discardRef.current ? dialog.querySelector(".form-sheet-discard-confirm") ?? dialog : dialog).querySelectorAll<HTMLElement>(
-      'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
-    )), ...Array.from(document.querySelectorAll<HTMLElement>("[data-feedback-layer] button,[data-feedback-layer] a[href]"))].filter((element) => !element.hidden && element.getClientRects().length > 0 && element.getAttribute("aria-hidden") !== "true") : [];
+      'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),details > summary:first-of-type,[contenteditable="true"],[tabindex]:not([tabindex="-1"])',
+    )), ...Array.from(document.querySelectorAll<HTMLElement>("[data-feedback-layer] button,[data-feedback-layer] a[href]"))].filter(canFocus) : [];
     const onKeyDown = (event: KeyboardEvent) => {
-      if (panelRef.current?.inert) return;
+      if (panelRef.current?.inert || event.defaultPrevented || event.isComposing || document.querySelector?.(".eo-confirm-modal[open]")) return;
       if (event.key === "Escape") {
         if (discardRef.current) { discardRef.current = false; setDiscardOpen(false); return; }
         requestClose();
@@ -182,7 +186,7 @@ export function FormSheet({
       // Do not steal focus if the user has already started interacting.
       if (dialog?.contains(document.activeElement)) return;
       const initialFocus = dialog?.querySelector<HTMLElement>("[data-sheet-initial-focus]");
-      if (initialFocus) {
+      if (initialFocus && canFocus(initialFocus)) {
         initialFocus.focus({ preventScroll: true });
         scrollFormSheetField(bodyRef.current, initialFocus, true);
         return;
@@ -193,8 +197,8 @@ export function FormSheet({
       }
       const autoFocus = dialog?.querySelector<HTMLElement>("[autofocus]");
       const firstField = Array.from(dialog?.querySelectorAll<HTMLElement>("input:not([disabled]),select:not([disabled]),textarea:not([disabled])") ?? [])
-        .find((element) => element.getClientRects().length > 0);
-      const preferred = autoFocus?.getClientRects().length ? autoFocus : firstField ?? getFocusable()[0];
+        .find(canFocus);
+      const preferred = autoFocus && canFocus(autoFocus) ? autoFocus : firstField ?? getFocusable()[0];
       (preferred ?? dialog)?.focus({ preventScroll: true });
     };
     // Transition events are not guaranteed (including reduced-motion mode).

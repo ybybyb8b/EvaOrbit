@@ -9,7 +9,7 @@ function fixture({accepted=false,ok=true,preview=false,workout=false}={}){
  const requests=[],events=[],stateWrites=[],api={};
  const jsx=(type,props)=>({type,props});
  const record={id:9,occurredAt:"2026-10-27T06:00:00Z",occurredHasExplicitTime:true,trainingType:"strength",bodyParts:[],teacher:"",course:"",durationMinutes:40,notes:"",trainingContent:"",workout:workout?{}:undefined};
- new Function("require","exports","confirm",code)(name=>{
+ new Function("require","exports",code)(name=>{
   if(name==="react")return{useRef:value=>({current:value}),useId:()=>"training-delete-fixture",useState:value=>[typeof value==="function"?value():value,next=>stateWrites.push(next)]};
   if(name==="react/jsx-runtime")return{jsx,jsxs:jsx};
   if(name.endsWith("health-data-context"))return{useHealthData:()=>({read:async(path,init)=>{requests.push({path,...init});return{ok};}})};
@@ -17,12 +17,13 @@ function fixture({accepted=false,ok=true,preview=false,workout=false}={}){
   if(name.endsWith("use-training-suggestions"))return{useTrainingSuggestions:data=>({data,actions:()=>undefined})};
   if(name.endsWith("locale-controller"))return{useLocale:()=>({english:true})};
   if(name.endsWith("date-time-field"))return{currentLocalDate:()=>"2026-10-27",compactDateTimeValue:()=>"2026-10-27T14:00",DateTimeField:"date"};
+  if(name.endsWith("destructive-confirmation"))return{confirmDestructive:async()=>{events.push("confirm");return accepted;}};
   if(name.endsWith("client-json-cache"))return{invalidateCachedJson:path=>events.push(["invalidate",path])};
   if(name.endsWith("action-toast"))return{showActionToast:()=>events.push("toast")};
   if(name.endsWith("training-workout"))return{linkedTrainingWorkoutFacts};
   if(name.endsWith("/types"))return{TRAINING_BODY_PARTS:[]};
   return new Proxy({},{get:(_,key)=>String(key)});
- },api,()=>{events.push("confirm");return accepted;});
+ },api);
  const tree=api.TrainingLogEditor({record,suggestions:{teachers:[],courses:[],presets:[]},onSaved(){},onDeleted:()=>events.push("deleted"),onClose:()=>events.push("closed")});
  const nodes=node=>!node||typeof node!=="object"?[]:Array.isArray(node)?node.flatMap(nodes):[node,...nodes(node.props?.children)];
  return{button:nodes(tree).find(node=>node.props?.className==="danger-text training-delete"),requests,events,stateWrites};

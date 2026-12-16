@@ -14,9 +14,22 @@ await fs.writeFile(path.join(directory,'link.tsx'),'export default function Link
 await fs.writeFile(path.join(directory,'main.tsx'),`
 import {useState} from 'react';import{createRoot}from'react-dom/client';
 import{FormSheet}from'@/components/form-sheet';import{SuggestedInput}from'@/components/suggested-input';
+import{HealthRecordEditor}from'@/app/health/health-record-editor';
+import{HealthDataProvider}from'@/components/health-data-context';
+import{LocaleController}from'@/components/locale-controller';
 import{TrainingExercises}from'@/app/health/training-exercises';
 import{CatFoodPurchaseEditor}from'@/app/cats/food/cat-food-editors';import '@/app/globals.css';
-if(location.search==='?purchase'){
+if(location.search==='?health'){
+  function ExampleLink(props){return <a {...props}/>;}
+  const read=async (url,init)=>init?.method==='POST'
+    ? Response.json({id:1,...JSON.parse(init.body)})
+    : Response.json(['Example A','Example B','Example C'].map(title=>({title})));
+  createRoot(document.getElementById('root')).render(<LocaleController localOnly defaults={{uiLanguage:'en'}}>
+    <HealthDataProvider read={read} Link={ExampleLink}><FormSheet title="Add health record" onClose={()=>{}} formId="health" submitLabel="Add record">
+      <HealthRecordEditor initialDate="2026-12-15" formId="health" onCancel={()=>{}} onSaved={record=>window.savedHealthRecord=record}/>
+    </FormSheet></HealthDataProvider>
+  </LocaleController>);
+}else if(location.search==='?purchase'){
   createRoot(document.getElementById('root')!).render(<FormSheet title="添加购买记录" onClose={()=>{}}>
     <CatFoodPurchaseEditor itemId={42} formId="purchase" onSaved={()=>{}} onSavingChange={()=>{}}/>
     <button type="submit" form="purchase">保存购买记录</button>
@@ -28,7 +41,7 @@ return <FormSheet title="训练候选填写" onClose={()=>{}}><form><div style={
 <TrainingExercises items={items} onChange={setItems} suggestions={['哑铃划船','哑铃深蹲']}/><div style={{height:400}}/></form></FormSheet>}
 createRoot(document.getElementById('root')!).render(<App/>);}`);
 const port=await freeLocalPort(),base='http://127.0.0.1:'+port;
-const server=await createServer({configFile:false,root:directory,resolve:{alias:{'@':path.resolve('src'),'next/link':path.join(directory,'link.tsx')}},esbuild:{jsx:'automatic'},server:{host:'127.0.0.1',port,strictPort:true,fs:{allow:[process.cwd()]}}});
+const server=await createServer({configFile:false,root:directory,define:{"process.env":"{}"},resolve:{alias:{'@':path.resolve('src'),'next/link':path.join(directory,'link.tsx')}},esbuild:{jsx:'automatic'},server:{host:'127.0.0.1',port,strictPort:true,fs:{allow:[process.cwd()]}}});
 let browser;
 try{
   await server.listen();browser=await (engine==='webkit'?webkit:chromium).launch({headless:true,...(executablePath?{executablePath}:engine==='chromium'?{channel:'chrome'}:{})});
@@ -106,7 +119,38 @@ try{
     await choose(page.getByRole('button',{name:'保存购买记录'}));
     await saved;
     assert.equal(submitted.merchant,'天猫超市');
+    if(mobile){
+      for(const theme of ['vintage','spectrum']){
+        await page.goto(base+'/?health');
+        await page.locator('.form-sheet-layer[data-state="open"]').waitFor();
+        await page.evaluate(theme=>{document.documentElement.dataset.designTheme=theme;document.documentElement.dataset.mode='dark';},theme);
+        await page.getByRole('button',{name:'Symptom',exact:true}).tap();
+        const symptom=page.getByRole('combobox',{name:'Symptom name',exact:true});
+        await symptom.waitFor();
+        await symptom.tap();
+        // Simulate a keyboard-pan offset affecting the top layer but not its anchor.
+        await page.addStyleTag({content:'.form-sheet-layer {padding-top:54px!important} .eo-select-dropdown {translate:0 -72px}'});
+        await page.evaluate(()=>{
+          const v=window.visualViewport;
+          for(const [key,value] of Object.entries({width:402,height:390,offsetTop:40,offsetLeft:0})) Object.defineProperty(v,key,{value,configurable:true});
+          v.dispatchEvent(new Event('resize'));
+        });
+        await bounds();
+        const geometry=await page.locator('.eo-select-dropdown').evaluate(el=>{
+          const r=el.getBoundingClientRect(),layer=document.querySelector('.form-sheet-layer');
+          const anchor=el.parentElement.querySelector('.suggested-input-row').getBoundingClientRect();
+          return {top:r.top,safe:layer.getBoundingClientRect().top+parseFloat(getComputedStyle(layer).paddingTop),gap:Math.max(anchor.top-r.bottom,r.top-anchor.bottom)};
+        });
+        assert(geometry.top>=geometry.safe&&geometry.gap>=5&&geometry.gap<=8, JSON.stringify(geometry));
+        const symptomOption=page.getByRole('option',{name:'Example A',exact:true});
+        // Select by touch, then verify the form's actual save payload.
+        await symptomOption.tap();
+        await waitValue(symptom,'Example A');
+        await page.getByRole('button',{name:'Add record',exact:true}).tap();
+        await page.waitForFunction(()=>window.savedHealthRecord?.title==='Example A');
+      }
+    }
     assert.deepEqual(errors,[]);await context.close();
   }
-  console.log(JSON.stringify({result:'PASS mouse/touch, IME commit, exercise name, keyboard viewport/offset, partial clipping, long-list navigation, delayed purchase history, cancelled touch, blur before click, purchase payload',artifacts:directory,port}));
+  console.log(JSON.stringify({result:'PASS mouse/touch, IME commit, exercise name, keyboard viewport/offset, partial clipping, long-list navigation, delayed purchase history, cancelled touch, blur before click, purchase payload, health keyboard anchor and saved symptom in Vintage/Spectrum',artifacts:directory,port}));
 }finally{await browser?.close();await server.close();await assert.rejects(fetch(base),'temporary test listener must close');}

@@ -130,8 +130,8 @@ try {
     assert.equal(await more.getAttribute("aria-expanded"),"false");
     assert(await more.evaluate(element=>element===document.activeElement));
     await more.click();
-    page.once("dialog",dialog=>dialog.dismiss());
     await remove.click();
+    await page.locator('.eo-confirm-modal button[value=cancel]').click();
     await card.waitFor();
     const id=await agent.getAttribute("data-message-id");
     const originalUser=await user.getAttribute("data-message-id");
@@ -192,11 +192,11 @@ try {
       assert(await aligned(page.locator("[data-parlor-bubble-avatar]")));
     }
     assert(await page.locator("body").evaluate(el=>el.scrollWidth<=innerWidth));
-    page.once("dialog",dialog=>dialog.dismiss());
     await user.getByRole("button",{name:"删除消息"}).click();
+    await page.locator('.eo-confirm-modal button[value=cancel]').click();
     assert.equal(await user.count(),1);
-    page.once("dialog",dialog=>dialog.accept());
     await user.getByRole("button",{name:"删除消息"}).click();
+    await page.locator('.eo-confirm-modal button[value=confirm]').click();
     await user.waitFor({state:"detached"});
     assert.equal(await agent.getAttribute("data-message-id"),id);
     assert.equal(await page.getByRole("button",{name:"重新读取已保存状态"}).count(),0);
@@ -204,8 +204,8 @@ try {
     await enter();
     await agent.waitFor();
     assert.equal(await user.count(),0);
-    page.once("dialog",dialog=>dialog.accept());
     await agent.getByRole("button",{name:"删除消息"}).click();
+    await page.locator('.eo-confirm-modal button[value=confirm]').click();
     await agent.waitFor({state:"detached"});
     await page.reload();
     await enter();
@@ -214,8 +214,8 @@ try {
     await input.fill("请帮我规划接下来的工作。");
     await send.click();
     await more.click();
-    page.once("dialog",dialog=>dialog.accept());
     await remove.click();
+    await page.locator('.eo-confirm-modal button[value=confirm]').click();
     await card.waitFor({state:"detached"});
     assert.equal(await user.count(),1);
     await page.reload();

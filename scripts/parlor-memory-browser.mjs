@@ -10,7 +10,7 @@ try{
     await context.addInitScript(()=>{localStorage.setItem('evaorbit.uiLanguage','zh');localStorage.setItem('evaorbit.appearanceMode','light');});
     const page=await context.newPage(),errors=[],remote=[];page.setDefaultTimeout(15000);
     page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(!r.url().startsWith(origin)&&!/^(blob:|data:)/.test(r.url()))remote.push(r.url());});
-    page.on('dialog',d=>d.accept());
+
     const capture=async name=>{await page.getByText('记忆已保存到本机',{exact:true}).waitFor({state:'hidden'});await page.evaluate(async()=>await Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().endTime!==Infinity).map(a=>a.finished.catch(()=>{}))));await page.screenshot({path:`${output}/${label}-${name}.png`,fullPage:true});};
     await page.goto(origin+'/?groupFixture=1&memoryFixture=1');
     await page.getByRole('button',{name:/Parlor ·/}).click();
@@ -30,7 +30,7 @@ try{
     await page.getByRole('button',{name:'版本与来源',exact:true}).click();
     await memory.getByText('v2 · 当前版本',{exact:true}).waitFor();await memory.getByText('v1 · 已替代',{exact:true}).waitFor();
     await capture("versions");
-    await page.getByRole('button',{name:'返回记忆列表',exact:true}).click();
+    await page.getByRole('button',{name:'返回记忆列表',exact:true}).click();await page.locator(".eo-confirm-modal button[value=confirm]").click();
     await memory.getByLabel('人格',{exact:true}).selectOption({label:'Ada'});
     await memory.getByText('独属于这个人格的记忆簿',{exact:true}).waitFor();
     assert.equal(await memory.getByText('答应周末一起',{exact:false}).count(),0);
@@ -53,9 +53,9 @@ try{
     await page.getByRole('button',{name:'保存记忆',exact:true}).click();
     await memory.getByRole('button').filter({hasText:'共同整理散步路线的经历。'}).waitFor();
     await page.getByRole('button',{name:'待确认人格的旧会话',exact:true}).click();
-    await page.getByRole('button',{name:'归属给所选人格',exact:true}).click();
+    await page.getByRole('button',{name:'归属给所选人格',exact:true}).click();await page.locator(".eo-confirm-modal button[value=confirm]").click();
     await page.getByRole('button',{name:'待确认人格的旧会话',exact:true}).waitFor({state:'detached'});
-    await memory.getByRole('button').filter({hasText:'答应周末一起'}).click();await page.getByRole('button',{name:'删除记忆',exact:true}).click();
+    await memory.getByRole('button').filter({hasText:'答应周末一起'}).click();await page.getByRole('button',{name:'删除记忆',exact:true}).click();await page.locator(".eo-confirm-modal button[value=confirm]").click();
     await memory.getByRole('button').filter({hasText:'答应周末一起'}).waitFor({state:'detached'});
     const erased=await page.evaluate(async()=>await window.EvaOrbitNative.call('ai.memoryDetail',{accountId:'10000000-0000-4000-8000-000000000001',personaId:'sebastian',id:'30000000-0000-4000-8000-000000000004'}));
     assert(erased.result.every(v=>v.status==='deleted'&&v.content===''&&v.sources.length===0));

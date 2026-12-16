@@ -1,4 +1,5 @@
 "use client";
+import { DateTimeInput } from "@/components/date-time-input";
 import {NoteTextarea} from "@/components/note-textarea";
 
 import type { Dispatch, ReactNode, SetStateAction } from "react";
@@ -56,7 +57,7 @@ export function SubscriptionFormFields({ draft, setDraft, icon, editing = false 
     {manual ? (
       <label className="field">
         <span>{english ? "Membership valid until" : "会员有效期至"}</span>
-        <input required type="date" value={draft.expiresOn} onChange={event => update("expiresOn", event.target.value)} />
+        <DateTimeInput required type="date" value={draft.expiresOn} onChange={event => update("expiresOn", event.target.value)} />
         <small className={styles.hint}>{english ? "Record each purchase separately." : "每次购买后单独记账。"}</small>
       </label>
     ) : <>
@@ -88,11 +89,11 @@ export function SubscriptionFormFields({ draft, setDraft, icon, editing = false 
       <div className={styles.row}>
         <label className="field">
           <span>{english ? "Started" : "开始日期"}</span>
-          <input required type="date" value={draft.startedOn} onChange={event => update("startedOn", event.target.value)} />
+          <DateTimeInput required type="date" value={draft.startedOn} onChange={event => update("startedOn", event.target.value)} />
         </label>
         <label className="field">
           <span>{english ? "Next renewal" : "下次续费"}</span>
-          <input required type="date" value={draft.nextRenewalOn} onChange={event => update("nextRenewalOn", event.target.value)} />
+          <DateTimeInput required type="date" value={draft.nextRenewalOn} onChange={event => update("nextRenewalOn", event.target.value)} />
         </label>
       </div>
       {editing && <p className={styles.hint}>{english ? "Price changes are recorded in price history. Previous payments keep their original amounts and currencies." : "金额或币种变更会记入价格历史，已有扣款保留原金额和币种。"}</p>}
@@ -113,7 +114,7 @@ export function SubscriptionFormFields({ draft, setDraft, icon, editing = false 
         </label>
         <label className="field">
           <span>{english ? "Reminder time" : "提醒时间"}</span>
-          <input required type="time" value={draft.reminderTime} onChange={event => update("reminderTime", event.target.value)} />
+          <DateTimeInput required type="time" value={draft.reminderTime} onChange={event => update("reminderTime", event.target.value)} />
         </label>
       </div>}
     </div>

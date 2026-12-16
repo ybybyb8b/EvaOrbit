@@ -1,5 +1,6 @@
 "use client";
 
+import { DateTimeInput } from "@/components/date-time-input";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ChoiceSelect } from "@/components/choice-select";
@@ -45,7 +46,7 @@ export function ChronicleEditor({ draft, onChange, error }: {
     </label>
     <label className={`field ${styles.date}`}>
       <span>{english ? "Date" : "日期"}</span>
-      <input required type="date" value={draft.date} onChange={event => onChange({ ...draft, date: event.target.value })} />
+      <DateTimeInput required type="date" shortcuts value={draft.date} onChange={event => onChange({ ...draft, date: event.target.value })} />
     </label>
 
     <div className={styles.body}>

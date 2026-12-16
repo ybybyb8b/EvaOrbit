@@ -1,0 +1,44 @@
+.eo-confirm-modal {
+  box-sizing: border-box;
+  inline-size: min(26rem, calc(100% - 32px));
+  max-block-size: calc(100dvh - max(32px, env(safe-area-inset-top)) - env(safe-area-inset-bottom));
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-overlay, 22px);
+  background: var(--surface-raised, Canvas);
+  color: var(--text-primary, CanvasText);
+  box-shadow: 0 20px 60px rgb(0 0 0 / .23);
+  font-family: var(--font-body, system-ui);
+}
+.eo-confirm-modal::backdrop { background: rgb(0 0 0 / .42); }
+.eo-confirm-modal form { padding: clamp(16px, 5vw, 24px); }
+.eo-confirm-modal h2 { margin: 0; font: 650 1.125rem/1.4 var(--font-ui, system-ui); }
+.eo-confirm-modal p { margin: 8px 0 20px; color: var(--text-secondary, CanvasText); font-size: .875rem; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+.eo-confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.eo-confirm-actions button, .eo-destructive-trigger {
+  min-block-size: 44px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control, 12px);
+  background: var(--surface-soft, ButtonFace);
+  color: var(--text-primary, ButtonText);
+  font: 600 .875rem/1.25 var(--font-ui, system-ui);
+  cursor: pointer;
+}
+.eo-confirm-actions button[value="confirm"] {
+  background: var(--surface-accent-soft, ButtonFace);
+  color: var(--text-primary, ButtonText);
+}
+.eo-confirm-modal[data-tone="danger"] .eo-confirm-actions button[value="confirm"], .eo-destructive-trigger {
+  background: var(--surface-danger, ButtonFace);
+  color: var(--state-danger, ButtonText);
+}
+.eo-confirm-actions button:focus-visible, .eo-destructive-trigger:focus-visible {
+  outline: 2px solid var(--focus-ring, Highlight);
+  outline-offset: 2px;
+}
+.eo-destructive-trigger:disabled { opacity: .55; cursor: default; }
+@media (forced-colors: active) {
+  .eo-confirm-modal, .eo-confirm-actions button, .eo-destructive-trigger { border: 1px solid ButtonText; }
+}

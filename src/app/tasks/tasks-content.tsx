@@ -1,4 +1,5 @@
 "use client";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import { Disclosure } from "@/components/disclosure";
 import {useWorkspaceData} from "@/components/workspace-data-context";
 import {useFormPreview,FormPreviewNotice} from "@/components/form-preview";
@@ -141,7 +142,7 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
   async function remove(task: Task) {
     if (saving) return;
     const prompt = english ? `Delete “${task.title}”? This cannot be undone.` : `删除“${task.title}”？此操作无法撤销。`;
-    if (!window.confirm(prompt)) return;
+    if (!(await confirmDestructive(prompt))) return;
     setSaving(true); setError("");
     try {
       const response = await read(`/api/tasks/${task.id}`, { method: "DELETE" });

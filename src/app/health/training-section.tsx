@@ -1,4 +1,5 @@
 "use client";
+import { confirmAction } from "@/components/destructive-confirmation";
 import { Disclosure } from "@/components/disclosure";
 import {useFormPreview} from "@/components/form-preview";
 import {useHealthData} from "@/components/health-data-context";
@@ -185,7 +186,7 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
     if(preview)return;
     if (!plan || plan.currentDayId === dayId || switchLock.current) return;
     const dayIndex = plan.days.findIndex(day => day.id === dayId);
-    if (dayIndex < 0 || !window.confirm(english ? `Set Day ${dayIndex + 1} as up next? This changes your plan progress without logging a workout.` : `将 Day ${dayIndex + 1} 设为待练？这会更改计划进度，不会新增训练记录。`)) return;
+    if (dayIndex < 0 || !(await confirmAction(english ? `Set Day ${dayIndex + 1} as up next? This changes your plan progress without logging a workout.` : `将 Day ${dayIndex + 1} 设为待练？这会更改计划进度，不会新增训练记录。`, "switchDay"))) return;
     switchLock.current = true; setSwitching(true); setPlanError("");
     try {
       const response = await read("/api/health/training/plan", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...plan, currentDayId: dayId, expectedVersion: plan.version }) });

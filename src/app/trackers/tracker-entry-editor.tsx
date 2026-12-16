@@ -1,4 +1,5 @@
 "use client";
+import { DateTimeInput } from "@/components/date-time-input";
 import {NoteTextarea} from "@/components/note-textarea";
 import {useFormPreview,FormPreviewNotice} from "@/components/form-preview";
 import { ErrorNotice } from "@/components/error-notice";
@@ -54,7 +55,7 @@ export function TrackerEntryEditor({ trackerId, fields, initialDate, entry, onCl
   }
   function setFieldValue(field: TrackerField, value: unknown) { setValues((current) => ({ ...current, [field.key]: value })); }
   const content = <>
-    <label className="field"><span>{english?"When":"时间"}</span><input required type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} /></label>
+    <label className="field"><span>{english?"When":"时间"}</span><DateTimeInput required type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} /></label>
     {activeFields.length > 0 && <div className="tracker-values-grid">{activeFields.map((field) => compact && isBristolField(field) ? <BristolCapsules field={field} value={values[field.key]} onChange={value=>setFieldValue(field,value)} key={field.key}/> : <TrackerFieldInput field={field} value={values[field.key]} onChange={(value) => setFieldValue(field, value)} key={field.key} />)}</div>}
     {!compact && <label className="field"><span>{english?"Note":"备注"}</span><NoteTextarea maxLength={5000} value={note} onChange={(event) => setNote(event.target.value)} placeholder={english?"Optional":"选填"} /></label>}
     {error && <ErrorNotice>{error}</ErrorNotice>}
@@ -120,7 +121,7 @@ function TrackerTimeRangeInput({ field, value, onChange }: { field: TrackerField
   const duration = trackerDurationMinutes(value);
   const invalidOrder = Boolean(range.startAt && range.endAt && duration === null);
   return <fieldset className="tracker-time-range"><legend className="user-content">{field.name}</legend><div className="form-grid">
-    <label className="field"><span>{english ? "Start" : "开始时间"}</span><input type="datetime-local" step="60" required={field.required || Boolean(range.endAt)} value={localValue(range.startAt)} onChange={event => change("startAt", event.target.value)} /></label>
-    <label className="field"><span>{english ? "End" : "结束时间"}</span><input type="datetime-local" step="60" required={field.required || Boolean(range.startAt)} value={localValue(range.endAt)} ref={element => { element?.setCustomValidity(invalidOrder ? (english ? "End must be later than start" : "结束时间必须晚于开始时间") : ""); }} onChange={event => change("endAt", event.target.value)} /></label>
+    <label className="field"><span>{english ? "Start" : "开始时间"}</span><DateTimeInput type="datetime-local" step="60" required={field.required || Boolean(range.endAt)} value={localValue(range.startAt)} onChange={event => change("startAt", event.target.value)} /></label>
+    <label className="field"><span>{english ? "End" : "结束时间"}</span><DateTimeInput type="datetime-local" step="60" required={field.required || Boolean(range.startAt)} value={localValue(range.endAt)} ref={element => { element?.setCustomValidity(invalidOrder ? (english ? "End must be later than start" : "结束时间必须晚于开始时间") : ""); }} onChange={event => change("endAt", event.target.value)} /></label>
   </div><output>{invalidOrder ? (english ? "End must be later than start" : "结束时间必须晚于开始时间") : duration === null ? (english ? "Enter both times to calculate duration" : "填写起止时间后自动计算时长") : `${english ? "Duration" : "时长"} · ${Number(duration.toFixed(2))} ${english ? "min" : "分钟"}`}</output></fieldset>;
 }

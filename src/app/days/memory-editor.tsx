@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useId,useRef,useState,type FormEvent} from "react";
 import {FormSheet} from "@/components/form-sheet";
+import {DatePicker} from "@/components/date-picker";
 import {ChoiceSelect} from "@/components/choice-select";
 import {Disclosure} from "@/components/disclosure";
 import {Icon} from "@/components/icons";
@@ -25,10 +26,11 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
   const [events,setEvents]=useState<ImportantDate[]>(),[selected,setSelected]=useState(eventId);
   const [draft,setDraft]=useState<DayMemoryInput>(entry??{date:initialDate,note:"",photos:[],album:"",source:null});
   const [dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
-  const [split,setSplit]=useState(false),[confirm,setConfirm]=useState(false);
+  const [split,setSplit]=useState(false),[splitDate,setSplitDate]=useState(""),[confirm,setConfirm]=useState(false);
   const manualDate=useRef(Boolean(entry));
   const dates=[...new Set(draft.photos.map(p=>p.taken).filter((date):date is string=>!!date))].sort();
   const separate=!entry&&split&&dates.length>1;
+  const allocationDate=dates.includes(splitDate)?splitDate:dates.includes(draft.date)?draft.date:dates[0]??draft.date;
   function change(patch:Partial<DayMemoryInput>){setDirty(true);setDraft(current=>({...current,...patch}));}
   useEffect(()=>{
     if(preview||entry)return;
@@ -48,11 +50,21 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
     }
     setBusy(true);setError("");
     try{
-      const photos=[...draft.photos];
-      for(const file of files)photos.push(await prepareMemoryPhoto(file));
-      const first=photos.find(p=>p.taken)?.taken;
-      setDirty(true);setDraft(current=>({...current,photos,date:manualDate.current?current.date:first??current.date}));
-    }catch{setError(t("Cannot process this photo. Try JPEG.","无法处理这张照片，请尝试 JPEG。"));}
+      const prepared: DayMemoryInput["photos"]=[];
+      const rejected:string[]=[];
+      for(const file of files){
+        try{prepared.push(await prepareMemoryPhoto(file));}
+        catch{rejected.push(file.name||t("Unnamed photo","未命名照片"));}
+      }
+      if(prepared.length){
+        setDirty(true);
+        setDraft(current=>{
+          const photos=[...current.photos,...prepared];
+          return {...current,photos,date:manualDate.current?current.date:photos.find(photo=>photo.taken)?.taken??current.date};
+        });
+      }
+      if(rejected.length)setError(t(`Could not process: ${rejected.join(", ")}. Try JPEG.`,`无法处理：${rejected.join("、")}。可尝试 JPEG。`));
+    }
     finally{setBusy(false);}
   }
 
@@ -61,7 +73,7 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
     if(preview||busy||!selected)return;
     setError("");setBusy(true);
     try{
-      const entries=separate?splitMemory(draft):[draft];
+      const entries=separate?splitMemory({...draft,date:allocationDate}):[draft];
       const response=await request(`/api/important-dates/${selected}/memories${entry?"?id="+entry.id:""}`,{
         method:confirm?"DELETE":entry?"PUT":"POST",headers:{"Content-Type":"application/json"},
         body:confirm?undefined:JSON.stringify(entries)
@@ -93,15 +105,15 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
           <span className="user-content">{events.find(item=>item.id===selected)?.title}</span>
           <button type="button" className="text-button" onClick={()=>setSelected(undefined)}>{t("Change","更换")}</button>
         </div>:!entry&&<label className="field"><span>{t("Important date","关联日子")}</span>
-        <select required value={selected??""} onChange={e=>{setSelected(Number(e.target.value));setDirty(true);}}>
+        <ChoiceSelect presentation="dropdown" searchable aria-label={t("Important date","关联日子")} required value={selected??""} onChange={e=>{setSelected(Number(e.target.value));setDirty(true);}}>
           <option value="">{events?.length===0?t("Create a date in Days first","请先在如期添加日子"):t("Choose a date","选择日子")}</option>
           {events?.map(item=><option value={item.id} key={item.id}>{item.title} · {item.date}</option>)}
-        </select></label>}
+        </ChoiceSelect></label>}
       <div className={styles.datePhotoRow}>
-        <label className="field"><span>{separate?t("Date for notes, excerpts and undated photos","文字、摘录和无日期照片归入"):t("Memory date","回忆日期")}</span>
-          {separate?<ChoiceSelect value={draft.date} onChange={e=>change({date:e.target.value})}>{dates.map(d=><option key={d} value={d}>{d}</option>)}</ChoiceSelect>:
-          <input type="date" required min="0100-01-01" max="9999-12-31" value={draft.date} onChange={e=>{manualDate.current=true;change({date:e.target.value});}}/>}
-        </label>
+        <div className="field"><span>{separate?t("Date for notes, excerpts and undated photos","文字、摘录和无日期照片归入"):t("Memory date","回忆日期")}</span>
+          {separate?<ChoiceSelect value={allocationDate} onChange={e=>{setSplitDate(e.target.value);setDirty(true);}}>{dates.map(d=><option key={d} value={d}>{d}</option>)}</ChoiceSelect>:
+          <DatePicker label={t("Memory date","回忆日期")} required shortcuts value={draft.date} onValueChange={date=>{manualDate.current=true;change({date});}}/>}
+        </div>
         {draft.photos.length<photoTrial.count&&<label className={styles.upload}>{t("Choose photos","选择照片")} · {draft.photos.length}/{photoTrial.count}
           <input type="file" accept="image/*" multiple disabled={busy||preview} onChange={e=>{void addPhotos(Array.from(e.target.files??[]));e.target.value="";}}/></label>}
       </div>
@@ -114,7 +126,7 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
                 const photos=draft.photos.filter(v=>v!==p);
                 const date=photos.find(v=>v.taken)?.taken;
                 if(new Set(photos.map(p=>p.taken).filter(Boolean)).size<2)setSplit(false);
-                change({photos,date:(separate||!manualDate.current)&&!photos.some(v=>v.taken===draft.date)?date??initialDate:draft.date});
+                change({photos,date:!manualDate.current&&!photos.some(v=>v.taken===draft.date)?date??initialDate:draft.date});
               }}><span><Icon name="close"/></span></button>
           </div>
           {p.taken&&<time dateTime={p.taken}>{p.taken}</time>}
@@ -122,7 +134,7 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
       {!entry&&dates.length>1&&<label className="field"><span>{t("Photos from different dates","照片跨天")}</span>
         <ChoiceSelect value={separate?"split":"merge"} onChange={e=>{
           setSplit(e.target.value==="split");
-          if(e.target.value==="split"&&!dates.includes(draft.date))change({date:dates[0]});
+          setDirty(true);
         }}><option value="merge">{t("Keep together","合成一条")}</option><option value="split">{t("Split by capture date","按拍摄日期分开")}</option></ChoiceSelect></label>}
       <label className="field"><span>{t("Note","小纸条")}</span><NoteTextarea className={styles.noteInput} maxLength={8000} value={draft.note} onChange={e=>change({note:e.target.value})}/></label>
       <div className={styles.extras}>

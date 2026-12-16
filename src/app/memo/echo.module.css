@@ -145,11 +145,8 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.filters select { appearance: none; max-width: 140px; padding-right: 24px; text-overflow: ellipsis; }
-.filters label > :global(.icon) { position: absolute; right: 8px; top: 50%; width: 12px; height: 12px; transform: translateY(-50%); pointer-events: none; }
-.filters button[aria-pressed="true"], .filters select[data-selected="true"] { background: var(--echo-accent); color: var(--accent-on); }
-.filters label:has(select[data-selected="true"]) > :global(.icon) { color: var(--accent-on); }
-.filters option { color: var(--echo-ink); background: var(--echo-surface); }
+.filters :global(.searchable-select summary) { max-width: 140px; padding-inline: 12px; text-overflow: ellipsis; }
+.filters > button[aria-pressed="true"], .filters :global(.choice-select-control[data-selected="true"] summary) { background: var(--echo-accent); color: var(--accent-on); }
 
 .sectionHeading { display: flex; min-height: 43px; justify-content: space-between; align-items: center; gap: 12px; margin: 17px 0 6px; }
 .echo .sectionHeading h2 { margin: 0; font: 600 clamp(30px, 6vw, 38px)/1.05 var(--echo-display); letter-spacing: -.02em; }

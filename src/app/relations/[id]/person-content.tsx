@@ -1,4 +1,5 @@
 "use client";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import {PageTitle,PageNavigationActions} from "@/components/page-navigation-heading";
 import {NoteTextarea} from "@/components/note-textarea";
 import { Disclosure } from "@/components/disclosure";
@@ -49,9 +50,9 @@ export function RelationPersonContent({initial,people,navigate}:{initial:Detail;
   const[data,setData]=useServerDataState(initial),[panel,setPanel]=useState<"profile"|"event"|"note"|"settle"|null>(null),[editing,setEditing]=useState<RelationEvent>(),[settling,setSettling]=useState<{flow:RelationEventFlow;outstanding:number}>(),[busy,setBusy]=useState(false),[note,setNote]=useState("");
   async function load(){const response=await read(`/api/relations/people/${data.person.id}`);if(response.ok)setData(await response.json());}
   function openEvent(event?:RelationEvent){setEditing(event);setPanel("event");}
-  async function removeEvent(id:number){if(previewOnly)return;if(!confirm("Delete this exchange?"))return;const response=await read(`/api/relations/events/${id}`,{method:"DELETE"});if(response.ok){showActionToast("Exchange deleted","deleted");void load();}}
+  async function removeEvent(id:number){if(previewOnly)return;if(!(await confirmDestructive("Delete this exchange?")))return;const response=await read(`/api/relations/events/${id}`,{method:"DELETE"});if(response.ok){showActionToast("Exchange deleted","deleted");void load();}}
   async function addNote(){if(previewOnly)return;setBusy(true);const response=await read(`/api/relations/people/${data.person.id}/notes`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content:note})});setBusy(false);if(response.ok){setNote("");setPanel(null);void load();}}
-  async function archive(){if(previewOnly)return;if(!confirm(`Archive ${data.person.name}?`))return;const response=await read(`/api/relations/people/${data.person.id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({archivedAt:new Date().toISOString()})});if(response.ok){showActionToast("Person archived","deleted");navigate("/relations");}}
+  async function archive(){if(previewOnly)return;if(!(await confirmDestructive(`Archive ${data.person.name}?`, "archive")))return;const response=await read(`/api/relations/people/${data.person.id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({archivedAt:new Date().toISOString()})});if(response.ok){showActionToast("Person archived","deleted");navigate("/relations");}}
   const openAdvances=personOpenAdvances(data.events,data.person.id);
   const displayName=relationPersonDisplayName(data.person),relationshipSuggestions=relationLabelSuggestions(people);
 

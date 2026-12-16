@@ -7,7 +7,7 @@ try{
   for(const [label,width,height] of [['mobile',402,874],['desktop',1280,900]]){
     const context=await browser.newContext({viewport:{width,height}}),page=await context.newPage(),errors=[],remote=[];
     await context.addInitScript(()=>{localStorage.setItem('evaorbit.uiLanguage','zh');localStorage.setItem('evaorbit.appearanceMode','light');});
-    page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());page.on('request',r=>{if(!r.url().startsWith(origin)&&!/^(blob:|data:)/.test(r.url()))remote.push(r.url());});
+    page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(!r.url().startsWith(origin)&&!/^(blob:|data:)/.test(r.url()))remote.push(r.url());});
     await page.goto(origin+'/?groupFixture=1&memoryFixture=1');await page.getByRole('button',{name:/Parlor ·/}).click();await page.getByRole('button',{name:'Parlor 设置',exact:true}).click();await page.getByRole('button',{name:'Memory',exact:true}).click();
     const surface=page.locator('[data-memory-processing]');await surface.getByRole('button',{name:'自动记忆与整理',exact:true}).click();
     assert.equal(await surface.getByLabel('自动记忆',{exact:true}).isChecked(),false);

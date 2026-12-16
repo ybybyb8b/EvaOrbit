@@ -5,3 +5,9 @@
 .names { min-width: 0; color: var(--text-secondary); font: 400 12px/1.5 var(--font-body); overflow-wrap: anywhere; }
 .names[data-selected="true"] { color: var(--text-primary); }
 .input { display: none; }
+
+.clear{min-block-size:44px;white-space:nowrap}
+.fileList{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.fileList > li{display:flex;justify-content:space-between;align-items:center;gap:6px;min-inline-size:0}
+.fileList > li > span{min-inline-size:0;overflow-wrap:anywhere}
+.fileList > li > button{flex:0 0 44px;min-block-size:44px}

@@ -1,4 +1,5 @@
 "use client";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import { ErrorNotice } from "@/components/error-notice";
 import { PageLoading } from "@/components/page-loading";
 import { useRememberedState } from "@/components/use-remembered-state";
@@ -57,7 +58,7 @@ export function MemoryView() {
   }
 
   async function remove(memory: Memory) {
-    if (!window.confirm(`删除“${memory.title}”？此操作无法撤销。`)) return;
+    if (!(await confirmDestructive(`删除“${memory.title}”？此操作无法撤销。`))) return;
     const response = await fetch(`/api/memories/${memory.id}`, { method: "DELETE" });
     if (response.ok) { await load(); showActionToast("记忆已删除", "deleted"); }
   }

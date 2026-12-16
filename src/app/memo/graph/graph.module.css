@@ -55,15 +55,13 @@
 .results p { margin:8px; font-size:13px; }
 .results svg { color:var(--echo-accent); flex:none; width:18px; height:18px; }
 .filters { display:flex; gap:7px; margin:11px -3px 12px; padding:3px; overflow-x:auto; align-items:center; scrollbar-width:thin; }
-.filters button, .filters select {
+.filters > button, .filters :global(.searchable-select summary) {
   flex:none; white-space:nowrap; min-height:40px; padding:0 14px; border:0; border-radius:100px;
   background:var(--echo-tint); color:var(--echo-ink); font:inherit; font-size:13px; cursor:pointer;
 }
-.filters button[aria-pressed="true"], .filters select[data-active="true"] { color:var(--echo-surface); background:var(--echo-accent); }
+.filters > button[aria-pressed="true"], .filters :global(.choice-select-control[data-active="true"] summary) { color:var(--echo-surface); background:var(--echo-accent); }
 .filters label { margin-left:auto; position:relative; flex:none; }
-.filters select { appearance:none; padding-right:29px; max-width:144px; text-overflow:ellipsis; }
-.filters label svg { position:absolute; right:9px; top:50%; width:13px; height:13px; transform:translateY(-50%); pointer-events:none; }
-.filters label:has(select[data-active="true"]) svg { color:var(--echo-surface); }
+.filters :global(.searchable-select summary) { padding-inline:12px; max-width:144px; text-overflow:ellipsis; }
 .map {
   overflow:hidden;
   background:
@@ -229,8 +227,8 @@
   .masthead p { font-size:clamp(16px,4.45vw,20px); }
   .manage { width:44px; height:44px; }
   .filters { gap:5px; }
-  .filters button, .filters select { padding-inline:10px; }
-  .filters select { padding-right:25px; }
+  .filters > button, .filters :global(.searchable-select summary) { padding-inline:10px; }
+  .filters :global(.searchable-select summary) { padding-inline:10px; }
   .activity button { gap:7px; }
 }
 @media (min-width:800px) {

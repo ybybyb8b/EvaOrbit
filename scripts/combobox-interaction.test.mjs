@@ -12,7 +12,7 @@ function harness(file, exportName, initialProps, environment = {}) {
     Children: { toArray: children => [children].flat(Infinity).filter(child => child !== null && child !== undefined && child !== false) },
     isValidElement: child => Boolean(child && typeof child === "object" && child.type),
     createContext: value => ({ value }), useContext: context => context.value,
-    useId: () => "test-list", useEffect: () => {}, useCallback: callback => callback,
+    useId: () => "test-list", useEffect: () => {}, useLayoutEffect: environment.layoutEffect ?? (() => {}), useCallback: callback => callback,
     useRef: value => { const index = cursor++; return slots[index] ??= { current: value }; },
     useState: value => { const index = cursor++; if (!(index in slots)) slots[index] = typeof value === "function" ? value() : value; return [slots[index], next => { slots[index] = typeof next === "function" ? next(slots[index]) : next; }]; },
   };
@@ -39,7 +39,7 @@ function harness(file, exportName, initialProps, environment = {}) {
       if (name.endsWith("choice-select")) return { ChoiceSelect: "choice-select" };
       if (name.endsWith("note-textarea")) return { NoteTextarea: "textarea" };
       if (name.endsWith("cat-log-picker")) return { CatLogPicker: "cat-log-picker", catRecordTitles: { event: "Record care", medication: "Medication" } };
-      if (name.endsWith(".module.css")) return { default: {} };
+      if (name.endsWith(".css")) return { default: {} };
       if (name === "next/link") return { default: "link" };
       if (name.endsWith("food-name-input")) return { FoodNameInput: "food-name-input" };
       if (name.endsWith("food-library-picker")) return { FoodLibraryPicker: "library-picker" };
@@ -54,12 +54,14 @@ function harness(file, exportName, initialProps, environment = {}) {
       if (name.endsWith("icons")) return { Icon: "icon" };
       if (name.endsWith("client-json-cache")) return { invalidateCachedJson() {} };
       if (name.endsWith("searchable-select")) return { SearchableSelect: "searchable-select" };
+      if (name.endsWith("date-time-input")) return { DateTimeInput: "date-time-input" };
       if (name.endsWith("date-time-field")) return load("src/components/date-time-field.tsx");
+      if (name.endsWith("date-picker")) return { DatePicker: "date-picker" };
       if (name.startsWith("@/lib/")) return load(`src/lib/${name.slice(6)}.ts`);
       if (name.startsWith(".") && file.startsWith("src/lib/")) return load(path.posix.join(path.posix.dirname(file), name).replace(/\.ts$/, "") + ".ts");
       throw Error(`Unexpected import ${name}`);
     };
-    new Function("require", "module", "exports", "document", "fetch", code)(require, loaded, loaded.exports, { activeElement: null }, environment.fetch ?? globalThis.fetch);
+    new Function("require", "module", "exports", "document", "fetch", "window", "getComputedStyle", "ResizeObserver", code)(require, loaded, loaded.exports, environment.document ?? { activeElement: null }, environment.fetch ?? globalThis.fetch, environment.window, environment.getComputedStyle, environment.ResizeObserver);
     modules.set(file, loaded.exports); return loaded.exports;
   }
   const component = load(file)[exportName];
@@ -68,6 +70,34 @@ function harness(file, exportName, initialProps, environment = {}) {
   function input() { return nodes().find(node => node.type === "input" && node.props.role === "combobox"); }
   return { render, nodes, input, setProps: next => { props = { ...props, ...next }; }, slots };
 }
+
+for (const keepClearOfAnchor of [true, undefined]) test(`suggestion popup follows its field even when the iOS-like top layer is shifted (legacy option: ${keepClearOfAnchor})`, () => {
+  const effects = [], noop = () => {};
+  const viewport = { offsetLeft: 0, offsetTop: 40, width: 402, height: 370, addEventListener: noop, removeEventListener: noop };
+  const layer = { getBoundingClientRect: () => ({ top: 24 }) };
+  const body = { getBoundingClientRect: () => ({ top: 40, bottom: 370 }), closest: () => layer };
+  const field = { getBoundingClientRect: () => ({ left: 18, right: 384, width: 366, top: 280, bottom: 330 }), closest: () => body };
+  const popup = { style: {}, showPopover: noop, hidePopover: noop, scrollHeight: 130, getBoundingClientRect() {
+    const left = parseFloat(this.style.left) || 0;
+    const top = (parseFloat(this.style.top) || 0) - 72;
+    const height = Math.min(130, parseFloat(this.style.maxHeight) || 130);
+    return { left, right: left + (parseFloat(this.style.width) || 0), top, bottom: top + height, height };
+  } };
+  const h = harness("src/components/select-dropdown.tsx", "SelectDropdown", { anchor: { current: field }, onClose: noop, keepClearOfAnchor }, {
+    layoutEffect: effect => effects.push(effect),
+    document: { addEventListener: noop, removeEventListener: noop },
+    window: { visualViewport: viewport, addEventListener: noop, removeEventListener: noop, cancelAnimationFrame: noop },
+    getComputedStyle: () => ({ paddingTop: "54px" }),
+    ResizeObserver: class { observe() {} disconnect() {} },
+  });
+  const tree = h.render();
+  tree.props.ref(popup);
+  effects.forEach(effect => effect());
+  const bounds = popup.getBoundingClientRect();
+  assert.equal(popup.style.visibility, "visible");
+  assert.ok(bounds.top >= 78);
+  assert.equal(bounds.bottom, field.getBoundingClientRect().top - 6);
+});
 
 test("deleting the last candidate preserves the current value and allows explicit recreation", () => {
   const deleted = [];
@@ -195,17 +225,17 @@ test("care keeps a specific project name separate from its optional category", a
 test("date and time share a row and keep the date when time is added or cleared", () => {
   for (const english of [false, true]) {
     let value = { date: "2026-10-10", time: "" };
-    const h = harness("src/components/date-time-field.tsx", "DateTimeField", { label: "日期", optionalDate: true, value, onChange: next => { value = next; h.setProps({ value }); } }, { english });
+    const h = harness("src/components/date-time-field.tsx", "DateTimeField", { label: "日期", optionalDate: true, value, now: () => "09:41", onChange: next => { value = next; h.setProps({ value }); } }, { english });
     h.render();
     const add = () => h.nodes().find(node => node.props.className === "date-time-add");
-    const time = () => h.nodes().find(node => node.type === "input" && node.props.type === "time");
+    const time = () => h.nodes().find(node => typeof node.type === "function" && node.type.name === "TimeInput");
     assert.equal(time(), undefined);
     assert.equal(add().props.children, english ? "Add time" : "添加时间");
-    add().props.onClick();
+    add().props.onClick({ detail: 1 });
     h.render();
-    assert.equal(time().props.value, "");
-    assert.deepEqual(value, { date: "2026-10-10", time: "" });
-    time().props.onChange({ target: { value: "13:27" } });
+    assert.equal(time().props.value, "09:41");
+    assert.deepEqual(value, { date: "2026-10-10", time: "09:41" });
+    time().props.onValueChange("13:27");
     h.render();
     assert.equal(value.time, "13:27");
     const clear = h.nodes().find(node => node.props.className === "date-time-clear");
@@ -215,26 +245,46 @@ test("date and time share a row and keep the date when time is added or cleared"
     assert.deepEqual(value, { date: "2026-10-10", time: "" });
     assert.equal(time(), undefined);
     assert.equal(add().props.disabled, false);
-    h.nodes().find(node => node.type === "input" && node.props.type === "date").props.onChange({ target: { value: "" } });
+    h.nodes().find(node => node.type === "date-picker").props.onValueChange("");
     h.render();
     assert.equal(add().props.disabled, true);
   }
 });
 
-test("short native choices preserve numeric values, disabled entries and required focus; six entries retain a native dropdown", () => {
-  let value = 0; let changes = 0; let focused = false;
-  const options = [0, 1, 2, 3, 4].map(value => ({ type: "option", props: { value, children: String(value), disabled: value === 4 } }));
-  const h = harness("src/components/choice-select.tsx", "ChoiceSelect", { value, children: options, required: true, onChange: event => { value = Number(event.target.value); changes++; h.setProps({ value }); } });
+test("time input accepts raw digits and keeps invalid hours or minutes visible without committing them", () => {
+  let value = "09:41";
+  const h = harness("src/components/date-time-field.tsx", "TimeInput", { value, labelledBy: "time", onValueChange: next => { value = next; h.setProps({ value }); } });
   h.render();
-  const native = h.nodes().find(node => node.type === "select");
-  h.slots[0].current = { value: "0", dispatchEvent(event) { assert.equal(event.type, "change"); assert.equal(event.bubbles, true); native.props.onChange({ target: this }); }, parentElement: { querySelector() { return { focus() { focused = true; } }; } } };
-  h.nodes().find(node => node.type === "button" && node.props.children === "2").props.onClick(); h.render();
+  const type = next => { h.nodes()[0].props.onChange({ target: { value: next } }); h.render(); };
+  type("１９３７");
+  assert.equal(h.nodes()[0].props.value, "19:37");
+  assert.equal(value, "19:37");
+  type("1977");
+  assert.equal(h.nodes()[0].props.value, "19:77");
+  assert.equal(value, "19:37");
+  assert.equal(new RegExp(`^${h.nodes()[0].props.pattern}$`).test(h.nodes()[0].props.value), false);
+  type("");
+  assert.equal(value, "");
+});
+
+test("ChoiceSelect uses common presentation and keeps only a hidden native form control", () => {
+  let value = 0; let changes = 0; let focused = false;
+  const options = [0, 1, 2, 3, 4, 5].map(value => ({ type: "option", props: { value, children: String(value), disabled: value === 4 } }));
+  const h = harness("src/components/choice-select.tsx", "ChoiceSelect", { value, name: "number", children: options, required: true, onChange: event => { value = Number(event.target.value); changes++; h.setProps({ value }); } });
+  h.render();
+  const native = () => h.nodes().find(node => node.type === "select");
+  const visible = () => h.nodes().find(node => node.type === "searchable-select");
+  h.slots[0].current = { value: "0", dispatchEvent(event) { assert.equal(event.type, "change"); assert.equal(event.bubbles, true); native().props.onChange({ target: this, currentTarget: this }); } };
+  h.slots[1].current = { querySelector() { return { focus() { focused = true; }, closest() {}, click() {} }; } };
+  visible().props.onValueChange("2"); h.render();
   assert.equal(value, 2); assert.equal(changes, 1);
-  assert.equal(h.nodes().find(node => node.type === "button" && node.props.children === "2").props["aria-pressed"], true);
-  assert.equal(h.nodes().find(node => node.type === "button" && node.props.children === "4").props.disabled, true);
-  h.nodes().find(node => node.type === "select").props.onInvalid({ preventDefault() {} }); assert.equal(focused, true);
-  h.setProps({ children: [...options, { type: "option", props: { value: 5, children: "5" } }] });
-  assert.equal(h.render().type, "select"); assert.equal(h.nodes().some(node => node.type === "button"), false);
+  assert.equal(visible().props.value, "2");
+  assert.equal(visible().props.options.find(option => option.value === "4").disabled, true);
+  assert.equal(visible().props.options.length, 6);
+  native().props.onInvalid({ preventDefault() {} }); assert.equal(focused, true);
+  assert.equal(native().props.hidden, true);
+  assert.equal(native().props.required, true);
+  assert.equal(native().props.name, "number");
 });
 
 test("fixed shared choices use capsules while searchable resources retain a dropdown", () => {
@@ -249,22 +299,6 @@ test("fixed shared choices use capsules while searchable resources retain a drop
   h.setProps({ searchable: true }); h.render(); assert.equal(h.nodes().some(node => node.type === "details"), true);
 });
 
-test("native capsule choices omit the empty option, toggle off and retain native required validation", () => {
-  let value = "";
-  const options = ["", "a", "b", "c", "d", "e"].map(value => ({ type: "option", props: { value, children: value || "Not rated" } }));
-  const h = harness("src/components/choice-select.tsx", "ChoiceSelect", { value, required: true, children: options, onChange: event => { value = event.target.value; h.setProps({ value }); } });
-  h.render();
-  h.slots[0].current = { value: "", dispatchEvent() { h.nodes().find(node => node.type === "select").props.onChange({ target: this }); } };
-  assert.equal(h.nodes().filter(node => node.type === "button").length, 5);
-  assert.equal(h.nodes().some(node => node.type === "button" && node.props.children === "Not rated"), false);
-  const pick = () => h.nodes().find(node => node.type === "button" && node.props.children === "b").props.onClick();
-  pick(); h.render(); assert.equal(value, "b");
-  pick(); h.render(); assert.equal(value, "");
-  const native = h.nodes().find(node => node.type === "select");
-  assert.equal(native.props.required, true);
-  assert.equal(native.props.children.length, 6);
-  assert.equal(h.nodes().some(node => node.type === "button" && node.props["aria-pressed"]), false);
-});
 
 test("fixed and searchable dropdowns share a top-layer panel and Reicon arrow, while fixed labels follow locale", () => {
   for (const searchable of [false, true]) {
@@ -471,10 +505,10 @@ test("food amount stays in its own row and switches units only with a known conv
   let changed;
   const value={foodLibraryId:1,item:{id:1,name:"食品",brand:""},quantity:100,unit:"g",nutritionReference:{referenceType:"per_100g",referenceKcal:100,referenceEnergyKj:null,servingWeight:200,servingKcal:200},calculatedKcal:100};
   const h=harness("src/app/food/food-consumption-fields.tsx","FoodConsumptionFields",{value,name:"食品",onChange:next=>{changed=next;},onLoaded(){},onRemove(){}});
-  h.render();const units=h.nodes().find(node=>node.type==="select");assert.ok(units);assert.equal(h.nodes().find(node=>node.type==="input").props.value,100);
+  h.render();const units=h.nodes().find(node=>node.type==="choice-select");assert.ok(units);assert.equal(h.nodes().find(node=>node.type==="input").props.value,100);
   units.props.onChange({target:{value:"serving"}});assert.equal(changed.unit,"serving");assert.equal(changed.quantity,0.5);assert.equal(changed.calculatedKcal,100);
   h.setProps({value:{...value,unit:"g",quantity:100,nutritionReference:{...value.nutritionReference,referenceType:"per_100ml",servingWeight:null}}});h.render();
-  h.nodes().find(node=>node.type==="select").props.onChange({target:{value:"ml"}});assert.equal(changed.unit,"ml");assert.equal(changed.quantity,null,"mass must not be guessed as volume");
+  h.nodes().find(node=>node.type==="choice-select").props.onChange({target:{value:"ml"}});assert.equal(changed.unit,"ml");assert.equal(changed.quantity,null,"mass must not be guessed as volume");
 });
 
 test("optional capsules start empty, omit the empty pill and toggle off; fixed sugar can show six choices", () => {
@@ -577,4 +611,25 @@ test("place capsules preserve enum values, scope defaults, manual overrides and 
   pick("地点范围", "虚拟地点"); assert.equal(values.scope, "virtual");
   assert.equal(h.nodes().some(node => node.type === "input"), false);
   assert.equal(values.city, "成都", "hidden fields are preserved rather than deleted");
+});
+
+test("without the Popover API the same options remain inline and dismiss on outside taps", () => {
+  const effects = [], listeners = {}, field = { contains: node => node === "trigger" };
+  const popup = { dataset: {}, contains: node => node === "option", removeAttribute(name) { assert.equal(name, "popover"); } };
+  const reasons = [];
+  const h = harness("src/components/select-dropdown.tsx", "SelectDropdown", { anchor: { current: field }, onClose: reason => reasons.push(reason) }, {
+    layoutEffect: effect => effects.push(effect),
+    document: { addEventListener: (type, listener) => {listeners[type] = listener;}, removeEventListener: type => delete listeners[type] },
+  });
+  h.render().props.ref(popup);
+  effects[0]();
+  const cleanup = effects[1]();
+  assert.equal(popup.dataset.inlineFallback, "true");
+  listeners.pointerdown({target: "option"});
+  listeners.pointerdown({target: "trigger"});
+  assert.deepEqual(reasons, []);
+  listeners.pointerdown({target: "outside"});
+  assert.deepEqual(reasons, ["outside"]);
+  cleanup();
+  assert.equal(listeners.pointerdown, undefined);
 });

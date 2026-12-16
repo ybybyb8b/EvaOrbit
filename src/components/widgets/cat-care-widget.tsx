@@ -1,4 +1,5 @@
 "use client";
+import { ChoiceSelect } from "@/components/choice-select";
 import { WidgetIcon } from "./widget-icon";
 import { useCallback, useRef, useState } from "react";
 import type { CatsDashboard } from "@/lib/cats-readonly";
@@ -36,7 +37,7 @@ export function CatCareWidgetConfig({ id, initial, onSave }: WidgetConfigProps) 
   if (!resource.data) return <WidgetStatus loading={resource.loading} error={resource.error}/>;
   return <form id="personal-widget-config" onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); onSave({id,type:"cat-care",petId:Number(data.get("pet")),includeHousehold:data.has("household")}); }}><WidgetStatus loading={resource.loading} error={resource.error}/>
     {!resource.data.pets.some(item => item.pet.isActive) && <p>{english ? "Add a cat in Cats first." : "请先在咪子模块添加猫咪。"}</p>}
-    <label className="field"><span>{english ? "Cat" : "猫咪"}</span><select name="pet" required aria-label={english ? "Cat" : "猫咪"} defaultValue={previous?.petId ?? ""}><option value="">{english ? "Choose a cat" : "选择猫咪"}</option>{resource.data?.pets.filter(item => item.pet.isActive).map(({pet}) => <option key={pet.id} value={pet.id}>{pet.name}</option>)}</select></label>
+    <label className="field"><span>{english ? "Cat" : "猫咪"}</span><ChoiceSelect presentation="dropdown" name="pet" required aria-label={english ? "Cat" : "猫咪"} defaultValue={previous?.petId ?? ""}><option value="">{english ? "Choose a cat" : "选择猫咪"}</option>{resource.data?.pets.filter(item => item.pet.isActive).map(({pet}) => <option key={pet.id} value={pet.id}>{pet.name}</option>)}</ChoiceSelect></label>
     <label className={styles.option}><input type="checkbox" name="household" defaultChecked={previous?.includeHousehold ?? false}/><span>{english ? "Include household care" : "同时展示全家护理"}</span></label>
   </form>;
 }

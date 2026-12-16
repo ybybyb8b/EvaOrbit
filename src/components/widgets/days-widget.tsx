@@ -1,4 +1,5 @@
 "use client";
+import { ChoiceSelect } from "@/components/choice-select";
 import { useCallback } from "react";
 import { DotDigits } from "../dot-metric";
 import { importantDateStats, importantDateDisplay, sortImportantDates, type ImportantDate } from "@/lib/important-dates";
@@ -34,7 +35,7 @@ export function DaysWidgetConfig({ id, initial, onSave }: WidgetConfigProps) {
   if (!resource.data) return <WidgetStatus loading={resource.loading} error={resource.error}/>;
   return <form id="personal-widget-config" onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); onSave({ id, type:"days", dateId:Number(data.get("date")), display:data.get("display") === "elapsed" ? "elapsed" : "next" }); }}><WidgetStatus loading={resource.loading} error={resource.error}/>
     {!resource.data.some(item => !item.archived) && <p>{english ? "Add a date in Days first." : "请先在如期模块添加日子。"}</p>}
-    <label className="field"><span>{english ? "Date" : "日子"}</span><select name="date" required aria-label={english ? "Date" : "日子"} defaultValue={previous?.dateId ?? ""}><option value="">{english ? "Choose a date" : "选择具体日子"}</option>{sortImportantDates(resource.data?.filter(item => !item.archived) ?? []).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
-    <label className="field"><span>{english ? "Display" : "展示方式"}</span><select name="display" aria-label={english ? "Display" : "展示方式"} defaultValue={previous?.display ?? "next"}><option value="next">{english ? "Next occurrence" : "距离下一次"}</option><option value="elapsed">{english ? "Since original date" : "从原始日期累计"}</option></select></label>
+    <label className="field"><span>{english ? "Date" : "日子"}</span><ChoiceSelect presentation="dropdown" name="date" required aria-label={english ? "Date" : "日子"} defaultValue={previous?.dateId ?? ""}><option value="">{english ? "Choose a date" : "选择具体日子"}</option>{sortImportantDates(resource.data?.filter(item => !item.archived) ?? []).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</ChoiceSelect></label>
+    <label className="field"><span>{english ? "Display" : "展示方式"}</span><ChoiceSelect presentation="dropdown" name="display" aria-label={english ? "Display" : "展示方式"} defaultValue={previous?.display ?? "next"}><option value="next">{english ? "Next occurrence" : "距离下一次"}</option><option value="elapsed">{english ? "Since original date" : "从原始日期累计"}</option></ChoiceSelect></label>
   </form>;
 }

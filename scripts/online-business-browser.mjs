@@ -64,7 +64,7 @@ try{
  wrong=false;protocol=1;testAccount=true;authenticated=true;lose=true;const count=calls.length;const unknown=await page.evaluate(async account=>{const {trackerPlatform}=await import('/platform.ts');try{await trackerPlatform().businessRequest({accountId:account,email:''},'/api/tasks',{method:'POST',body:'{}'});}catch(error){return error.message;}},account);assert.match(unknown,/result is unknown/);assert.equal(calls.length,count+1,'Lost response is never retried');
  // Frozen legacy queue remains byte-identical.
  const original=await page.evaluate(async account=>{const db=await new Promise(resolve=>{const r=indexedDB.open('eo-tracker-local-v1',1);r.onsuccess=()=>resolve(r.result);});return new Promise(resolve=>{const r=db.transaction('states').objectStore('states').get(account);r.onsuccess=()=>{resolve(r.result);db.close();};});},account);assert.deepEqual(original,legacy);
- page.on('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'Delete Inbox item',exact:true}).click();await page.locator('.inbox-row').waitFor({state:'detached'});assert.equal(items.length,0);
+ await page.getByRole('button',{name:'Delete Inbox item',exact:true}).click();await page.locator('.eo-confirm-modal button[value=confirm]').click();await page.locator('.inbox-row').waitFor({state:'detached'});assert.equal(items.length,0);
  await page.setViewportSize({width:1280,height:900});await page.screenshot({path:path.join(directory,'inbox-online-desktop.png'),fullPage:true});
  // Expired login is an overlay, not a destructive navigation away from the current draft.
  await page.locator('.inbox-capture textarea').fill('Draft preserved through reconnect');authenticated=false;

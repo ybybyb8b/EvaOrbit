@@ -1,4 +1,5 @@
 "use client";
+import { DateTimeInput } from "@/components/date-time-input";
 import {NoteTextarea} from "@/components/note-textarea";
 import {useFormPreview,FormPreviewNotice} from "./form-preview";
 import {ChoiceSelect} from "./choice-select";
@@ -81,13 +82,13 @@ export function MediaFields({draft,setDraft,coverFile,setCoverFile,series,needsC
       </Disclosure>:(draft.seriesChoice||linkingSeries)?seriesFields:null}
       {completed&&(needsCompletion?<div className={`${styles.pair} ${styles.completion}`}>
         <div className="field">
-          <label className="field"><span>Completed date</span><input required type="date" value={draft.watchedDate} onChange={event=>setDraft({...draft,watchedDate:event.target.value})}/></label>
+          <label className="field"><span>Completed date</span><DateTimeInput required type="date" value={draft.watchedDate} onChange={event=>setDraft({...draft,watchedDate:event.target.value})}/></label>
           <MediaQuickDates value={draft.watchedDate} onChange={date=>setDraft({...draft,watchedDate:date})}/>
         </div>
         {rating}
       </div>:rating)}
       <div className={styles.pair}>
-        <label className="field"><span id={statusLabelId}>Status</span><select aria-labelledby={statusLabelId} value={draft.status} onChange={event=>setDraft({...draft,status:event.target.value as MediaStatus})}>{mediaStatuses.map(item=><option value={item.value} key={item.value}>{item.label}</option>)}</select></label>
+        <label className="field"><span id={statusLabelId}>Status</span><ChoiceSelect presentation="dropdown" aria-labelledby={statusLabelId} value={draft.status} onChange={event=>setDraft({...draft,status:event.target.value as MediaStatus})}>{mediaStatuses.map(item=><option value={item.value} key={item.value}>{item.label}</option>)}</ChoiceSelect></label>
         {completed?linkSeries:rating}
       </div>
       {!completed&&linkSeries}

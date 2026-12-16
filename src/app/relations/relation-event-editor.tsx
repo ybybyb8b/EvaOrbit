@@ -338,13 +338,13 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
       <span>{t("Repayment source", "还款来源")}</span>
       {!candidateAdvances ? <button type="button" className={styles.lookup} disabled={loadingAdvances} onClick={() => void loadAdvances(advancePersonId)}>
         {loadingAdvances ? t("Loading…", "正在读取…") : t("Find an outstanding advance", "查找未结清代付")}
-      </button> : candidateAdvances.length ? <select aria-label={t("Repayment source", "还款来源")} value={advanceId ?? ""} onChange={event => {
+      </button> : candidateAdvances.length ? <ChoiceSelect presentation="dropdown" aria-label={t("Repayment source", "还款来源")} value={advanceId ?? ""} onChange={event => {
         const id = Number(event.target.value);
         setAdvanceId(id || undefined);
         setValue(money(candidateAdvances.find(item => item.flow.id === id)?.outstanding ?? null));
       }}><option value="">{t("Standalone repayment", "独立还款")}</option>
         {candidateAdvances.map(({ flow, event, outstanding }) => <option key={flow.id} value={flow.id}>{event.title} · ¥{money(outstanding)}</option>)}
-      </select> : <small>{t("No outstanding advance. Record a standalone repayment below.", "暂无未结清代付，可在下方独立记录还款。")}</small>}
+      </ChoiceSelect> : <small>{t("No outstanding advance. Record a standalone repayment below.", "暂无未结清代付，可在下方独立记录还款。")}</small>}
       {advanceError && <ErrorNotice>{advanceError}</ErrorNotice>}
     </div>}
     {selectedAdvance && <div className={styles.summary}>

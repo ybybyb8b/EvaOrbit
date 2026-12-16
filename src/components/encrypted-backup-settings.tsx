@@ -12,6 +12,7 @@ export function EncryptedBackupSettings(){
  const {english}=useLocale(),t=(zh:string,en:string)=>english?en:zh;
  const [password,setPassword]=useState(""),[confirm,setConfirm]=useState(""),[phone,setPhone]=useState<File[]>([]),[selected,setSelected]=useState<File|null>(null);
  const [preview,setPreview]=useState<BrowserBackupPreview|null>(null),[error,setError]=useState(""),[progress,setProgress]=useState(""),[busy,setBusy]=useState(false),[last,setLast]=useState<string|null>(null),[ready,setReady]=useState(false);
+ const [generatedPhone,setGeneratedPhone]=useState<File[]|null>(null);
  const abort=useRef<AbortController|null>(null),generated=useRef<Awaited<ReturnType<typeof createBrowserBackup>>|null>(null),url=useRef<string|null>(null);
  const label=(value:string)=>{
   if(english)return value;
@@ -28,7 +29,7 @@ export function EncryptedBackupSettings(){
    const onProgress=(stage:string,bytes:number)=>setProgress(`${stage==="business.zip"?t("下载云端记录与原图","Downloading records & images"):stage==="verify"?t("验证文件","Verifying file"):t("加密写入","Encrypting file")} · ${(bytes/1024/1024).toFixed(1)} MiB`);
    if(create){
     if(url.current){URL.revokeObjectURL(url.current);url.current=null;}await generated.current?.dispose();generated.current=null;setReady(false);
-    const result=await createBrowserBackup(password,phone,abort.current.signal,onProgress);generated.current=result;setPreview(result.preview);setReady(true);
+    const result=await createBrowserBackup(password,phone,abort.current.signal,onProgress);generated.current=result;setGeneratedPhone(phone);setPreview(result.preview);setReady(true);
     const time=new Date().toISOString();try{localStorage.setItem(LAST,time);}catch{/* Optional device history. */}setLast(time);
    }else setPreview(await inspectBrowserBackup(selected!,password,abort.current.signal,onProgress));
   }catch(caught){setError(caught instanceof Error?caught.message:t("备份操作失败","Backup operation failed"));}
@@ -41,15 +42,16 @@ export function EncryptedBackupSettings(){
    <label className="field"><span>{t("确认密码（创建时）","Confirm password (creating)")}</span><input type="password" autoComplete="new-password" value={confirm} disabled={busy} onChange={e=>setConfirm(e.target.value)}/></label>
    <p>{t("密码遗失将无法恢复。请单独保管密码。","A lost password cannot be recovered. Keep it separately.")}</p>
    <Disclosure title={t("纳入手机导出资料","Include phone exports")}>
-    <FileSelectField label={t("选择手机汇总或 Tracker / Parlor 导出","Select phone bundle or Tracker / Parlor exports")} files={phone} multiple accept=".json" disabled={busy} onSelect={setPhone}/>
+    <FileSelectField label={t("选择手机汇总或 Tracker / Parlor 导出","Select phone bundle or Tracker / Parlor exports")} files={phone} multiple accept=".json" disabled={busy} onSelect={files=>{setPhone(files);setError("");}}/>
     <p>{t("合并后只保管最终 .eobak 文件。未纳入的手机资料会列为缺失。","Keep the final .eobak file after combining. Missing phone parts are listed.")}</p>
    </Disclosure>
    <button type="button" className="button primary" disabled={busy} onClick={()=>void run(true)}>{t("创建加密备份","Create encrypted backup")}</button>
    {ready&&<button type="button" className="button secondary" onClick={save}>{t("保存备份文件","Save backup file")}</button>}
+   {ready&&generatedPhone!==phone&&<p role="status">{t("手机资料选择已更改；已生成的备份仍是上一次的内容。","Phone exports changed. The saved backup still contains the previous selection.")}</p>}
    {last&&<p>{t("最近生成并校验：","Last generated and verified: ")}{new Date(last).toLocaleString()}</p>}
   </SettingsSection>
   <SettingsSection title={t("验证与恢复预览","Verify & preview recovery")}>
-   <FileSelectField label={t("选择备份文件","Select backup file")} files={selected?[selected]:[]} accept=".eobak,.age" disabled={busy} onSelect={files=>{setSelected(files[0]);setPreview(null);}}/>
+   <FileSelectField label={t("选择备份文件","Select backup file")} files={selected?[selected]:[]} accept=".eobak,.age" disabled={busy} onSelect={files=>{setSelected(files[0]??null);setPreview(null);setError("");}}/>
    <button type="button" className="button secondary" disabled={busy||!selected||!password} onClick={()=>void run(false)}>{t("验证并预览","Verify & preview")}</button>
    {busy&&<><p role="status">{progress||t("正在处理…","Working…")}</p><button type="button" className="button secondary" onClick={()=>abort.current?.abort()}>{t("取消","Cancel")}</button></>}
    {error&&<ErrorNotice>{error}</ErrorNotice>}

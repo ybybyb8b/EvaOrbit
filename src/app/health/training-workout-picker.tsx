@@ -1,5 +1,6 @@
 "use client";
 
+import {DateTimeInput} from "@/components/date-time-input";
 import { useEffect, useId, useState } from "react";
 import { Disclosure } from "@/components/disclosure";
 import { compactDateTimeValue } from "@/components/date-time-field";
@@ -53,7 +54,7 @@ export function TrainingWorkoutPicker({ initialDate, initialLogs, selected, onCh
 
   const title = t("Link Apple Health workouts", "关联 Apple 健康运动");
   const fields = open && <div id={fieldsId} className={styles.workoutFields}>
-      <label className="field"><span>{t("Workout date", "运动日期")}</span><input type="date" value={date} disabled={disabled} onChange={event => setDateOverride(event.target.value)} /></label>
+      <label className="field"><span>{t("Workout date", "运动日期")}</span><DateTimeInput type="date" shortcuts value={date} disabled={disabled} onChange={event => setDateOverride(event.target.value)} /></label>
       <div className={styles.workoutSelection}>
         <span role="status">{summary}</span>
         {selected.length > 0 && <button className="text-button" type="button" disabled={disabled} onClick={() => onChange([])}>{t("Clear selection", "清除选择")}</button>}

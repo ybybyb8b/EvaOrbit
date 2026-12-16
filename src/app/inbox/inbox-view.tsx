@@ -1,4 +1,5 @@
 "use client";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import {useBusinessRequest} from "@/components/business-request-context";
 import { PageLoading } from "@/components/page-loading";
 import { useRememberedState } from "@/components/use-remembered-state";
@@ -47,7 +48,7 @@ export function InboxView() {
   }
   async function remove(id:number){
     if(readonly)return;
-    if(!confirm(english?"Delete this temporary record?":"删掉这条临时记录？"))return;
+    if(!(await confirmDestructive(english?"Delete this temporary record?":"删掉这条临时记录？")))return;
     try{const response=await businessFetch(`/api/inbox/${id}`,{method:"DELETE"});if(!response.ok)throw new Error(await responseError(response,"Could not delete Inbox item."));await load();showActionToast(english?"Inbox item deleted":"Inbox 记录已删除","deleted");}
     catch(reason){setError(reason instanceof Error?reason.message:"Could not delete Inbox item.");}
   }

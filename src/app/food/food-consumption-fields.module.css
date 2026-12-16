@@ -34,7 +34,7 @@
 }
 :global(html[data-mode="dark"]) .amount:global(.field) { background: var(--surface-canvas); }
 .amount:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-.amount:global(.field) > input, .amount:global(.field) > select {
+.amount:global(.field) > input {
   appearance: none;
   min-height: 44px;
   border: 0;
@@ -45,7 +45,9 @@
 .amount:global(.field) > input:focus { box-shadow: none; }
 .amount > input::-webkit-inner-spin-button { appearance: none; }
 .amount > small { font-size: 12px; padding-inline-end: 8px; white-space: nowrap; }
-.amount:global(.field) > select { width: 44px; flex: 0 0 44px; text-align: center; font-size: 12px; cursor: pointer; padding-inline-end: 13px; background-size: 9px; background-position: right 5px center; }
+.amount > :global(.choice-select-control) { flex: 0 0 46px; width: 46px; }
+.amount :global(.searchable-select summary) { padding: 0 4px; gap: 2px; background: transparent; font-size: 12px; }
+.amount :global(.searchable-select summary > .icon) { inline-size: 11px; block-size: 11px; flex-basis: 11px; }
 .result { grid-column: 3; font-size: 12px; line-height: 1.4; text-align: end; color: var(--text-secondary); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .result[data-calculated="true"] { color: var(--text-primary); }
 .remove { grid-column: 4; display: grid; place-items: center; color: var(--text-secondary); border-radius: 50%; }

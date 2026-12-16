@@ -1,5 +1,6 @@
 "use client";
 
+import { ChoiceSelect } from "@/components/choice-select";
 import { useState, useSyncExternalStore } from "react";
 import { ErrorNotice } from "./error-notice";
 import { showActionToast } from "./action-toast";
@@ -69,16 +70,16 @@ export function ThemeFontSettings({ theme, english, defaults }: { theme: DesignT
       </div>
       {profile.customHome && <div className={styles.homeFields}>
         <label className="field"><span>{chineseLabel}</span>
-          <select value={profile.home?.chineseFont ?? ""} onChange={event => save({ ...profile, home: { ...profile.home, chineseFont: (event.target.value || undefined) as ChineseFont | undefined } })}>
+          <ChoiceSelect presentation="dropdown" value={profile.home?.chineseFont ?? ""} onChange={event => save({ ...profile, home: { ...profile.home, chineseFont: (event.target.value || undefined) as ChineseFont | undefined } })}>
             <option value="">{follow}</option>
             {CHINESE_FONTS.map(value => <option value={value} key={value}>{chineseNames[value]}</option>)}
-          </select>
+          </ChoiceSelect>
         </label>
         <label className="field"><span>{englishLabel}</span>
-          <select value={profile.home?.englishFont ?? ""} onChange={event => save({ ...profile, home: { ...profile.home, englishFont: (event.target.value || undefined) as EnglishFont | undefined } })}>
+          <ChoiceSelect presentation="dropdown" value={profile.home?.englishFont ?? ""} onChange={event => save({ ...profile, home: { ...profile.home, englishFont: (event.target.value || undefined) as EnglishFont | undefined } })}>
             <option value="">{follow}</option>
             {ENGLISH_FONTS.map(value => <option value={value} key={value}>{englishNames[value]}</option>)}
-          </select>
+          </ChoiceSelect>
         </label>
       </div>}
     </div>

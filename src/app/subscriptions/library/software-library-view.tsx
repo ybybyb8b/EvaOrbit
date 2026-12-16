@@ -1,4 +1,6 @@
 "use client";
+import { DateTimeInput } from "@/components/date-time-input";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import {PageTitle,PageNavigationActions} from "@/components/page-navigation-heading";
 import {NoteTextarea} from "@/components/note-textarea";
 
@@ -86,7 +88,7 @@ export function SoftwareLibraryView({ initial }: { initial: LibraryEntry[] }) {
     finally { setBusy(false); }
   }
   async function remove() {
-    if (previewOnly || !selected || busy || !window.confirm(t(`Remove “${selected.name}” from your library?`, `从软件库移除「${selected.name}」？`))) return;
+    if (previewOnly || !selected || busy || !(await confirmDestructive(t(`Remove “${selected.name}” from your library?`, `从软件库移除「${selected.name}」？`), "remove"))) return;
     setBusy(true); setError("");
     try {
       const response = await businessFetch(`/api/subscriptions/library/${selected.id}`, { method: "DELETE" });
@@ -182,7 +184,7 @@ export function SoftwareLibraryView({ initial }: { initial: LibraryEntry[] }) {
         <label className="field"><span>{t("Currency","币种")}</span><input maxLength={3} pattern="[A-Za-z]{3}" autoCapitalize="characters" spellCheck={false} required={Boolean(purchaseAmount.trim())} value={editing.purchaseCurrency??"CNY"} onChange={event=>setEditing({...editing,purchaseCurrency:event.target.value.toUpperCase()})}/></label>
       </div>
       <div className={styles.editorRow}>
-        <label className="field"><span>{t("Acquired on · optional", "获取日期 · 选填")}</span><input type="date" value={editing.acquiredOn ?? ""} onChange={event => setEditing({ ...editing, acquiredOn: event.target.value || null })} /></label>
+        <label className="field"><span>{t("Acquired on · optional", "获取日期 · 选填")}</span><DateTimeInput type="date" value={editing.acquiredOn ?? ""} onChange={event => setEditing({ ...editing, acquiredOn: event.target.value || null })} /></label>
         <div className="field"><span>{t("Category · optional", "分类 · 选填")}</span><SuggestedInput aria-label={t("Category · optional","分类 · 选填")} maxLength={24} value={categoryLabel(editing.category)} suggestions={categorySuggestions} suggestionLabel={t("Recommended categories","推荐分类")} recommendationStyle="list" onValueChange={value=>setEditing(current=>current?{...current,category:categories.find(category=>categoryLabel(category)===value)??Object.keys(categoryNames).find(category=>categoryLabel(category)===value)??value}:current)} /></div>
       </div>
       <label className="field wide"><span>{t("Notes · optional", "备注 · 选填")}</span><NoteTextarea maxLength={2000} placeholder={t("Where you got it, which account, what to remember…", "领取来源、账号提示，或以后想记得的事…")} value={editing.notes} onChange={event => setEditing({ ...editing, notes: event.target.value })} /></label>

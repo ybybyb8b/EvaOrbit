@@ -19,7 +19,7 @@
   gap: 10px;
 }
 
-.reminderDateTime input, .editor input[type="date"] { width: 100%; min-width: 0; }
+.reminderDateTime :global([data-date-time-input]), .editor :global([data-date-time-input="date"]) { width: 100%; min-width: 0; }
 
 .shortcuts { display: flex; flex-wrap: wrap; gap: 6px; }
 .shortcuts button {

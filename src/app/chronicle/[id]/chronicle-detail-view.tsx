@@ -1,4 +1,5 @@
 "use client";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import {useBusinessRequest} from "@/components/business-request-context";
 import { ErrorNotice } from "@/components/error-notice";
 import { responseError } from "@/lib/response-error";
@@ -64,7 +65,7 @@ export function ChronicleDetailContent({initial,onDeleted}:{initial:ChronicleEnt
 
   async function remove() {
     if(readonly)return;
-    if (!window.confirm(`Delete “${entry.title}”? This cannot be undone.`)) return;
+    if (!(await confirmDestructive(`Delete “${entry.title}”? This cannot be undone.`))) return;
     setBusy(true); setError("");
     try {
       const response = await businessFetch(`/api/chronicle/${entry.id}`, { method: "DELETE" });

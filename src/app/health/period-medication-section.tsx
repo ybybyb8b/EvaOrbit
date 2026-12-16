@@ -1,4 +1,6 @@
 "use client";
+import {DateTimeInput} from "@/components/date-time-input";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import {NoteTextarea} from "@/components/note-textarea";
 import { Droplet, Pill, Plus } from "reicon-react";
 import { Disclosure } from "@/components/disclosure";
@@ -85,7 +87,7 @@ export function PeriodMedicationSection({ initialPeriods, initialFlows, initialP
   async function saved(text: string) { setOpen(null); setEditingFlow(undefined); setEditingDose(undefined); setEditingPreset(undefined); setMessage(text); setError(""); await reload(); }
   async function remove(kind: "flow" | "dose" | "preset", id: number) {
     if(preview)return;
-    if (!confirm(english ? kind === "preset" ? "Archive this medication preset?" : "Delete this record?" : kind === "preset" ? "归档这个药物配置？" : "删除这条记录？")) return;
+    if (!(await confirmDestructive(english ? kind === "preset" ? "Archive this medication preset?" : "Delete this record?" : kind === "preset" ? "归档这个药物配置？" : "删除这条记录？", kind === "preset" ? "archive" : "delete"))) return;
     setError("");
     try { const base = kind === "flow" ? "menstrual-flow" : kind === "dose" ? "medication-doses" : "medications"; const response = await read(`/api/health/${base}/${id}`, { method: "DELETE" }); if (!response.ok) throw new Error(apiErrorMessage(await response.json().catch(() => null), "Could not remove this record")); if (kind === "flow") void flushPendingMenstrualFlowToHealthKit(); await saved(english ? kind === "preset" ? "Medication archived" : "Record deleted" : kind === "preset" ? "药物配置已归档" : "记录已删除"); } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
   }
@@ -139,7 +141,7 @@ function PeriodEditor({ record, ending = false, onClose, onSaved }: { record: Me
   const { english } = useLocale();
   const [startedOn, setStartedOn] = useState(record.startedOn), [endedOn, setEndedOn] = useState(record.endedOn ?? (ending ? currentLocalDate() : "")), [notes, setNotes] = useState(record.notes), [saving, setSaving] = useState(false), [error, setError] = useState("");
   async function submit(event: React.FormEvent) { event.preventDefault(); if(preview)return; setSaving(true); setError(""); try { await jsonRequest(read,`/api/health/periods/${record.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ startedOn, endedOn: endedOn || null, notes }) }); await onSaved(); } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally { setSaving(false); } }
-  return <FormSheet title={ending ? (english ? "End period" : "结束经期") : (english ? "Edit period" : "编辑经期")} onClose={onClose} formId="period-form" submitLabel={english ? "Save" : "保存"} busy={saving} submitDisabled={preview}><form id="period-form" className="weight-settings-form health-editor-form" onSubmit={submit}>{preview&&<FormPreviewNotice/>}<label className="field"><span>{english ? "Start date" : "开始日期"}</span><input required type="date" value={startedOn} onChange={(event) => setStartedOn(event.target.value)} /></label><label className="field"><span>{english ? "End date (last day of bleeding)" : "结束日期（最后有经量的一天）"}</span><input type="date" required={ending} min={startedOn} value={endedOn} onChange={(event) => setEndedOn(event.target.value)} /><small>{english ? "Leave blank if the period is still ongoing." : "仍在经期中可留空。"}</small></label><label className="field"><span>{english ? "Notes (optional)" : "备注（可选）"}</span><NoteTextarea value={notes} onChange={(event) => setNotes(event.target.value)} /></label>{error && <ErrorNotice>{error}</ErrorNotice>}</form></FormSheet>;
+  return <FormSheet title={ending ? (english ? "End period" : "结束经期") : (english ? "Edit period" : "编辑经期")} onClose={onClose} formId="period-form" submitLabel={english ? "Save" : "保存"} busy={saving} submitDisabled={preview}><form id="period-form" className="weight-settings-form health-editor-form" onSubmit={submit}>{preview&&<FormPreviewNotice/>}<label className="field"><span>{english ? "Start date" : "开始日期"}</span><DateTimeInput required type="date" value={startedOn} onChange={(event) => setStartedOn(event.target.value)} /></label><label className="field"><span>{english ? "End date (last day of bleeding)" : "结束日期（最后有经量的一天）"}</span><DateTimeInput type="date" required={ending} min={startedOn} value={endedOn} onChange={(event) => setEndedOn(event.target.value)} /><small>{english ? "Leave blank if the period is still ongoing." : "仍在经期中可留空。"}</small></label><label className="field"><span>{english ? "Notes (optional)" : "备注（可选）"}</span><NoteTextarea value={notes} onChange={(event) => setNotes(event.target.value)} /></label>{error && <ErrorNotice>{error}</ErrorNotice>}</form></FormSheet>;
 }
 
 export function PeriodFlowEditor({ initialDate, periods, record, onClose, onSaved }: { initialDate: string; periods: MenstrualPeriod[]; record?: MenstrualFlowRecord; onClose: () => void; onSaved: Saved }) {
@@ -223,11 +225,11 @@ export function MedicationDoseEditor({ initialDate, periods, presets, record, on
       <div className="date-time-field date-time-inline">
         <label className="field">
           <span>{english ? "Taken date" : "服药日期"}</span>
-          <input required type="date" value={when.date} onChange={event => setWhen({ ...when, date: event.target.value })} />
+          <DateTimeInput required type="date" value={when.date} onChange={event => setWhen({ ...when, date: event.target.value })} />
         </label>
         <div className="field medication-dose-time">
           <label htmlFor="medication-dose-time">{english ? "Taken time" : "服药时间"}</label>
-          <input id="medication-dose-time" required type="time" value={when.time} onChange={event => setWhen({ ...when, time: event.target.value })} />
+          <DateTimeInput id="medication-dose-time" required type="time" value={when.time} onChange={event => setWhen({ ...when, time: event.target.value })} />
           {!record && when.date === today && <button type="button" data-form-change className="text-button" onClick={() => setWhen({ ...when, time: new Date().toTimeString().slice(0, 5) })}>
             {english ? "Now" : "现在"}
           </button>}

@@ -1,4 +1,6 @@
 "use client";
+import { DateTimeInput } from "@/components/date-time-input";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import { ErrorNotice } from "@/components/error-notice";
 import { responseError } from "@/lib/response-error";
 import { useServerDataState } from "@/components/use-data-refresh";
@@ -116,7 +118,7 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
 
   async function removeViewing(viewing: MediaViewing) {
     if (preview||busy||viewing.viewingNumber === 1) return;
-    if (!window.confirm(`Delete ${viewingLabel(viewing).toLowerCase()} on ${viewing.watchedDate}?`)) return;
+    if (!(await confirmDestructive(`Delete ${viewingLabel(viewing).toLowerCase()} on ${viewing.watchedDate}?`))) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const response = await read(`/api/media/${detail.id}/viewings/${viewing.id}`, { method: "DELETE" });
@@ -130,7 +132,7 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
 
   async function removeMedia() {
     if(preview||busy)return;
-    if (!window.confirm(`Delete “${getMediaDisplayTitle(detail).primary}”? This cannot be undone.`)) return;
+    if (!(await confirmDestructive(`Delete “${getMediaDisplayTitle(detail).primary}”? This cannot be undone.`))) return;
     setBusy(true); setError("");
     try {
       const response = await read(`/api/media/${detail.id}`, { method: "DELETE" });
@@ -174,7 +176,7 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
         <div className={styles.dateRow}>
           <label className="field">
             <span>{t("Viewing date", "观看日期")}</span>
-            <input required type="date" value={viewingEditor.date} onChange={event => setViewingDate(event.target.value)}/>
+            <DateTimeInput required type="date" value={viewingEditor.date} onChange={event => setViewingDate(event.target.value)}/>
           </label>
           <MediaQuickDates value={viewingEditor.date} onChange={setViewingDate}/>
         </div>

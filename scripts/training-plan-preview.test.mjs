@@ -42,6 +42,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
     if (name === "./training-history") return { TrainingHistory:"training-history" };
     if (name === "./training-session-detail") return { TrainingSessionDetail:"training-session-detail" };
     if (name.endsWith("form-sheet")) return {FormSheet:"form-sheet"};
+    if (name.endsWith("destructive-confirmation")) return { confirmAction: async (message, action) => { assert.equal(action, "switchDay"); confirmations.push(message); return confirmSwitch; } };
     if (name.endsWith("disclosure")) return {Disclosure:"disclosure"};
     if (name.endsWith("icons")) return { Icon: "icon" };
     if (name.endsWith("date-time-field")) return { compactDateTimeValue: () => "" };
@@ -61,7 +62,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
       trainingBodyPartLabels: Object.fromEntries(["手臂", "核心", "腿", "背", "全身"].map(part => [part, { en: part, zh: part }])),
     };
     throw new Error(name);
-  }, loaded, { confirm: message => { confirmations.push(message); return confirmSwitch; } }, async (url, options) => {
+  }, loaded, {}, async (url, options) => {
     requests.push({ url, ...options });
     const payload = JSON.parse(options.body);
     return { ok: true, json: async () => ({ ...plan, currentDayId: payload.currentDayId, version: 2 }) };

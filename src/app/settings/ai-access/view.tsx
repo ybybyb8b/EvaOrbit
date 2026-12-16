@@ -1,5 +1,6 @@
 "use client";
 
+import { DateTimeInput } from "@/components/date-time-input";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -172,7 +173,7 @@ function Editor({ connection, permissions, projects, trackers, onSaved, onHistor
       <Disclosure className={styles.disclosure} title="连接名称与有效期">
         <div className={styles.advancedGrid}>
           <label className="field"><span>显示名称</span><input value={name} maxLength={100} required disabled={pending} onChange={(event) => setName(event.target.value)} /></label>
-          <label className="field"><span>有效至（可留空）</span><input type="date" value={expires} disabled={pending} onChange={(event) => setExpires(event.target.value)} /></label>
+          <label className="field"><span>有效至（可留空）</span><DateTimeInput type="date" value={expires} disabled={pending} onChange={(event) => setExpires(event.target.value)} /></label>
         </div>
         <small className={styles.quiet}>到期日按 EvaOrbit 时间计算。清空日期可设为长期授权。</small>
       </Disclosure>

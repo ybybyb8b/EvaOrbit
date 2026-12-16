@@ -82,8 +82,7 @@
 .editor summary { cursor:pointer;padding-block:10px; }
 .datePhotoRow { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px; }
 .datePhotoRow > :only-child { grid-column:1/-1; }
-.datePhotoRow input[type="date"] { min-height:48px; }
-:global(html[data-mode="dark"]) .datePhotoRow input[type="date"] { color-scheme:dark; }
+.datePhotoRow:has(> :only-child) [data-date-trigger] { grid-column:1/-1; }
 .datePhotoRow .upload { padding-inline:12px;font-size:.875rem; }
 .datePhotoRow:has(+ .photoThumbs) { margin-bottom:-10px; }
 .photoThumbs { display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none; }

@@ -10,7 +10,10 @@ function fixture(mobile = true) {
     dataset = {};
     style = { setProperty() {} };
     inert = false;
+    tabIndex = 0;
+    getAttribute() { return null; }
     hasAttribute() { return false; }
+    closest() { return null; }
     contains(node) { return node === this; }
     getClientRects() { return [{}]; }
     focus(options) { assert.equal(options.preventScroll, true); doc.activeElement = this; focusCount++; }
@@ -42,7 +45,7 @@ function fixture(mobile = true) {
   const require = name => name === "react" ? react : name === "react/jsx-runtime" ? { jsx, jsxs: jsx } : name === "react-dom" ? { createPortal: node => node } : name.includes("locale-controller") ? { useLocale: () => ({ language: "zh-CN" }) } : name.includes("ui-copy") ? { translateUiCopy: value => value } : { SheetSuggestionTarget: { Provider: "provider" } };
   const loaded = {};
   const code = ts.transpileModule(readFileSync("src/components/form-sheet.tsx", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  new Function("require", "exports", "window", "document", "HTMLElement", "HTMLInputElement", "Element", "getComputedStyle", code)(require, loaded, win, doc, Element, Element, Element, () => ({ scrollPaddingTop: "20px", scrollPaddingBottom: "60px" }));
+  new Function("require", "exports", "window", "document", "HTMLElement", "HTMLInputElement", "Element", "getComputedStyle", code)(require, loaded, win, doc, Element, Element, Element, () => ({ scrollPaddingTop: "20px", scrollPaddingBottom: "60px", visibility: "visible" }));
   function nodes(node = tree) { return !node || typeof node !== "object" ? [] : Array.isArray(node) ? node.flatMap(child => nodes(child ?? null)) : [node, ...nodes(node.props?.children ?? null)]; }
   function render() {
     cursor = 0; tree = loaded.FormSheet({ title: "新增店铺", onClose() {}, children: null });
@@ -119,5 +122,30 @@ test("keyboard viewport changes recheck the focused field after sheet layout", (
   f.win.visualViewport = undefined;
   f.win.dispatchEvent(new Event("resize"));
   assert.equal(f.layer.dataset.keyboardOpen, "false");
+  f.unmount();
+});
+
+
+test("top-layer search focus does not move the sheet body below it", () => {
+  const f = fixture();
+  f.field.closest = selector => selector === ".eo-select-dropdown:not([data-inline-fallback])" ? {} : null;
+  f.loaded.scrollFormSheetField(f.body, f.field);
+  assert.equal(f.body.scrollTop, 100);
+});
+
+test("Tab skips controls inside collapsed and inert form sections", () => {
+  const f=fixture();
+  f.render(); f.frame(); f.frame(); f.frame();
+  const trigger = new f.field.constructor(), folded = new f.field.constructor(), next = new f.field.constructor();
+  folded.closest = () => folded;
+  folded.focus = () => assert.fail("cannot focus a control inside a collapsed section");
+  trigger.focus = () => { f.doc.activeElement = trigger; };
+  next.focus = () => { f.doc.activeElement = next; };
+  f.dialog.querySelectorAll = () => [trigger, folded, next];
+  f.doc.activeElement = trigger;
+  const event = Object.assign(new Event("keydown", { cancelable: true }), { key: "Tab", shiftKey: false });
+  f.win.dispatchEvent(event);
+  assert.equal(f.doc.activeElement, next);
+  assert.equal(event.defaultPrevented, true);
   f.unmount();
 });

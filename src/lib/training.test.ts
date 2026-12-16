@@ -76,7 +76,7 @@ test("Health overview links to daily energy and training while retaining CRUD", 
   assert.match(energy, /maximumFractionDigits:\s*0/);
   assert.match(energy, /formatKcalNumber\(value\)/);
   assert.doesNotMatch(energy, /daily-energy-summary|daily-energy-date-row/);
-  assert.match(energy, /editing && <form[\s\S]*type="date"/);
+  assert.match(energy, /editing && <form[\s\S]*<DateTimeInput type="date"/);
   assert.match(collection, /export async function GET/);
   assert.match(collection, /export async function POST/);
   assert.match(item, /export async function PATCH/);
