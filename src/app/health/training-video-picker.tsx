@@ -18,7 +18,7 @@ export function trainingVideoAreaLabel(part:TrainingBodyPart,english:boolean) {
 function filterSelect(label:string,value:string,change:(value:string)=>void,options:string[][],className="") {
   return <label className={styles.filterControl+" "+className} data-active={value!=="*"}>
     <span className="sr-only">{label}</span>
-    <ChoiceSelect presentation="dropdown" value={value} onChange={event=>change(event.target.value)}>{options.map(([key,name])=><option value={key} key={key}>{name}</option>)}</ChoiceSelect>
+    <ChoiceSelect aria-label={label} presentation="dropdown" value={value} onChange={event=>change(event.target.value)}>{options.map(([key,name])=><option value={key} key={key}>{name}</option>)}</ChoiceSelect>
   </label>;
 }
 
