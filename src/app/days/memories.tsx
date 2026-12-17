@@ -173,7 +173,7 @@ export function Timeline({item,local,onBack}:{item:ImportantDate;local:boolean;o
         !rows.length&&<p>{english?"No memories":"暂无回忆"}</p>}
     </div>
     {wallAutoLoad&&more&&<div ref={wallTail} className={styles.wallTail} aria-hidden="true"/>}
-    {editing&&<MemoryEditor eventId={item.id} entry={editing==="new"?undefined:editing} initialDate={editing==="new"?dateInEvaOrbit():editing.date} onClose={()=>setEditing(undefined)}/>}
+    {editing&&<MemoryEditor eventId={item.id} eventTitle={item.title} entry={editing==="new"?undefined:editing} initialDate={editing==="new"?dateInEvaOrbit():editing.date} onClose={()=>setEditing(undefined)}/>}
     {excerpt&&<FormSheet className={`centered-modal ${styles.memoryReader}`} closeIcon={<Icon name="close"/>}
       title={excerptTitle} dirty={false} onClose={()=>setExcerpt(undefined)}>
       <div className={styles.excerptRead}>{memorySourcePassages(excerpt).map((passage,index)=><p className="user-content" key={index}>{passage}</p>)}</div>

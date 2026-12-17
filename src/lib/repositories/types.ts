@@ -68,7 +68,7 @@ export type AiProviderInput = { name: string; providerType: string; baseUrl: str
 export type AiModelConfigInput = { modelId: string; displayName: string; enabled: boolean; isDefault: boolean; capabilities: Record<string, unknown> };
 
 export type NewInboxItem = Pick<InboxItem, "content" | "source">;
-export type NewFoodLog = Omit<FoodLog, "originalOccurredAt" | "originalHasExplicitTime" | "calendarMeal" | "id" | "createdAt" | "updatedAt" | "foodPlaceName" | "foodPlaceBranch" | "foodPlaceCity" | "foodPlaceLocation" | "foodDishName" | "foodDishes" | "foodPlaceIds" | "foodPlaces">;
+export type NewFoodLog = Omit<FoodLog, "mealDrink" | "originalOccurredAt" | "originalHasExplicitTime" | "calendarMeal" | "id" | "createdAt" | "updatedAt" | "foodPlaceName" | "foodPlaceBranch" | "foodPlaceCity" | "foodPlaceLocation" | "foodDishName" | "foodDishes" | "foodPlaceIds" | "foodPlaces">;
 export type NewFoodLibraryItem = Omit<FoodLibraryItem, "id" | "archivedAt" | "updatedAt">;
 export type FoodLibrarySearchOptions = { foodPlaceId?: number; name?: string; category?: FoodLibraryItem["category"]; limit?: number };
 export type FoodLibraryRemoval = { id: number; action: "deleted" | "archived" };
@@ -286,7 +286,7 @@ export interface EvaOrbitRepository {
 
   listFoodLogs(input?: { date?: string; query?: string; mealType?: string; from?: string; to?: string; foodPlaceId?: number; foodDishId?: number; limit?: number }): Promise<FoodLog[]>;
   getFoodLog(id: number): Promise<FoodLog | null>;
-  createFoodLog(input: NewFoodLog): Promise<FoodLog>;
+  createFoodLog(input: NewFoodLog, drink?: NewDrinkLog): Promise<FoodLog>;
   updateFoodLog(id: number, input: Record<string, unknown>): Promise<FoodLog | null>;
   deleteFoodLog(id: number): Promise<boolean>;
   searchFoodLibrary(query?: string, brand?: string, options?: FoodLibrarySearchOptions): Promise<FoodLibraryItem[]>;

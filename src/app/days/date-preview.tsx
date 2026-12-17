@@ -52,6 +52,6 @@ export function DatePreview({item,rect,today,onClose,onEdit,onMemories,local=fal
       {item.note&&<p className={`${styles.previewNote} user-content`}>{item.note}</p>}
     </div>
   </FormSheet>
-  {addingMemory&&<MemoryEditor key={item.id} eventId={item.id} initialDate={today} onClose={()=>setAddingMemory(false)}/>}
+  {addingMemory&&<MemoryEditor key={item.id} eventId={item.id} eventTitle={item.title} initialDate={today} onClose={()=>setAddingMemory(false)}/>}
   </>;
 }

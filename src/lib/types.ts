@@ -439,7 +439,9 @@ export type FoodScene = "home" | "delivery" | "restaurant" | "packaged_food" | "
 export const TASTE_RATINGS = ["love", "good", "neutral", "dislike"] as const;
 export type TasteRating = typeof TASTE_RATINGS[number];
 export type EstimateConfidence = "high" | "medium" | "low";
+export type MealDrink = { id: number; name: string; consumedVolumeMl: number | null; estimatedKcal: number | null };
 export interface FoodLog {
+  mealDrink?: MealDrink | null;
   consumedWeightG?: number | null;
   originalOccurredAt?: string;
   originalHasExplicitTime?: boolean;
@@ -537,6 +539,8 @@ export type FoodReferenceType = "per_100g" | "per_100ml" | "per_serving";
 export type FoodQuantityUnit = "g" | "ml" | "serving";
 export type FoodNutritionReference = Pick<FoodLibraryItem, "referenceType" | "referenceEnergyKj" | "referenceKcal" | "servingWeight" | "servingKcal">;
 export interface FoodConsumption {
+  /** Entry-form hint, not part of a saved nutrition snapshot. */
+  packaged?: boolean;
   foodLibraryId: number;
   quantity: number | null;
   unit: FoodQuantityUnit;

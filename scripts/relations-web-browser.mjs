@@ -69,7 +69,9 @@ try{
   const [pending]=await (await page.request.get('/api/relations/events?pendingGifts=true')).json();
   assert.equal(pending.title,'Birthday notebook');assert.equal(pending.giftDayId,dayId);assert.ok(pending.giftOccasionOn);assert.ok(pending.giftPurchasedOn);assert.equal(pending.giftSentOn,null);
   if(polish){
-   assert.deepEqual(await page.locator('.relation-section h2').allTextContents(),['Gifts','Timeline','Notes']);
+   assert.deepEqual(await page.locator('.relation-section h2').allTextContents(),['Pending gifts','Timeline','Notes']);
+   assert.equal(await page.getByRole('region',{name:'Pending gifts'}).getByRole('heading',{name:'Birthday notebook',exact:true}).count(),1);
+   assert.equal(await page.locator('#person-timeline').getByRole('heading',{name:'Birthday notebook',exact:true}).count(),0);
    assert.equal(await page.locator('header.relation-profile-head').getByRole('link',{name:/Gregorian 12\/24 · Lunar/}).count(),1);
    assert(await page.locator('header.relation-profile-head').getByText('Ali',{exact:true}).isVisible());
    const advances=page.getByRole('button',{name:/Open advances/});await advances.click();
@@ -93,6 +95,18 @@ try{
    await page.goto('/relations',{waitUntil:'networkidle'});await page.locator('.relation-person-row').first().waitFor();
    assert.equal(await page.getByText('Social balance',{exact:false}).count(),0);
    assert(await page.getByText('To collect ¥30.00',{exact:true}).isVisible());
+   const metCard=page.locator('a.relation-person-row[href="/relations/1"]');
+   const firstMeetingTag=metCard.locator('[data-relation-meeting]');
+   await firstMeetingTag.getByText('Met today',{exact:true}).waitFor();
+   assert.equal(await page.locator('.relation-person-row').filter({hasText:'Mira Chen'}).locator('[data-relation-meeting]').count(),0);
+   for(const width of [320,402,1024]){
+    await page.setViewportSize({width,height:874});
+    assert(await firstMeetingTag.evaluate(tag=>{
+      const photo=tag.parentElement.getBoundingClientRect(),badge=tag.getBoundingClientRect();
+      return badge.top>=photo.top&&badge.right<=photo.right&&badge.height<32&&badge.width<photo.width&&tag.scrollWidth<=tag.clientWidth;
+    }));
+   }
+   await page.setViewportSize({width:402,height:874});
    for(const [theme,mode] of [['vintage','light'],['spectrum','dark']]){
     await style(theme,mode); await noOverflow();
     await page.screenshot({path:path.join(directory,'relations-directory-'+theme+'.png'),animations:'disabled'});
@@ -148,8 +162,11 @@ try{
   await sheet.getByRole('checkbox',{name:/Birthday notebook.*Ali/}).click();
   await page.screenshot({path:path.join(directory,'relation-meetup-gifts.png'),animations:'disabled'});
   await save();
-  await page.getByText('Sent',{exact:true}).waitFor();
-  if(polish)assert.deepEqual(await page.locator('.relation-section h2').allTextContents(),['Timeline','Gifts','Notes']);
+  const timeline=page.getByRole('heading',{name:'Timeline',exact:true}).locator('xpath=ancestor::section');
+  const sentRow=timeline.locator('.relation-timeline > article').filter({hasText:'Birthday notebook'});
+  await sentRow.getByText('Gift sent',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('heading',{name:'Birthday notebook',exact:true}).count(),1);
+  if(polish)assert.deepEqual(await page.locator('.relation-section h2').allTextContents(),['Timeline','Notes']);
   const ali=await (await page.request.get('/api/relations/people/1')).json(), bob=await (await page.request.get('/api/relations/people/2')).json();
   const meetup=ali.events.find(event=>event.title==='Dinner together'), gift=ali.events.find(event=>event.id===pending.id);
   assert.ok(meetup);assert.equal(bob.events.find(event=>event.title==='Dinner together').id,meetup.id);
@@ -160,6 +177,17 @@ try{
   assert.equal(await sheet.getByRole('checkbox',{name:/Birthday notebook.*Ali/}).getAttribute('aria-checked'),'true');
   await sheet.getByRole('button',{name:'Close',exact:true}).click();
   await sheet.waitFor({state:'detached'});
+  assert.equal(await sentRow.locator('.relation-time time').getAttribute('datetime'),gift.giftSentOn);
+  const giftParties=[{key:'self',partyType:'self',personId:null,shareAmountMinor:null,paidAmountMinor:null},{key:'friend',partyType:'person',personId:1,shareAmountMinor:null,paidAmountMinor:null}];
+  const createGift=async(fields)=>{
+    const response=await page.request.post('/api/relations/events',{data:{eventType:'gift',occurredAt:'2026-12-02T04:00:00.000Z',occurredHasExplicitTime:false,note:null,currency:'CNY',isInPerson:false,totalAmountMinor:null,parties:giftParties,items:[],flows:[],...fields}});
+    assert.equal(response.status(),201,await response.text());
+  };
+  const flow=(fromKey,toKey)=>({fromKey,toKey,flowType:'gift',amountMinor:500,settlesFlowId:null,note:null});
+  await createGift({title:'Received scarf',giftDirection:'in',items:[{label:'Scarf',amountMinor:null,sortOrder:0}]});
+  await createGift({title:'Older received gift',flows:[flow('friend','self')]});
+  await createGift({title:'Older sent gift',flows:[flow('self','friend')]});
+  await createGift({title:'Older mutual gifts',flows:[flow('self','friend'),flow('friend','self')]});
   const legacyResponse=await page.request.post('/api/relations/events',{data:{
     eventType:'gift',giftDirection:'out',title:'Legacy birthday pen',occurredAt:'2026-12-01T02:45:00.000Z',
     occurredHasExplicitTime:true,note:null,currency:'CNY',isInPerson:false,totalAmountMinor:null,
@@ -171,6 +199,21 @@ try{
   const pendingIds=async()=>(await (await page.request.get('/api/relations/events?pendingGifts=true')).json()).map(event=>event.id);
   assert(!(await pendingIds()).includes(legacy.id));
   await page.reload({waitUntil:'networkidle'});
+  assert.equal(await timeline.locator('.relation-timeline > article').count(),6);
+  await timeline.getByRole('button',{name:'Show older exchanges',exact:true}).click();
+  assert.ok(await timeline.locator('.relation-timeline > article').count()>6);
+  await timeline.getByRole('button',{name:'Show recent only',exact:true}).click();
+  assert.equal(await timeline.locator('.relation-timeline > article').count(),6);
+  await timeline.getByRole('button',{name:'Show older exchanges',exact:true}).click();
+  for(const [title,label] of [['Birthday notebook','Gift sent'],['Legacy birthday pen','Gift sent'],['Received scarf','Gift received'],['Older received gift','Gift received'],['Older sent gift','Gift sent'],['Older mutual gifts','Gift exchange']]){
+    const row=timeline.locator('article').filter({has:page.getByRole('heading',{name:title,exact:true})});
+    assert.equal(await row.locator('.relation-time span').textContent(),label);
+  }
+  for(const width of [320,402,1024]){
+    await page.setViewportSize({width,height:874});
+    assert(await timeline.locator('.relation-time').evaluateAll(nodes=>nodes.every(node=>node.scrollWidth<=node.clientWidth)));
+  }
+  await page.setViewportSize({width:402,height:874});
   const oldGift=page.locator('.relation-timeline > article').filter({hasText:'Legacy birthday pen'});
   await oldGift.getByRole('button',{name:'Edit',exact:true}).click();
   await sheet.getByRole('button',{name:'Mark as pending',exact:true}).click();
@@ -178,6 +221,7 @@ try{
   await sheet.getByRole('button',{name:'Mark as pending',exact:true}).click();
   await save();
   assert((await pendingIds()).includes(legacy.id));
+  assert.equal(await timeline.getByRole('heading',{name:'Legacy birthday pen',exact:true}).count(),0);
   const upgraded=(await (await page.request.get('/api/relations/people/1')).json()).events.find(event=>event.id===legacy.id);
   assert.equal(upgraded.giftPurchasedOn,null);assert.equal(upgraded.giftSentOn,null);assert.equal(upgraded.occurredAt,legacy.occurredAt);
   await openExchange();await sheet.getByRole('button',{name:'Met',exact:true}).click();

@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {Disclosure} from "@/components/disclosure";
+import {scrollFormSheetField} from "@/components/form-sheet";
 import {Icon} from "@/components/icons";
 import {useBusinessRequest} from "@/components/business-request-context";
 import {useLocale} from "@/components/locale-controller";
@@ -32,8 +33,10 @@ export function MemoryChroniclePicker({source,onChange}:{source:Source;onChange:
   useEffect(()=>{
     if(!article||!choosing)return;
     const frame=requestAnimationFrame(()=>{
-      passageGroup.current?.focus({preventScroll:true});
-      passageGroup.current?.scrollIntoView({block:"nearest"});
+      const group=passageGroup.current;
+      if(!group)return;
+      group.focus({preventScroll:true});
+      scrollFormSheetField(group.closest<HTMLElement>(".form-sheet-body"),group,true);
     });
     return ()=>cancelAnimationFrame(frame);
   },[article,choosing]);
@@ -84,7 +87,7 @@ export function MemoryChroniclePicker({source,onChange}:{source:Source;onChange:
       </div>}
       {choosing&&<>
         <label className={`search-box ${styles.excerptSearch}`}><Icon name="search"/>
-          <input ref={searchInput} type="search" value={query} aria-label={searchLabel} placeholder={searchLabel}
+          <input ref={searchInput} type="search" value={query} aria-label={searchLabel} placeholder={t("Keyword or 2026-12-17 / 2026-12","关键词或 2026-12-17 / 2026-12")}
             onChange={event=>{
               const value=event.target.value;
               setQuery(value);setArticle(undefined);
@@ -106,7 +109,7 @@ export function MemoryChroniclePicker({source,onChange}:{source:Source;onChange:
         {article&&<div ref={passageGroup} tabIndex={-1} aria-label={t("Choose passages","选择段落")}>
           <div className={styles.excerptArticle}>
             <strong className="user-content">{article.title}</strong>
-            <button type="button" className="text-button" onClick={()=>{setArticle(undefined);searchInput.current?.focus();}}>{t("Back to results","返回结果")}</button>
+            <button type="button" className="text-button" onClick={()=>{setArticle(undefined);searchInput.current?.focus({preventScroll:true});}}>{t("Back to results","返回结果")}</button>
           </div>
           <div className={styles.excerptLabel}>{t("Choose passages","选择段落")}</div>
           {passages.length?<><div className={styles.excerptList} role="group" aria-label={t("Choose passages","选择段落")}>

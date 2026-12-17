@@ -18,12 +18,13 @@ import {prepareMemoryPhoto} from "./memory-photo";
 import {MemoryChroniclePicker} from "./memory-chronicle-picker";
 import styles from "./memory.module.css";
 
-type Props={eventId?:number;initialDate:string;entry?:DayMemory;onClose:()=>void;onSaved?:()=>Promise<void>};
+type Props={eventId?:number;eventTitle?:string;initialDate:string;entry?:DayMemory;onClose:()=>void;onSaved?:()=>Promise<void>};
 
-export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
+export function MemoryEditor({eventId,eventTitle,initialDate,entry,onClose,onSaved}:Props){
   const request=useBusinessRequest(),preview=useFormPreview(),{english,language}=useLocale(),form=useId();
   const t=(en:string,zh:string)=>english?en:zh;
   const [events,setEvents]=useState<ImportantDate[]>(),[selected,setSelected]=useState(eventId);
+  const selectedTitle=selected ? (events?.find(item=>item.id===selected)?.title ?? (!events&&selected===eventId?eventTitle:undefined)) : undefined;
   const [draft,setDraft]=useState<DayMemoryInput>(entry??{date:initialDate,note:"",photos:[],album:"",source:null});
   const [dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [split,setSplit]=useState(false),[splitDate,setSplitDate]=useState(""),[confirm,setConfirm]=useState(false);
@@ -100,9 +101,9 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
       {preview&&<FormPreviewNotice/>}
       {confirm?<><p>{t("This removes the memory and its photos from EvaOrbit, not the linked album or Chronicle entry.","仅删除 EvaOrbit 里的这条回忆及照片，不影响一刻相册或纪事原文。")}</p>
         <button className="button secondary" type="button" onClick={()=>setConfirm(false)}>{t("Keep memory","保留回忆")}</button></>:<>
-      {!entry&&selected&&events?.some(item=>item.id===selected)?
+      {!entry&&selectedTitle?
         <div className={styles.association}>
-          <span className="user-content">{events.find(item=>item.id===selected)?.title}</span>
+          <span className="user-content">{selectedTitle}</span>
           <button type="button" className="text-button" onClick={()=>setSelected(undefined)}>{t("Change","更换")}</button>
         </div>:!entry&&<label className="field"><span>{t("Important date","关联日子")}</span>
         <ChoiceSelect presentation="dropdown" searchable aria-label={t("Important date","关联日子")} required value={selected??""} onChange={e=>{setSelected(Number(e.target.value));setDirty(true);}}>
