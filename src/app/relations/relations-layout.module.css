@@ -185,3 +185,25 @@
   .profile :global(.relation-timeline > article) { grid-template-columns: minmax(0,1fr); gap: 5px; }
   .profile :global(.relation-time span:first-child::before) { content: none; }
 }
+.profileOverview {
+  min-width: 0; grid-column: 1 / -1; display: flex; flex-wrap: wrap;
+  justify-content: space-between; align-items: center; gap: 10px 16px;
+}
+.profileOverview :global(.relation-profile-title) { min-width: 0; flex: 1 1 145px; }
+.profileOverview :global(.relation-profile-title) > div { min-width: 0; }
+.profileBirthday { flex: 0 1 auto; min-width: 0; max-width: min(100%,215px); text-align: end; margin-inline-start: auto; }
+.profileBirthday > span { color: var(--text-secondary); font-size: 11px; }
+.profileBirthday > p { margin: 2px 0 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.profileBirthday p span { display: block; }
+.profileBirthday a { display: inline-block; min-height: 28px; color: var(--accent-primary); text-decoration: underline; text-underline-offset: 3px; }
+.profile .history :global(.relation-timeline > article) {
+  padding: 11px 14px 6px; grid-template-columns: minmax(0,1fr); gap: 4px;
+}
+.profile .history :global(.relation-time) {
+  display: flex; align-items: baseline; flex-direction: row; justify-content: space-between; gap: 6px 12px; padding: 0;
+}
+.profile .history :global(.relation-time span) { text-align: end; }
+.profile .history :global(.relation-time span::before) { content: none; }
+.profile .history :global(.relation-event-total) { max-width: 42%; text-align: end; overflow-wrap: anywhere; }
+.profile .history :global(.relation-event-actions) { margin: 0 0 0 auto; justify-content: flex-end !important; }
+.profile .history :global(.relation-event-actions button) { min-height: 44px; }

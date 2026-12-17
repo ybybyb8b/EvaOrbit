@@ -15,7 +15,8 @@ export function matchesSearchOption(option: SearchOption, query: string) {
   return `${option.label} ${option.detail ?? ""} ${option.keywords ?? ""}`.toLocaleLowerCase().includes(query);
 }
 
-export function SearchableSelect({ value, options, onValueChange, label, required = false, disabled = false, onSearch, loading = false, error, onRetry, searchable = true, clearable = false, presentation = "auto", verbatimLabels = false, showIndicator = true }: {
+export function SearchableSelect({ value, options, onValueChange, label, required = false, disabled = false, onSearch, loading = false, error, onRetry, searchable = true, clearable = false, presentation = "auto", verbatimLabels = false, showIndicator = true, placeholder }: {
+  placeholder?: string;
   value: string; options: readonly SearchOption[]; onValueChange: (value: string) => void; label: string; required?: boolean; disabled?: boolean;
   onSearch?: (query: string) => void; loading?: boolean; error?: string; onRetry?: () => void;
   searchable?: boolean; clearable?: boolean; verbatimLabels?: boolean; showIndicator?: boolean; presentation?: "auto" | "capsules" | "dropdown";
@@ -46,7 +47,7 @@ export function SearchableSelect({ value, options, onValueChange, label, require
   </span>;
   return <span className="searchable-select" ref={anchor}>
     <details ref={details} onToggle={event => setOpen(event.currentTarget.open)} onKeyDown={event => { if (event.key === "Escape" && details.current?.open) { event.preventDefault(); event.stopPropagation(); close(); } }}>
-      <summary aria-label={label} aria-controls={open ? id : undefined} aria-expanded={open} aria-disabled={disabled} onClick={event => { if (disabled) event.preventDefault(); }}><span data-option-color={Boolean(selected?.color)||undefined} style={selected?.color?{"--option-color":selected.color} as CSSProperties:undefined} className={searchable && value ? "user-content" : undefined}>{(selected?.label && labelFor(selected)) || (value ? `#${value}` : english ? "Not selected" : "未选择")}</span>{showIndicator && <Icon name="chevronDown"/>}</summary>
+      <summary aria-label={label} aria-controls={open ? id : undefined} aria-expanded={open} aria-disabled={disabled} onClick={event => { if (disabled) event.preventDefault(); }}><span data-option-color={Boolean(selected?.color)||undefined} style={selected?.color?{"--option-color":selected.color} as CSSProperties:undefined} className={searchable && value ? "user-content" : undefined}>{(selected?.label && labelFor(selected)) || (value ? `#${value}` : placeholder ?? (english ? "Not selected" : "未选择"))}</span>{showIndicator && <Icon name="chevronDown"/>}</summary>
       {!disabled && open && <SelectDropdown anchor={anchor} onClose={close} id={id} label={label} minWidth={150}>{searchable && <div className="eo-select-search-area"><input className="eo-select-search" type="search" aria-label={`${english ? "Search" : "搜索"} ${label}`} placeholder={english ? "Search…" : "搜索…"} value={query} onChange={event => { setQuery(event.target.value); onSearch?.(event.target.value); }} onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} /></div>}{results}</SelectDropdown>}
     </details>
     {required && <input className="searchable-select-validation" tabIndex={-1} aria-label={label} value={value} required disabled={disabled} onChange={() => undefined} onInvalid={() => { if (details.current) details.current.open = true; setOpen(true); requestAnimationFrame(() => (details.current?.querySelector<HTMLInputElement>('input[type="search"]') ?? details.current?.querySelector('summary'))?.focus()); }} />}

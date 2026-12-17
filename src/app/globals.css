@@ -5089,7 +5089,6 @@ html[data-mode="dark"] .subscription-card:hover { background:rgb(255 255 255 / .
   color:var(--text-secondary);
 }
 .relations-page .relation-person-tags { align-items:center;flex-wrap:wrap; }
-.relations-page .relation-person-closeness { background:rgb(var(--surface-warm-rgb) / .82);color:var(--text-secondary); }
 .relations-page .relation-person-ended { color:var(--state-danger); }
 .relation-person-likes { display:flex;align-items:center;gap:5px; }
 .relation-person-likes b { color:var(--accent-primary);font-size:9px;font-weight:600; }

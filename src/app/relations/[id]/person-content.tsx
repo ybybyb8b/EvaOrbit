@@ -35,7 +35,6 @@ function giftAmountLabel(complete:boolean,multiple:boolean,english:boolean){
   return complete?(english?"Total":"合计"):(english?"Known amount":"已知金额");
 }
 const labels:Record<string,string>={expense:"Expense",gift:"Gift",repayment:"Repayment",favor:"Favor",interaction:"Interaction",advance:"advanced for",treat:"treated",repayment_flow:"repaid",favor_flow:"helped",gift_flow:"gave"};
-const closenessLabels:Record<number,string>={5:"Very close",4:"Close",3:"Regular",2:"Distant",1:"Very distant"};
 function dateLabel(event:RelationEvent){const date=new Date(event.occurredAt);return event.occurredHasExplicitTime?date.toLocaleString():date.toLocaleDateString();}
 
 function SettleEditor({flow,outstanding,onBusy,onSaved}:{flow:RelationEventFlow;outstanding:number;onBusy:(value:boolean)=>void;onSaved:()=>void}){
@@ -65,7 +64,8 @@ export function RelationPersonContent({initial,people,navigate}:{initial:Relatio
   const history=data.events.filter(event=>!event.giftTracked);
   const linkedBirthday=data.person.birthdayDayId&&data.birthdayDate?relationBirthdayLabel(data.birthdayDate,english):null;
   const birthday=linkedBirthday||data.person.birthday;
-  const hasProfileFacts=Boolean(birthday||data.person.likes||data.person.avoid||data.person.note);
+  const birthdayLines=birthday?.split(" · ").map(line=><span key={line}>{line}</span>);
+  const hasProfileFacts=Boolean(data.person.likes||data.person.avoid||data.person.note);
 
   const pendingGifts=trackedGifts.filter(gift=>!gift.giftSentOn);
   const sentGifts=trackedGifts.filter(gift=>Boolean(gift.giftSentOn));
@@ -73,25 +73,25 @@ export function RelationPersonContent({initial,people,navigate}:{initial:Relatio
     return <div className="relation-timeline">{gifts.map(gift=>{
 
       const subtotal=giftPriceSummary(gift.items);
+      const actions=<div className="relation-event-actions"><button onClick={()=>openEvent(gift)}><Icon name="edit"/>Edit</button><button className="danger" disabled={previewOnly} onClick={()=>void removeEvent(gift.id)}><Icon name="trash"/>Delete</button></div>;
       return <article key={gift.id}>
         <div className="relation-time"><span>{gift.giftSentOn?(english?"Sent":"已送出"):(english?"Not sent":"待送出")}</span></div>
         <div className="relation-event-card">
-          <h3 className="user-content">{gift.title}</h3>
+          <div><h3 className="user-content">{gift.title}</h3>{subtotal.total!==null&&<span className="relation-event-total"><small>{giftAmountLabel(subtotal.complete,gift.parties.length>2,english)}</small><b>{moneyPlain(subtotal.total)}</b></span>}</div>
           {(gift.giftPurchasedOn||gift.giftSentOn||gift.giftDayId)&&<div className={exchangeStyles.giftFacts}>
             {gift.giftPurchasedOn&&<span>{english?"Purchased":"购买"} · <time dateTime={gift.giftPurchasedOn}>{gift.giftPurchasedOn}</time></span>}
             {gift.giftSentOn&&<span>{english?"Sent":"送出"} · <time dateTime={gift.giftSentOn}>{gift.giftSentOn}</time></span>}
             {gift.giftDayId&&<RelationsLink href={birthdayDayHref(gift.giftDayId)}>{english?"Birthday":"生日"}{gift.giftOccasionOn?` · ${gift.giftOccasionOn}`:""}</RelationsLink>}
           </div>}
           {gift.note&&<p>{gift.note}</p>}
-          <Disclosure title={english?"Gift items":"礼物明细"} trailing={subtotal.total!==null?<span>{giftAmountLabel(subtotal.complete,gift.parties.length>2,english)} {moneyPlain(subtotal.total)}</span>:undefined}>
+          <Disclosure className={styles.timelineDetail} action={actions} title={english?"Gift items":"礼物明细"}>
             <div className={exchangeStyles.giftHistory}><ul>{gift.items.map(item=><li key={item.id}><span className="user-content">{item.label}</span><b>{item.amountMinor===null?"—":moneyPlain(item.amountMinor)}</b></li>)}</ul></div>
           </Disclosure>
-          <div className="relation-event-actions"><button onClick={()=>openEvent(gift)}><Icon name="edit"/>Edit</button><button className="danger" disabled={previewOnly} onClick={()=>void removeEvent(gift.id)}><Icon name="trash"/>Delete</button></div>
         </div>
       </article>;
     })}</div>;
   }
-  const giftsSection=trackedGifts.length>0&&<section className={`relation-section ${styles.gifts}`}>
+  const giftsSection=trackedGifts.length>0&&<section className={`relation-section ${styles.gifts} ${styles.history}`}>
     <div className="section-heading"><h2>{english?"Gifts":"礼物"}</h2></div>
     {pendingGifts.length>0&&giftRows(pendingGifts)}
     {sentGifts.length>0&&(pendingGifts.length>0
@@ -99,15 +99,13 @@ export function RelationPersonContent({initial,people,navigate}:{initial:Relatio
       : giftRows(sentGifts))}
   </section>;
 
-  return <div ref={copyScope} className={`page relation-detail-page ${styles.profile}`}><header className="relation-profile-head"><div className="relation-profile-title"><span className="relation-avatar large" aria-hidden="true">{data.person.photoPath?<span style={{backgroundImage:`url(${data.person.photoPath})`,backgroundPosition:relationPhotoStyle(data.person.photoCrop).objectPosition,transformOrigin:relationPhotoStyle(data.person.photoCrop).transformOrigin,transform:relationPhotoStyle(data.person.photoCrop).transform}}/>:<strong>{displayName.slice(0,1)}</strong>}</span><div>{data.person.relationLabel&&<span className="relation-profile-label user-content">{data.person.relationLabel}</span>}<PageTitle className="user-content">{displayName}</PageTitle>
+  return <div ref={copyScope} className={`page relation-detail-page ${styles.profile}`}><header className="relation-profile-head"><div className={styles.profileOverview}><div className="relation-profile-title"><span className="relation-avatar large" aria-hidden="true">{data.person.photoPath?<span style={{backgroundImage:`url(${data.person.photoPath})`,backgroundPosition:relationPhotoStyle(data.person.photoCrop).objectPosition,transformOrigin:relationPhotoStyle(data.person.photoCrop).transformOrigin,transform:relationPhotoStyle(data.person.photoCrop).transform}}/>:<strong>{displayName.slice(0,1)}</strong>}</span><div>{data.person.relationLabel&&<span className="relation-profile-label user-content">{data.person.relationLabel}</span>}<PageTitle className="user-content">{displayName}</PageTitle>
     {titleInNavigation&&<p className={`${styles.profileName} user-content`} aria-hidden="true">{displayName}</p>}
     {data.person.nickname&&<p className="user-content">{data.person.name}</p>}
-    {(data.person.relationshipStatus==="ended"||data.person.closenessRank)&&<div className="relation-profile-tags">
-      {data.person.relationshipStatus==="ended"&&<span data-status="ended">Ended</span>}
-      {data.person.closenessRank&&<span>{closenessLabels[data.person.closenessRank]}</span>}
-    </div>}</div></div><PageNavigationActions><div className="page-actions"><button className="button secondary" onClick={()=>setPanel("profile")}><Icon name="edit"/>Profile</button><button className="button primary" onClick={()=>openEvent()}><Icon name="plus"/>Exchange</button></div></PageNavigationActions>
+    {data.person.relationshipStatus==="ended"&&<div className="relation-profile-tags"><span data-status="ended">{english?"Ended":"已结束"}</span></div>}</div></div>
+    {birthday&&<div className={styles.profileBirthday}><span>{english?"Birthday":"生日"}</span><p>{linkedBirthday&&data.person.birthdayDayId?<RelationsLink aria-label={birthday} href={birthdayDayHref(data.person.birthdayDayId)}>{birthdayLines}</RelationsLink>:birthdayLines}</p></div>}
+  </div><PageNavigationActions><div className="page-actions"><button className="button secondary" onClick={()=>setPanel("profile")}><Icon name="edit"/>Profile</button><button className="button primary" onClick={()=>openEvent()}><Icon name="plus"/>Exchange</button></div></PageNavigationActions>
   {hasProfileFacts&&<div className="relation-profile-facts">
-    {birthday&&<div className={linkedBirthday&&data.birthdayDate?.dualBirthday?styles.profileMemo:undefined}><span>Birthday</span><p>{linkedBirthday&&data.person.birthdayDayId?<RelationsLink href={birthdayDayHref(data.person.birthdayDayId)}>{birthday}</RelationsLink>:birthday}</p></div>}
     {data.person.likes&&<div><span>Likes</span><p className="user-content">{data.person.likes}</p></div>}
     {data.person.avoid&&<div><span>Avoid</span><p className="user-content">{data.person.avoid}</p></div>}
     {data.person.note&&<div className={styles.profileMemo}><span>Notes</span><p className="user-content">{data.person.note}</p></div>}
@@ -118,7 +116,7 @@ export function RelationPersonContent({initial,people,navigate}:{initial:Relatio
     <div className="relation-open-advances">{openAdvances.map(({flow,outstanding})=><article key={flow.id}><span>Outstanding {moneyPlain(outstanding)}</span><button className="button secondary compact" onClick={()=>{setSettling({flow,outstanding});setPanel("settle")}}>Record repayment</button></article>)}</div>
   </Disclosure>}
   {pendingGifts.length>0&&giftsSection}
-  <section className="relation-section"><div className="section-heading"><div><h2>Timeline</h2></div></div>{history.length?<div className="relation-timeline">{history.map(event=>{const self=event.parties.find(party=>party.partyType==="self"),person=event.parties.find(party=>party.personId===data.person.id),relevant=event.flows.filter(flow=>self&&person&&((flow.fromPartyId===self.id&&flow.toPartyId===person.id)||(flow.fromPartyId===person.id&&flow.toPartyId===self.id)));const gift=event.giftDirection?giftPriceSummary(event.items):null;const actions=<div className="relation-event-actions"><button onClick={()=>openEvent(event)}><Icon name="edit"/>Edit</button><button className="danger" disabled={previewOnly} onClick={()=>void removeEvent(event.id)}><Icon name="trash"/>Delete</button></div>;return <article key={event.id}><div className="relation-time"><time>{dateLabel(event)}</time><span>{event.giftDirection==="out"?(english?"Gift given":"送出礼物"):event.giftDirection==="in"?(english?"Gift received":"收到礼物"):event.eventType==="interaction"&&event.isInPerson?(english?"Meetup":"见面"):labels[event.eventType]}</span></div><div className="relation-event-card"><div><h3 className="user-content">{event.title}</h3>{event.totalAmountMinor!==null&&<span className="relation-event-total"><small>Total</small><b>{moneyPlain(event.totalAmountMinor)}</b></span>}</div>{event.isInPerson&&event.parties.length>2&&<p className="user-content">{event.parties.flatMap(party=>{const p=people.find(item=>item.id===party.personId);return p?[relationPersonDisplayName(p)]:[]}).join(english?", ":"、")}</p>}{event.note&&<p>{event.note}</p>}{gift ? <Disclosure className={styles.timelineDetail} action={actions} title={english?"Gift items":"礼物明细"} trailing={gift.total!==null?<span>{giftAmountLabel(gift.complete,event.parties.length>2,english)} {moneyPlain(gift.total)}</span>:undefined}>
+  <section className={`relation-section ${styles.history}`}><div className="section-heading"><div><h2>Timeline</h2></div></div>{history.length?<div className="relation-timeline">{history.map(event=>{const self=event.parties.find(party=>party.partyType==="self"),person=event.parties.find(party=>party.personId===data.person.id),relevant=event.flows.filter(flow=>self&&person&&((flow.fromPartyId===self.id&&flow.toPartyId===person.id)||(flow.fromPartyId===person.id&&flow.toPartyId===self.id)));const gift=event.giftDirection?giftPriceSummary(event.items):null;const total=gift?.total??event.totalAmountMinor;const actions=<div className="relation-event-actions"><button onClick={()=>openEvent(event)}><Icon name="edit"/>Edit</button><button className="danger" disabled={previewOnly} onClick={()=>void removeEvent(event.id)}><Icon name="trash"/>Delete</button></div>;return <article key={event.id}><div className="relation-time"><time>{dateLabel(event)}</time><span>{event.giftDirection==="out"?(english?"Gift given":"送出礼物"):event.giftDirection==="in"?(english?"Gift received":"收到礼物"):event.eventType==="interaction"&&event.isInPerson?(english?"Meetup":"见面"):labels[event.eventType]}</span></div><div className="relation-event-card"><div><h3 className="user-content">{event.title}</h3>{total!==null&&<span className="relation-event-total"><small>{gift&&gift.total!==null?giftAmountLabel(gift.complete,event.parties.length>2,english):(english?"Total":"合计")}</small><b>{moneyPlain(total)}</b></span>}</div>{event.isInPerson&&event.parties.length>2&&<p className="user-content">{event.parties.flatMap(party=>{const p=people.find(item=>item.id===party.personId);return p?[relationPersonDisplayName(p)]:[]}).join(english?", ":"、")}</p>}{event.note&&<p>{event.note}</p>}{gift ? <Disclosure className={styles.timelineDetail} action={actions} title={english?"Gift items":"礼物明细"}>
     <div className={exchangeStyles.giftHistory}><ul>{event.items.map(item=><li key={item.id}><span className="user-content">{item.label}</span><b>{item.amountMinor===null?"—":moneyPlain(item.amountMinor)}</b></li>)}</ul></div>
   </Disclosure> : event.eventType==="interaction" ? actions : <Disclosure className={styles.timelineDetail} action={actions} title={english?"Amounts and flows":"金额和往来"}>{event.eventType==="expense"&&<dl>{event.parties.map(party=>{const relatedPerson=people.find(item=>item.id===party.personId);return <div key={party.id}><dt>{party.partyType==="self"?"Me":relatedPerson?relationPersonDisplayName(relatedPerson):`#${party.personId}`}</dt><dd>Share {moneyPlain(party.shareAmountMinor!)} · Paid {moneyPlain(party.paidAmountMinor!)}</dd></div>})}</dl>}{event.items.length>0&&<ul>{event.items.map(item=><li key={item.id}>{item.label}<b>{moneyPlain(item.amountMinor ?? 0)}</b></li>)}</ul>}<ul>{relevant.map(flow=><li key={flow.id}>{flow.fromPartyId===self?.id?"Me":displayName} {labels[flow.flowType]??flow.flowType} {flow.toPartyId===self?.id?"me":displayName}<b>{moneyPlain(flow.amountMinor)}</b></li>)}</ul></Disclosure>}</div></article>})}</div>:<p className="project-empty-line">No exchanges yet.</p>}</section>
   {!pendingGifts.length&&giftsSection}

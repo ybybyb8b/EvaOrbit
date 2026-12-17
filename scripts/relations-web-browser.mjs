@@ -28,10 +28,38 @@ try{
   async function openExchange(){await page.getByRole('button',{name:'Exchange',exact:true}).click();await sheet.locator('form').waitFor();}
   const chooseDate=async (label,shortcut)=>{await sheet.getByRole('button',{name:new RegExp('^'+label+':')}).click();await page.locator('[data-date-panel]').getByRole('button',{name:shortcut,exact:true}).click();await page.locator('[data-date-panel]').waitFor({state:'detached'});};
   await openExchange();
+  const exchangeKinds=sheet.getByRole('group',{name:'Exchange type',exact:true});
+  assert.deepEqual(await exchangeKinds.getByRole('button').allTextContents(),['Interaction','Gift']);
+  assert.deepEqual(await exchangeKinds.getByRole('button').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).borderTopWidth)),['0px','0px']);
+  await page.locator('nextjs-portal').evaluateAll(nodes=>nodes.forEach(node=>node.style.display='none'));
+  await page.screenshot({path:path.join(directory,'relation-types.png'),animations:'disabled'});
+  const moreTrigger=exchangeKinds.locator('summary');
+  await moreTrigger.click();
+  const moreOptions=page.locator('.eo-select-results');
+  await moreOptions.getByRole('button',{name:'Favor',exact:true}).waitFor();
+  assert.deepEqual(await moreOptions.getByRole('button').allTextContents(),['Expense','Repayment','Favor']);
+  await page.screenshot({path:path.join(directory,'relation-types-more.png'),animations:'disabled'});
+  for(const name of ['Favor','Expense','Repayment']){
+    await moreOptions.getByRole('button',{name,exact:true}).click();
+    assert.match(await moreTrigger.getAttribute('aria-label'),new RegExp(name+'$'));
+    assert.equal(await moreTrigger.getAttribute('aria-expanded'),'false');
+    if(name!=='Repayment') await moreTrigger.click();
+  }
+  for(const width of [320,402,1024]){
+    await page.setViewportSize({width,height:874});
+    const widths=await exchangeKinds.locator(':scope > *').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().width));
+    assert.equal(widths.length,3);
+    assert.ok(Math.max(...widths)-Math.min(...widths)<1);
+  }
+  await page.setViewportSize({width:402,height:874});
+  await exchangeKinds.getByRole('button',{name:'Interaction',exact:true}).click();
+  assert.equal(await moreTrigger.textContent(),'More');
   await sheet.getByRole('button',{name:'Gift',exact:true}).click();
   await sheet.getByLabel('Gift name 1',{exact:true}).fill('Birthday notebook');
   await chooseDate('Purchased','Yesterday');
-  await sheet.getByRole('button',{name:'Occasion',exact:true}).click();
+  assert.equal(await sheet.getByRole('button',{name:'Occasion',exact:true}).count(),0);
+  assert(await sheet.getByRole('textbox',{name:/^Title/}).isVisible());
+  await sheet.getByRole('button',{name:'Show birthday dates',exact:true}).click();
   await sheet.locator('summary[aria-label="Birthday in Days"]').click();
   await page.getByRole('button',{name:/Ali birthday.*Gregorian/}).nth(1).click();
   await page.locator('nextjs-portal').evaluateAll(nodes=>nodes.forEach(node=>node.style.display='none'));
@@ -77,6 +105,11 @@ try{
    await page.setViewportSize({width:402,height:874});await style('vintage','light');
    await page.screenshot({path:path.join(directory,'relations-profile-one-balance.png'),animations:'disabled'});
    await page.goto('/relations',{waitUntil:'networkidle'});
+   await page.getByRole('button',{name:'Sort and filter people'}).click();
+   await page.locator('.form-sheet-layer').getByRole('radio',{name:'Closeness',exact:true}).check();
+   assert.equal(await page.locator('.relation-person-closeness').count(),0);
+   await page.locator('.form-sheet-layer').getByRole('button',{name:'Close',exact:true}).click();
+   await page.locator('.form-sheet-layer').waitFor({state:'detached'});
    const search=page.getByRole('textbox',{name:'Search people'});await search.fill('Ali');
    assert.equal(await page.locator('.relation-person-row').count(),1);
    await page.locator('.relation-person-row').click();await page.locator('.relation-detail-page').waitFor();
@@ -125,7 +158,35 @@ try{
   await page.locator('.relation-timeline > article').filter({hasText:'Dinner together'}).getByRole('button',{name:'Edit',exact:true}).click();
   await sheet.getByRole('button',{name:/Gifts sent at this meetup/}).click();
   assert.equal(await sheet.getByRole('checkbox',{name:/Birthday notebook.*Ali/}).getAttribute('aria-checked'),'true');
-  assert.deepEqual(errors,[]);console.log('PASS gift before meetup, linked birthday, responsive group picker, one meeting on both profiles, gift only for recipient, actual date and edit hydration; screenshots '+directory);
+  await sheet.getByRole('button',{name:'Close',exact:true}).click();
+  await sheet.waitFor({state:'detached'});
+  const legacyResponse=await page.request.post('/api/relations/events',{data:{
+    eventType:'gift',giftDirection:'out',title:'Legacy birthday pen',occurredAt:'2026-12-01T02:45:00.000Z',
+    occurredHasExplicitTime:true,note:null,currency:'CNY',isInPerson:false,totalAmountMinor:null,
+    parties:[{key:'self',partyType:'self',personId:null,shareAmountMinor:null,paidAmountMinor:null},{key:'recipient',partyType:'person',personId:1,shareAmountMinor:null,paidAmountMinor:null}],
+    items:[{label:'Legacy birthday pen',amountMinor:null,sortOrder:0}],flows:[],
+  }});
+  assert.equal(legacyResponse.status(),201);
+  const legacy=await legacyResponse.json();
+  const pendingIds=async()=>(await (await page.request.get('/api/relations/events?pendingGifts=true')).json()).map(event=>event.id);
+  assert(!(await pendingIds()).includes(legacy.id));
+  await page.reload({waitUntil:'networkidle'});
+  const oldGift=page.locator('.relation-timeline > article').filter({hasText:'Legacy birthday pen'});
+  await oldGift.getByRole('button',{name:'Edit',exact:true}).click();
+  await sheet.getByRole('button',{name:'Mark as pending',exact:true}).click();
+  await sheet.getByRole('button',{name:'Pending after saving · Undo',exact:true}).click();
+  await sheet.getByRole('button',{name:'Mark as pending',exact:true}).click();
+  await save();
+  assert((await pendingIds()).includes(legacy.id));
+  const upgraded=(await (await page.request.get('/api/relations/people/1')).json()).events.find(event=>event.id===legacy.id);
+  assert.equal(upgraded.giftPurchasedOn,null);assert.equal(upgraded.giftSentOn,null);assert.equal(upgraded.occurredAt,legacy.occurredAt);
+  await openExchange();await sheet.getByRole('button',{name:'Met',exact:true}).click();
+  await sheet.getByRole('button',{name:'Change people'}).click();
+  await sheet.getByRole('checkbox',{name:'Bob Canary'}).click();
+  await sheet.getByRole('button',{name:'Hide people picker'}).click();
+  await sheet.getByRole('button',{name:'Gifts sent at this meetup'}).click();
+  await sheet.getByRole('checkbox',{name:/Legacy birthday pen.*Ali/}).waitFor();
+  assert.deepEqual(errors,[]);console.log('PASS gift before meetup, linked birthday, responsive group picker, one meeting on both profiles, gift only for recipient, actual date and edit hydration, legacy gift marked pending and visible in group meetup; screenshots '+directory);
  } else if(process.argv.includes('--birthday')){
   await page.goto('http://127.0.0.1:'+port+'/relations/1',{waitUntil:'domcontentloaded'});
   const day=await page.request.post('http://127.0.0.1:'+port+'/api/important-dates',{data:{title:'Canary birthday',date:'1995-12-24',recurrence:'yearly',dualBirthday:true}});
