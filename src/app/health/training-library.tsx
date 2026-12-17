@@ -159,6 +159,8 @@ function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch,
   const phaseLabel = (value: ExercisePhase) => value === "training" ? (english ? "Main exercises" : "正式动作") : (english ? "Warm-up" : "热身");
   const exercises = exerciseGrid ? list.filter((item): item is SavedExercise => item.kind === "exercise" && (item.exercise.phase ?? "training") === phase) : [];
   const hasLegacy = !hideLegacy && (kind==="course" || data.items.some(isLegacyCourse));
+  const ownsResults = Boolean(batch && !data.loading && !data.error && (kind==="video" || kind==="exercise"));
+  const scrollOuter = Boolean(batch && !ownsResults);
   return <div className={`training-workout-picker vintage-recessed-fields ${styles.picker} ${batch?styles.boundedPicker:""}`}>
     {!section && <div className={onVideoEdit?styles.libraryNavigation:undefined}>
     <div role="group" aria-label={english ? "Template type" : "模板类型"} className={`segmented segmented-control ${styles.categoryTabs}`}>
@@ -178,11 +180,11 @@ function LibraryList({ data, kind, setKind, onSelect, onAdd, addDisabled, batch,
       <label className="field"><span className={exerciseGrid||(kind==="video"&&onVideoEdit) ? "sr-only" : undefined}>{english?"Search training library":"搜索训练库"}</span><input type="search" placeholder={exerciseGrid?(english?"Search exercises":"搜索动作"):kind==="exercise"?(english?"Exercise name":"动作名"):kind==="video"?(english?"Video or teacher":"视频名或老师"):(english?"Course or teacher":"课程名或教练")} value={query} onChange={event=>setQuery(event.target.value)} /></label>
       {!exerciseGrid&&onAdd&&<button type="button" className="button primary" disabled={addDisabled} onClick={()=>onAdd(phase)}>{kind==="exercise"?(english?"New exercise":"新增动作"):kind==="video"?(english?"New video":"新增视频"):(english?"New course":"新增课程")}</button>}
     </div>
-    <div className={batch?styles.pickerResults:undefined} tabIndex={batch?0:undefined} role={batch?"region":undefined} aria-label={batch?(english?"Library results":"训练库结果"):undefined}>
+    <div className={ownsResults ? styles.pickerPane : scrollOuter ? styles.pickerResults : undefined} tabIndex={scrollOuter ? 0 : undefined} role={scrollOuter ? "region" : undefined} aria-label={scrollOuter ? (english?"Library results":"训练库结果") : undefined}>
     {data.loading ? <p role="status">{english?"Loading…":"正在加载…"}</p>
       : data.error ? <><ErrorNotice>{data.error}</ErrorNotice><button type="button" className="text-button" onClick={data.retry}>{english?"Retry":"重试"}</button></>
-      : kind==="video" ? <TrainingVideoList videos={libraryVideos(data.items)} query={query} existing={existingVideos} onAdd={onVideos} onEdit={onVideoEdit} onManageTeachers={onManageTeachers} collection={Boolean(onVideoEdit)} />
-      : batch && kind === "exercise" ? <ExerciseBatchChoices presets={data.items.flatMap(item=>item.kind === "exercise" ? [actionChoice(item)] : [])} existing={batch.existing} query={query} onAdd={batch.onAdd} emptyText={query.trim()?undefined:english?"Nothing saved here yet.":"这里还没有模板。"} />
+      : kind==="video" ? <TrainingVideoList bounded={ownsResults} videos={libraryVideos(data.items)} query={query} existing={existingVideos} onAdd={onVideos} onEdit={onVideoEdit} onManageTeachers={onManageTeachers} collection={Boolean(onVideoEdit)} />
+      : batch && kind === "exercise" ? <ExerciseBatchChoices bounded={ownsResults} presets={data.items.flatMap(item=>item.kind === "exercise" ? [actionChoice(item)] : [])} existing={batch.existing} query={query} onAdd={batch.onAdd} emptyText={query.trim()?undefined:english?"Nothing saved here yet.":"这里还没有模板。"} />
       : exerciseGrid ? <section aria-label={phaseLabel(phase)}>
         {exercises.length > 0 ? <ul className={styles.exerciseGrid}>
           {exercises.map(item => <li key={item.id} className={styles.exerciseCard}>

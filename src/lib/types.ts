@@ -1,3 +1,5 @@
+import type { RelationPhotoCrop } from "./relation-photo-crop";
+
 export type TaskPriority = "low" | "medium" | "high";
 
 export interface Task {
@@ -1355,6 +1357,8 @@ export interface RelationPerson {
   relationshipStatus: "active" | "ended";
   photoPath: string | null;
   birthday: string | null;
+  birthdayDayId?: number | null;
+  photoCrop?: RelationPhotoCrop;
   likes: string | null;
   avoid: string | null;
   note: string | null;
@@ -1387,6 +1391,13 @@ export interface RelationEvent {
   id: number;
   eventType: RelationEventType;
   giftDirection?: RelationGiftDirection | null;
+  giftTracked?: boolean;
+  giftPurchasedOn?: string | null;
+  giftSentOn?: string | null;
+  giftDayId?: number | null;
+  giftOccasionOn?: string | null;
+  sentGiftIds?: number[];
+  giftMeetingId?: number | null;
   title: string;
   note: string | null;
   occurredAt: string;

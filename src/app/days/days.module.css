@@ -223,6 +223,10 @@
   }
 }
 .photoPreview :global(.form-sheet-header) svg { width:18px;height:18px; }
+.birthdayPeople{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.birthdayPeople a{display:inline-flex;align-items:center;gap:6px;min-height:44px;max-width:100%;overflow-wrap:anywhere;padding:5px 13px;border-radius:var(--r-pill,999px);color:var(--text);background:var(--surface-soft);font-size:13px;text-decoration:none}
+.birthdayPeople a svg{width:14px;height:14px;flex:none}
+
 .previewNote { max-width:420px;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-secondary);font-size:14px; }
 .photoPreview :global(.form-sheet-panel) { width:min(100%,396px);max-height:calc(100dvh - env(safe-area-inset-top) - 16px);align-self:center;transform:none!important;transition:opacity 220ms cubic-bezier(.23,1,.32,1); }
 .photoPreview :global(.form-sheet-body) { padding:4px 20px 20px; }

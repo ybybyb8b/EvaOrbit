@@ -30,6 +30,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
   const request=async(url, options)=>{requests.push({url,...options});if(!options?.method)return {ok:true,json:async()=>[earlierWorkout,{...earlierWorkout,id:100,planCompleted:true}]};const payload=JSON.parse(options.body);return {ok:true,json:async()=>({...plan,currentDayId:payload.currentDayId,version:2})};};
   new Function("require", "exports", "window", "fetch", code)(name => {
     if (name === "react") return react;
+    if (name === "reicon-react") return { ArrowSwapHorizontal: "swap-icon" };
     if(name.endsWith("form-preview"))return {useFormPreview:()=>false};
     if(name.endsWith("health-data-context"))return {useHealthData:()=>({read:request}),HealthLink:"health-link"};
     if (name.endsWith("error-notice")) return { ErrorNotice: "error-notice" };
@@ -39,6 +40,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
     if (name.endsWith("bottom-log-core")) return { PageLogAction: "log-action" };
     if (name.endsWith("page-heading")) return { PageHeading:"page-heading" };
     if (name.endsWith("page-navigation-heading")) return { PageNavigationBackAction:"page-back" };
+    if (name === "./training-recovery") return { TrainingRecovery:"training-recovery" };
     if (name === "./training-history") return { TrainingHistory:"training-history" };
     if (name === "./training-session-detail") return { TrainingSessionDetail:"training-session-detail" };
     if (name.endsWith("form-sheet")) return {FormSheet:"form-sheet"};

@@ -152,8 +152,8 @@ export type CatCompletionEdit = Pick<CatEvent, "occurredAt" | "occurredHasExplic
   title?: string;
   note?: string;
 };
-export type NewRelationPerson = Omit<RelationPerson, "id" | "photoPath" | "archivedAt" | "createdAt" | "updatedAt">;
-export type RelationPersonPatch = Partial<NewRelationPerson> & { photoPath?: string | null; archivedAt?: string | null };
+export type NewRelationPerson = Omit<RelationPerson, "id" | "photoPath" | "photoCrop" | "archivedAt" | "createdAt" | "updatedAt">;
+export type RelationPersonPatch = Partial<NewRelationPerson> & { photoPath?: string | null; photoCrop?: import("../relation-photo-crop").RelationPhotoCrop | null; archivedAt?: string | null };
 
 export interface EvaOrbitRepository {
   listImportantDateCategories(): Promise<import("../important-dates").ImportantDateCategory[]>;
@@ -207,11 +207,11 @@ export interface EvaOrbitRepository {
   promoteMemoryFactCandidate(id: string, reviewNote: string | null, reviewClient: string): Promise<MemoryFactCandidate | null>;
   rejectMemoryFactCandidate(id: string, reviewNote: string | null, reviewClient: string): Promise<MemoryFactCandidate | null>;
 
-  listRelationPeople(input?: { query?: string; includeArchived?: boolean; relationshipStatus?: "active" | "ended" }): Promise<RelationPerson[]>;
+  listRelationPeople(input?: { query?: string; includeArchived?: boolean; relationshipStatus?: "active" | "ended"; birthdayDayId?: number }): Promise<RelationPerson[]>;
   getRelationPerson(id: number): Promise<RelationPerson | null>;
   createRelationPerson(input: NewRelationPerson): Promise<RelationPerson>;
   updateRelationPerson(id: number, input: RelationPersonPatch): Promise<RelationPerson | null>;
-  listRelationEvents(input?: { personId?: number; from?: string; to?: string; limit?: number; beforeId?: number }): Promise<RelationEvent[]>;
+  listRelationEvents(input?: { personId?: number; from?: string; to?: string; limit?: number; beforeId?: number; pendingGifts?: boolean; includeMeetingId?: number }): Promise<RelationEvent[]>;
   getRelationEvent(id: number): Promise<RelationEvent | null>;
   createRelationEvent(input: RelationEventInput): Promise<RelationEvent>;
   updateRelationEvent(id: number, input: RelationEventInput): Promise<RelationEvent | null>;

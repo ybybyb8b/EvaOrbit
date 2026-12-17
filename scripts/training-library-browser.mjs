@@ -83,7 +83,7 @@ try {
  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
  const {port}=server.address();
  console.log(JSON.stringify({directory,port}));
- browser=process.env.EVAORBIT_TEST_WEBKIT ? await webkit.launch({headless:true}) : await chromium.launch({channel:"chrome",headless:true});
+ browser=process.env.EVAORBIT_TEST_WEBKIT ? await webkit.launch({headless:true,...(process.env.EVAORBIT_BROWSER_EXECUTABLE?{executablePath:process.env.EVAORBIT_BROWSER_EXECUTABLE}:{})}) : await chromium.launch({headless:true,...(process.env.EVAORBIT_BROWSER_EXECUTABLE?{executablePath:process.env.EVAORBIT_BROWSER_EXECUTABLE}:{channel:"chrome"})});
  const context=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true});
  await context.addInitScript(()=>{ localStorage.setItem("evaorbit.uiLanguage","zh"); localStorage.setItem("evaorbit.appearanceMode","light"); localStorage.setItem("evaorbit.localDesignTheme","spectrum"); });
  const page=await context.newPage(); page.setDefaultTimeout(10000);
@@ -124,6 +124,60 @@ try {
  await page.goto("http://127.0.0.1:"+port,{waitUntil:"domcontentloaded"});
  const button=(name,scope=page)=>scope.getByRole("button",{name,exact:true});
  const dialog=page.locator(".form-sheet-panel");
+ // Tap the actual action coordinates without scrolling the list to the end.
+ const tapItems=Array.from({length:18},(_,idx)=>[
+   {id:7100+idx,kind:"course",name:"误触回归视频 "+idx,course:{trainingType:null,bodyParts:[],durationMinutes:null,teacher:"",notes:"",exercises:[],videos:[{url:"https://example.test/tap-video-"+idx}],videoEntry:true}},
+   {id:7200+idx,kind:"exercise",name:"误触回归动作 "+idx,exercise:{sets:null,target:"",phase:"training"}},
+ ]).flat();
+ rows.push(...tapItems);
+ for(const [theme,mode,width] of [["vintage","light",320],["spectrum","dark",402]]) {
+   await page.setViewportSize({width,height:874});
+   await page.locator("html").evaluate((node,[theme,mode])=>{node.dataset.designTheme=theme;node.dataset.mode=mode;},[theme,mode]);
+   await button("临时训练").click();
+   for(const kind of ["视频","动作"]) {
+     await button("从训练库选",dialog).tap();
+     await button(kind,dialog).tap();
+     await dialog.getByRole("searchbox").fill("误触回归"+kind);
+     const results=dialog.getByRole("region",{name:"训练库结果"});
+     const first=results.getByRole("checkbox",{name:new RegExp("误触回归"+kind+" 0(?:\\s|$)")});
+     await first.tap();
+     const add=button("加入所选（1）",dialog);
+     await add.scrollIntoViewIfNeeded();
+     await results.evaluate(node=>{node.scrollTop=30;});
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+     const geometry=await results.evaluate(node=>{
+       const footer=node.closest(".training-workout-picker").querySelector(".training-exercise-batch-footer");
+       const action=footer.querySelector("button"), rect=action.getBoundingClientRect();
+       const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+       return {x,y,scrollTop:node.scrollTop,remaining:node.scrollHeight-node.clientHeight-node.scrollTop,
+         overlaps:footer.getBoundingClientRect().top<node.getBoundingClientRect().bottom-1,
+         hits:document.elementFromPoint(x,y)?.closest("button")===action};
+     });
+     assert(geometry.scrollTop>0&&geometry.remaining>0,"test must be away from both ends of the list");
+     assert(!geometry.overlaps,"the action must not cover a scrollable result");
+     assert(geometry.hits,"the visible action must receive the tap");
+     await page.touchscreen.tap(geometry.x,geometry.y);
+     await results.waitFor({state:"detached"});
+     if(kind==="视频"){
+       const link=dialog.getByRole("link",{name:"打开视频: 误触回归视频 0",exact:true});
+       await link.waitFor();
+       assert.equal(await link.getAttribute("href"),"https://example.test/tap-video-0");
+       assert.equal(await dialog.getByRole("link",{name:/误触回归视频/}).count(),1);
+     }
+   }
+   await button("核心",dialog).click();
+   await page.locator('button[form="training-log-form"]').click();
+   await dialog.waitFor({state:"detached"});
+   assert.deepEqual(lastLog.sessionDetails.videos.map(video=>video.url),["https://example.test/tap-video-0"]);
+   assert.deepEqual(lastLog.sessionDetails.exercises.map(exercise=>exercise.name),["误触回归动作 0"]);
+   lastLog=undefined;
+ }
+ rows.splice(rows.indexOf(tapItems[0]),tapItems.length);
+ await page.setViewportSize({width:402,height:874});
+ if(process.env.EVAORBIT_TRAINING_PICKER_TAP_ONLY) {
+   assert.deepEqual(errors,[]);
+   console.log("PASS: on mid-scroll video and exercise lists, the actual bottom tap adds only the selected item");
+ } else {
  const waitForSheet=()=>page.locator('.form-sheet-layer[data-state="open"] .form-sheet-panel').waitFor();
  const management=page.locator("section.health-section").filter({has:page.getByRole("searchbox")});
  const checkFold=async(scope,title)=>{
@@ -868,6 +922,7 @@ try {
  await shell.close();
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({pass:true,historyImport:true,search:true,temporaryTraining:true,plannedDay:true,copyIsolation:true,batchAcrossSearch:true,replacedCourses:true,videoShareAndBlank:true,zeroSilentType:true,output}));
+ }
 } catch(error) {
  console.error(error);
  process.exitCode=1;

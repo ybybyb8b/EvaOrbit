@@ -35,3 +35,7 @@ SQLite `updateRelationPerson` 在合并前忽略值为 undefined 的字段，修
 本轮全量637项Node测试中625通过、12环境依赖跳过；lint、typecheck、Next生产构建、本地资源构建通过。浏览器回归使用英语/August及402/900/1280视口，不代表macOS XCTest、生产Supabase或iPhone已经验收。当前本地JS包仍有Vite既有大包告警，本阶段不做拆包重构。尚未提交推送、部署生产或应用生产migration。
 
 2026-12-03 候选的备份轮换、统一下载、发布及验收边界见 [Native 维护契约](IOS_NATIVE_MAINTENANCE.md#缓存与存储修复候选2026-12-03)。新增 Native XCTest 尚未在 Windows 运行。
+
+## 礼物进度与多人见面缓存兼容
+
+新版 Host 和本地浏览器仅在既有只读 GET 请求中声明 gift-progress-v1。旧客户端仍刷新兼容账本：不含新式礼物、保留见面与旧往来，避免误把购买当作最近联系。新版仍使用同一个 bridge、账户隔离缓存和数据校验；签名、权限、写入和队列不变。需发布兼容 API 后重建 IPA；Windows 仅验证 TypeScript 和隔离数据，原生编译及真机待验。

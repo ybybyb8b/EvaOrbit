@@ -8,6 +8,7 @@ import { useServerDataState, useDataRefresh } from "@/components/use-data-refres
 import { PageLogAction } from "@/components/bottom-log-core";
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ArrowSwapHorizontal } from "reicon-react";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
 import { compactDateTimeValue } from "@/components/date-time-field";
@@ -21,6 +22,8 @@ import { TrainingPlanEditor } from "./training-plan-editor";
 import { PageHeading } from "@/components/page-heading";
 import { PageNavigationBackAction } from "@/components/page-navigation-heading";
 import { TrainingHistory } from "./training-history";
+import { TrainingRecovery } from "./training-recovery";
+import type { OptionalTrainingDraft, TrainingRecoveryMode } from "@/lib/training-period";
 import { TrainingSessionDetail, trainingRecordTitle } from "./training-session-detail";
 import styles from "./training-section.module.css";
 
@@ -111,7 +114,7 @@ function subscribePlanOpen(onChange: () => void) {
   return () => window.removeEventListener("storage", storageChanged);
 }
 
-export function TrainingSection({ initial, initialRecent, initialSuggestions, initialFocused, initialPlan, today, overviewAction, onExitFocused }: { initial: TrainingLog[]; initialRecent: TrainingLog[]; initialSuggestions: TrainingInputSuggestions; initialFocused?: TrainingLog; initialPlan: TrainingPlan | null; today: string; overviewAction?:ReactNode; onExitFocused?:()=>void }) {
+export function TrainingSection({ initial, initialRecent, initialSuggestions, initialFocused, initialPlan, today, recoveryMode: initialRecoveryMode, overviewAction, onExitFocused }: { initial: TrainingLog[]; initialRecent: TrainingLog[]; initialSuggestions: TrainingInputSuggestions; initialFocused?: TrainingLog; initialPlan: TrainingPlan | null; today: string; recoveryMode?: TrainingRecoveryMode | null; overviewAction?:ReactNode; onExitFocused?:()=>void }) {
   const preview=useFormPreview();
 
   const {read}=useHealthData();
@@ -146,7 +149,12 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
   const [plan, setPlan] = useServerDataState(initialPlan);
   const savedPlanOpen = useSyncExternalStore(subscribePlanOpen, readPlanOpen, () => true);
   const [planOpenFallback, setPlanOpenFallback] = useState<boolean>();
-  const planOpen = planOpenFallback ?? savedPlanOpen;
+  const [recoveryMode, setRecoveryMode] = useServerDataState(initialRecoveryMode);
+  const [recoveryViewDate, setRecoveryViewDate] = useState<string>();
+  const [recoveryPlanOpen, setRecoveryPlanOpen] = useState(false);
+  const [optionalDraft, setOptionalDraft] = useState<OptionalTrainingDraft>();
+  const showingRecovery = recoveryViewDate === today;
+  const planOpen = showingRecovery ? recoveryPlanOpen : planOpenFallback ?? savedPlanOpen;
   const [planEditing, setPlanEditing] = useState(false);
   const [planCompletion, setPlanCompletion] = useState<{ plan: TrainingPlan; requestKey: string; short?:boolean }>();
   const [planError, setPlanError] = useState("");
@@ -161,6 +169,7 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
   const previewing = Boolean(displayedDay && displayedDay.id !== plan?.currentDayId);
   const upNext = plan && currentDay ? `${english ? "Up next" : "待练"} · Day ${plan.days.indexOf(currentDay) + 1} · ${currentDay.name}` : english ? "No upcoming day" : "暂无待练";
   function changePlanOpen(next: boolean) {
+    if (showingRecovery) { setRecoveryPlanOpen(next); return; }
     try {
       window.localStorage.setItem(planOpenPreference, String(next));
       window.dispatchEvent(new StorageEvent("storage", { key: planOpenPreference }));
@@ -196,6 +205,29 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
     } catch { setPlanError(english ? "Could not switch day. Try again." : "未能切换训练日，请重试。"); }
     finally { switchLock.current = false; setSwitching(false); }
   }
+  useEffect(() => {
+    if (initialFocused || initialRecoveryMode === undefined) return;
+    let request: AbortController | undefined;
+    function refreshRecovery() {
+      request?.abort();
+      const controller = request = new AbortController();
+      void read("/api/health/periods?trainingMode=true", { cache: "no-store", signal: controller.signal }).then(async response => {
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!controller.signal.aborted && data?.today === today &&
+          (data.mode === null || data.mode === "rest" || data.mode === "optional")) setRecoveryMode(data.mode);
+      }).catch(() => undefined);
+    }
+    const visible = () => { if (document.visibilityState === "visible") refreshRecovery(); };
+    refreshRecovery();
+    window.addEventListener("focus", visible);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      request?.abort();
+      window.removeEventListener("focus", visible);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [initialFocused, initialRecoveryMode, read, setRecoveryMode, today]);
   const pastLogs = recent.filter((log) => dateInEvaOrbit(new Date(log.occurredAt)) !== today);
   const sourceRows = useMemo(() => [...new Map([...recent, ...logs].map(log => [log.id, log])).values()], [logs, recent]);
   const todayRecords = trainingRecordsWithoutSources(logs, sourceRows);
@@ -204,9 +236,13 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
   const typeLabel = (type: TrainingType) => trainingTypeLabels[type][english ? "en" : "zh"];
   const bodyPartLabel = (part: TrainingBodyPart) => trainingBodyPartLabels[part][english ? "en" : "zh"];
 
-  function openRecord(log?: TrainingLog) {
+  function openRecord(log?: TrainingLog, optional?: OptionalTrainingDraft) {
     recordRequest.current?.abort();
-    setPlanCompletion(undefined); setEditing(log); setOpen(true);
+    setPlanCompletion(undefined); setOptionalDraft(optional); setEditing(log); setOpen(true);
+  }
+  function switchSchedule() {
+    if (showingRecovery) { setRecoveryViewDate(undefined); setPlanOpenFallback(true); }
+    else { setRecoveryViewDate(today); setRecoveryPlanOpen(true); }
   }
   function openDetail(log:TrainingLog, button:HTMLButtonElement) {
     const linked = log.workout ? trainingWorkoutSession(sourceRows,log.id) : undefined;
@@ -235,12 +271,13 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
     if (!plan) return;
     recordRequest.current?.abort();
     setPlanError("");
+    setOptionalDraft(undefined);
     setPlanCompletion({ plan, requestKey: crypto.randomUUID(), short });
     setEditing(undefined);
     setOpen(true);
   }
   function close() {
-    setOpen(false); setEditing(undefined); setPlanCompletion(undefined);
+    setOpen(false); setEditing(undefined); setPlanCompletion(undefined); setOptionalDraft(undefined);
 
   }
 
@@ -262,7 +299,7 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
         focusRef={detailRef} onBack={closeDetail}
         onEdit={viewing.workout && (viewing.planCompleted || viewing.workoutDeleted) ? undefined : () => openRecord(viewing)} />
     </>}
-    {open && <TrainingLogEditor compact={Boolean(sourceWorkout) || (!editing && !planCompletion)} record={sourceWorkout ? undefined : editing} sourceWorkout={sourceWorkout} initialDate={today} initialWorkouts={sourceRows} planCompletion={planCompletion} suggestions={suggestions} onSuggestionsChanged={setSuggestions} onClose={close}
+    {open && <TrainingLogEditor compact={Boolean(sourceWorkout) || (!editing && !planCompletion)} record={sourceWorkout ? undefined : editing} sourceWorkout={sourceWorkout} initialDate={today} initialWorkouts={sourceRows} optionalDraft={optionalDraft} planCompletion={planCompletion} suggestions={suggestions} onSuggestionsChanged={setSuggestions} onClose={close}
       onSaved={async (completed, updated) => {
         if (viewing && updated) setViewing(updated);
         await reload(completed);
@@ -272,7 +309,11 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
     <section className="health-section training-section">
     {planEditing && <TrainingPlanEditor plan={plan} exerciseSuggestions={suggestions.exercises ?? []} suggestions={suggestions} onSuggestionsChanged={setSuggestions} onSaved={acceptPlan} onClose={() => setPlanEditing(false)} />}
     <article className="training-plan-card" aria-label={english ? "Training cycle" : "训练循环"}>
-      {plan ? <Disclosure className={styles.planDisclosure} title={plan.name} description={planOpen ? undefined : upNext} open={planOpen} onOpenChange={changePlanOpen} action={<button type="button" className={styles.planEdit} aria-label={english ? "Edit plan" : "编辑计划"} title={english ? "Edit plan" : "编辑计划"} disabled={switching} onClick={() => setPlanEditing(true)}><Icon name="edit" /></button>}>
+      <Disclosure className={styles.planDisclosure} title={showingRecovery ? (english ? "Period workouts" : "经期课表") : plan?.name || (english ? "Training cycle" : "训练循环")} description={planOpen || !plan ? undefined : upNext} open={planOpen} onOpenChange={changePlanOpen} action={<div className={styles.planActions}>
+        {!showingRecovery && plan && <button type="button" className={styles.planEdit} aria-label={english ? "Edit plan" : "编辑计划"} title={english ? "Edit plan" : "编辑计划"} disabled={switching} onClick={() => setPlanEditing(true)}><Icon name="edit" /></button>}
+        <button type="button" className={styles.planEdit} aria-label={english ? "Toggle period workouts" : "切换经期课表"} aria-pressed={showingRecovery} title={showingRecovery ? (english ? "Back to regular plan" : "切回常规课表") : (english ? "Switch to period workouts" : "切换到经期课表")} onClick={switchSchedule}><ArrowSwapHorizontal className="icon" weight="Outline" aria-hidden="true" /></button>
+      </div>}>
+      {showingRecovery ? <TrainingRecovery open={planOpen} mode={recoveryMode} english={english} planName={currentDay?.name} onLog={draft => openRecord(undefined, draft)} /> : plan ? <>
       <div className={styles.planControls}>
         {plan.days.length > 0 && <div className="training-plan-progress" aria-label={english ? "Preview training days" : "预览训练日"}>{plan.days.map((day, index) => <button type="button" key={day.id} aria-pressed={day.id === displayedDay?.id} aria-current={day.id === plan.currentDayId ? "step" : undefined} disabled={switching} title={day.name} onClick={() => { setPreviewDayId(day.id); setPlanError(""); }}>Day {index + 1}</button>)}</div>}
       </div>
@@ -294,11 +335,12 @@ export function TrainingSection({ initial, initialRecent, initialSuggestions, in
         <div className="training-plan-footer"><p>{previewing ? english ? `Preview · Up next: Day ${plan!.days.indexOf(currentDay!) + 1}` : `预览中 · 待练仍为 Day ${plan!.days.indexOf(currentDay!) + 1}` : english ? "Up next · Rest days keep your place" : "Up next · 休息日不影响进度"}</p>{previewing ? <button type="button" className="button secondary" disabled={switching||preview} onClick={() => void switchDay(displayedDay.id)}>{english ? "Set as up next" : "设为待练"}</button> : <button type="button" className="button primary" disabled={switching} onClick={completeAndLog}>{baseDay?.shortVersion ? (english ? "Finish workout" : "完成本练") : displayedDay.exercises?.length ? english ? "Train & log" : "训练并记录" : english ? "Complete & log" : "完成并记录"}</button>}</div>
       </> : <p className="training-plan-hint">{english ? "No training days. Edit your plan to add one." : "暂无训练日，编辑计划即可添加。"}</p>}
       {planError && <ErrorNotice role="alert">{planError}</ErrorNotice>}
-      </Disclosure> : <>
-        <div className="training-plan-heading"><h2>{english ? "Training cycle" : "训练循环"}</h2><button type="button" className="text-button" onClick={() => setPlanEditing(true)}>{english ? "Set up plan" : "创建计划"}</button></div>
+      </> : <>
         <p className="training-plan-hint">{english ? "Train in order, on your own schedule." : "按顺序练，不限日期。"}</p>
+        <button type="button" className="text-button" onClick={() => setPlanEditing(true)}>{english ? "Set up plan" : "创建计划"}</button>
         {planError && <ErrorNotice role="alert">{planError}</ErrorNotice>}
       </>}
+      </Disclosure>
     </article>
     <div className="section-heading"><div><h2>{english ? "Today's training" : "今日训练"}</h2></div><div className="training-heading-actions"><PageLogAction label={english ? "Log training" : "记录训练"} className="text-button training-add" onClick={() => openRecord()}><Icon name="plus" />{english ? "Log training" : "记录训练"}</PageLogAction></div></div>
     {todayRecords.length ? <div className="training-log-list">{todayRecords.map((log) => <TrainingRecordRow key={log.id} log={log} english={english} onOpen={button => openDetail(log,button)} />)}</div> : <p className="health-inline-empty">{english ? "No training logged today." : "今日还没有训练记录。"}</p>}

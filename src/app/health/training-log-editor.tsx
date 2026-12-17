@@ -22,6 +22,7 @@ import { TrainingWorkoutSummary } from "./training-workout-summary";
 import { TrainingExercises } from "./training-exercises";
 import { useTrainingSuggestions } from "./use-training-suggestions";
 import { trainingDayDraft } from "@/lib/training-plan";
+import type { OptionalTrainingDraft } from "@/lib/training-period";
 
 import { TrainingLibraryPicker } from "./training-library";
 import { TrainingVideoQuickAdd } from "./training-video-picker";
@@ -40,7 +41,7 @@ function emptyDraft(initialDate?: string): Draft { return { occurredAt: initialD
 function draftFromLog(log: TrainingLog): Draft { return { occurredAt: compactDateTimeValue(log.occurredAt, log.occurredHasExplicitTime), trainingType: log.trainingType, bodyParts: log.bodyParts, teacher: log.teacher, course: log.course, durationMinutes: log.durationMinutes === null ? "" : String(log.durationMinutes), notes: log.notes, trainingContent: log.trainingContent ?? "", sessionDetails: structuredClone(log.sessionDetails ?? { plan: null, exercises: [], videos: [] }) }; }
 function getError(result: unknown, fallback: string) { return result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : fallback; }
 
-export function TrainingLogEditor({ compact = false, record, sourceWorkout, initialDate, initialWorkouts = noWorkouts, suggestions: initialSuggestions, onSuggestionsChanged, planCompletion, onClose, onSaved, onDeleted }: { compact?: boolean; record?: TrainingLog; sourceWorkout?: TrainingLog; initialDate?: string; initialWorkouts?: TrainingLog[]; suggestions: TrainingInputSuggestions; onSuggestionsChanged?: (data: TrainingInputSuggestions) => void; planCompletion?: { plan: TrainingPlan; requestKey: string; short?:boolean }; onClose: () => void; onSaved: (plan?: TrainingPlan, record?: TrainingLog) => Promise<void> | void; onDeleted?: () => Promise<void> | void }) {
+export function TrainingLogEditor({ compact = false, record, sourceWorkout, initialDate, initialWorkouts = noWorkouts, suggestions: initialSuggestions, onSuggestionsChanged, planCompletion, optionalDraft, onClose, onSaved, onDeleted }: { compact?: boolean; record?: TrainingLog; sourceWorkout?: TrainingLog; initialDate?: string; initialWorkouts?: TrainingLog[]; suggestions: TrainingInputSuggestions; onSuggestionsChanged?: (data: TrainingInputSuggestions) => void; planCompletion?: { plan: TrainingPlan; requestKey: string; short?:boolean }; optionalDraft?: OptionalTrainingDraft; onClose: () => void; onSaved: (plan?: TrainingPlan, record?: TrainingLog) => Promise<void> | void; onDeleted?: () => Promise<void> | void }) {
   const preview=useFormPreview();
 
   const {read}=useHealthData();
@@ -55,7 +56,11 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
       return { ...source, sessionDetails: { ...source.sessionDetails, plan:null } };
     }
     const empty = emptyDraft(initialDate);
-    if (!planCompletion) return empty;
+    if (!planCompletion) return optionalDraft ? {
+      ...empty, course: optionalDraft.course, trainingType: optionalDraft.trainingType, bodyParts: [...optionalDraft.bodyParts],
+      teacher: optionalDraft.video?.teacher ?? "",
+      sessionDetails: { ...empty.sessionDetails, videos: optionalDraft.video ? [{ ...optionalDraft.video, completed: true }] : [] },
+    } : empty;
     const { plan, short } = planCompletion;
     const fields = trainingDayDraft(plan,short);
     const videoCycle=Boolean(plan.days.find(day=>day.id===plan.currentDayId)?.shortVersion);
@@ -68,7 +73,7 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
   const [initialDraft] = useState(draft);
   const savingRef = useRef(false);
   const appliedCourse = useRef<AppliedCourse>(undefined);
-  const explicitType = useRef(Boolean(record || planCompletion));
+  const explicitType = useRef(Boolean(record || planCompletion || optionalDraft));
 
   const [saving, setSaving] = useState(false);
   const [selectedWorkouts, setSelectedWorkouts] = useState<TrainingLog[]>(() => sourceWorkout ? [sourceWorkout] : []);

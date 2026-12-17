@@ -1,7 +1,9 @@
 .picker { min-width:0; }
 .boundedPicker {display:grid;block-size:min(24rem,54dvh);min-block-size:13rem;grid-template-rows:auto auto minmax(0,1fr);}
 .pickerResults {min-block-size:0;min-inline-size:0;overflow-y:auto;overscroll-behavior-y:contain;display:flex;flex-direction:column;gap:8px;padding:2px;}
-.pickerResults > :global(.training-exercise-batch-footer) {position:sticky;inset-block-end:0;margin-top:auto;padding:3px 0;background:var(--disclosure-body,var(--surface-card));}
+.pickerPane {display:flex;flex-direction:column;min-width:0;min-height:0;}
+.pickerPane > .pickerResults {flex:1 1 0;}
+.pickerPane > :global(.training-exercise-batch-footer) {flex:none;padding:3px 0;background:var(--disclosure-body,var(--surface-card));}
 .pickerResults:focus-visible {outline:2px solid var(--focus-ring);outline-offset:-2px;}
 .exerciseToolbar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;}
 .exercisePhases {display:flex;flex-wrap:wrap;gap:6px;}

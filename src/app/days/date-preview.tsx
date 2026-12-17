@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FormSheet } from "@/components/form-sheet";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
@@ -10,8 +10,30 @@ import { LatestMemory } from "./memories";
 import { MemoryEditor } from "./memory-editor";
 import { QuickLogTrigger } from "@/components/quick-log-picker";
 import styles from "./days.module.css";
+import Link from "next/link";
+import { LocalRouteLink } from "@/local-trackers/routes";
+import { useBusinessRequest } from "@/components/business-request-context";
+import { relationPersonDisplayName } from "@/lib/relation-people-view";
+import type { RelationPerson } from "@/lib/types";
 
-export function DatePreview({item,rect,today,onClose,onEdit,onMemories}:{onMemories:()=>void;item:ImportantDate;rect?:DOMRect;today:string;onClose:()=>void;onEdit:()=>void}){
+function BirthdayPeople({dayId,local,english}:{dayId:number;local:boolean;english:boolean}){
+  const request=useBusinessRequest();
+  const [people,setPeople]=useState<Pick<RelationPerson,"id"|"name"|"nickname">[]>([]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    void request(`/api/relations/people?birthdayDayId=${dayId}`,{signal:controller.signal}).then(async response=>{
+      if(!response.ok)return;
+      const list=await response.json();
+      if(!controller.signal.aborted&&Array.isArray(list))setPeople(list);
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[dayId,request]);
+  if(!people.length)return null;
+  const Navigate=local?LocalRouteLink:Link;
+  return <div className={styles.birthdayPeople} aria-label={english?"Linked people":"关联人物"}>{people.map(person=><Navigate className="user-content" key={person.id} href={`/relations/${person.id}`}><Icon name="people"/>{relationPersonDisplayName(person)}</Navigate>)}</div>;
+}
+
+export function DatePreview({item,rect,today,onClose,onEdit,onMemories,local=false}:{onMemories:()=>void;item:ImportantDate;rect?:DOMRect;today:string;onClose:()=>void;onEdit:()=>void;local?:boolean}){
   const {english}=useLocale();
   const photo=useDateBackgroundImage(item);
   const [addingMemory,setAddingMemory]=useState(false);
@@ -26,6 +48,7 @@ export function DatePreview({item,rect,today,onClose,onEdit,onMemories}:{onMemor
     <div className={styles.previewStack} ref={setPreviewOrigin}>
       <DateExpandedCard item={item} today={today} english={english} photo={photo}/>
       <LatestMemory item={item} onOpen={onMemories}/>
+      <BirthdayPeople key={item.id} dayId={item.id} local={local} english={english}/>
       {item.note&&<p className={`${styles.previewNote} user-content`}>{item.note}</p>}
     </div>
   </FormSheet>

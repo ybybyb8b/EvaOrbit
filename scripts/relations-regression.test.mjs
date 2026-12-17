@@ -84,3 +84,37 @@ function run(program){
   assert.equal(result.status,0,result.stderr||result.stdout);
  }finally{rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:50});}
 }
+
+test('gift purchase and delivery survive separate group meetup edits atomically',()=>run(String.raw`
+ const {alice,bob,carol}=await seedRelations();
+ const {parseRelationEvent}=await import('./src/lib/relations-validation.ts');
+ const {createRelationEvent,updateRelationEvent,getRelationPersonDetail,listRelationEvents,getRelationEvent,deleteRelationEvent}=await import('./src/lib/services/relations.ts');
+ const person=x=>({key:'person'+x.id,partyType:'person',personId:x.id});
+ const self={key:'self',partyType:'self',personId:null};
+ const dto={title:'Recipe book',occurredAt:'2026-12-15T04:00:00.000Z',occurredHasExplicitTime:false,parties:[self,person(alice)],items:[{label:'Book',amountMinor:null}],flows:[],giftDirection:'out',eventType:'gift',giftTracked:true,giftPurchasedOn:'2026-12-15'};
+ const gift=await createRelationEvent(parseRelationEvent(dto));
+ const missing=await createRelationEvent(parseRelationEvent({...dto,parties:[self,person(carol)]}));
+ assert.equal(gift.giftSentOn,null);
+ assert.notEqual((await getRelationPersonDetail(alice.id)).latestEvent?.id,gift.id);
+ assert((await listRelationEvents({pendingGifts:true})).some(row=>row.id===gift.id));
+ const meet={title:'Birthday lunch',occurredAt:'2026-12-18T00:30:00.000Z',occurredHasExplicitTime:true,eventType:'interaction',isInPerson:true,parties:[self,person(alice),person(bob)],items:[],flows:[],meetingOn:'2026-12-17',sentGiftIds:[gift.id]};
+ await assert.rejects(createRelationEvent(parseRelationEvent({...meet,sentGiftIds:[gift.id,missing.id]})));
+ assert.equal((await getRelationEvent(gift.id)).giftSentOn,null);
+ assert(!(await listRelationEvents()).some(row=>row.title===meet.title));
+ const meeting=await createRelationEvent(parseRelationEvent(meet));
+ assert.deepEqual(meeting.sentGiftIds,[gift.id]);
+ const sent=await getRelationEvent(gift.id);assert.equal(sent.giftPurchasedOn,'2026-12-15');assert.equal(sent.giftSentOn,'2026-12-17');assert.equal(sent.giftMeetingId,meeting.id);
+ assert((await listRelationEvents({pendingGifts:true,includeMeetingId:meeting.id})).some(row=>row.id===gift.id));
+ assert(!(await listRelationEvents({pendingGifts:true})).some(row=>row.id===gift.id));
+ for(const attendee of [alice,bob])assert.equal((await getRelationPersonDetail(attendee.id)).events.filter(row=>row.id===meeting.id).length,1);
+ assert(!(await getRelationPersonDetail(bob.id)).events.some(row=>row.id===gift.id));
+ await assert.rejects(createRelationEvent(parseRelationEvent(meet)));
+ await assert.rejects(updateRelationEvent(meeting.id,parseRelationEvent({...meet,parties:[self,person(bob)]})));
+ const {sentGiftIds,meetingOn,...legacy}=meet;
+ await updateRelationEvent(meeting.id,parseRelationEvent({...legacy,title:'Edited lunch'}));assert.equal((await getRelationEvent(gift.id)).giftSentOn,'2026-12-17');
+ await updateRelationEvent(meeting.id,parseRelationEvent({...meet,occurredAt:'2026-12-18T19:00:00Z',meetingOn:'2026-12-19'}));
+ assert.equal((await getRelationEvent(gift.id)).giftSentOn,'2026-12-19');
+ await deleteRelationEvent(meeting.id);
+ assert.equal((await getRelationEvent(gift.id)).giftMeetingId,null);assert.equal((await getRelationEvent(gift.id)).giftSentOn,'2026-12-19');
+ await assert.rejects(createRelationEvent(parseRelationEvent(meet)));
+`));

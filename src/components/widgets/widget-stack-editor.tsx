@@ -13,7 +13,8 @@ export function WidgetInstanceName({ widget }: { widget: WidgetInstance }) {
   const environment = useWidgetEnvironment(), { english } = useLocale(), definition = widgetDefinition(widget.type);
   const load = useCallback(() => definition.name(widget,environment),[definition,widget,environment]);
   const result = useWidgetResource(load);
-  return <span className="user-content">{result.data || (english ? definition.en : definition.zh)}</span>;
+  const trainingName = widget.type === "training" ? widget.view === "today" ? (english ? "Today’s Training" : "今日训练") : widget.period === "month" ? (english ? "Monthly summary" : "本月汇总") : (english ? "Weekly summary" : "本周汇总") : undefined;
+  return <span className="user-content">{trainingName || result.data || (english ? definition.en : definition.zh)}</span>;
 }
 export function WidgetStackEditor({ config, onChange, onClose }: { config: WidgetStackConfig; onChange: (config: WidgetStackConfig) => void; onClose: () => void }) {
   const { english } = useLocale();

@@ -2,14 +2,24 @@ import "server-only";
 import { ConflictError } from "../errors";
 import { derivePersonBalance, derivePersonRecency, validateRelationEvent, type RelationEventInput } from "../relations";
 import { getRepository } from "../repositories";
+import { isBirthdayDay, relationBirthdayDate } from "../relation-birthday-days";
 
 export async function listRelationPeople(input:{query?:string;includeArchived?:boolean;relationshipStatus?:"active"|"ended"}={}){const repo=await getRepository();const [people,events]=await Promise.all([repo.listRelationPeople(input),repo.listRelationEvents({limit:500})]);return people.map(person=>{const related=events.filter(event=>event.parties.some(p=>p.personId===person.id));return{...person,balance:derivePersonBalance(related,person.id),...derivePersonRecency(related)};});}
-export async function getRelationPersonDetail(id:number){const repo=await getRepository();const person=await repo.getRelationPerson(id);if(!person)return null;const [events,memoryNotes]=await Promise.all([repo.listRelationEvents({personId:id,limit:500}),repo.listPersonMemoryNotes(id)]);return{person,balance:derivePersonBalance(events,id),...derivePersonRecency(events),events,memoryNotes};}
-export async function createRelationPerson(input:Parameters<Awaited<ReturnType<typeof getRepository>>["createRelationPerson"]>[0]){return(await getRepository()).createRelationPerson(input);}
-export async function updateRelationPerson(id:number,input:Parameters<Awaited<ReturnType<typeof getRepository>>["updateRelationPerson"]>[1]){return(await getRepository()).updateRelationPerson(id,input);}
+export async function getRelationPersonDetail(id:number,includeBirthdayDate=false){const repo=await getRepository();const person=await repo.getRelationPerson(id);if(!person)return null;const [events,memoryNotes,birthdayDate]=await Promise.all([repo.listRelationEvents({personId:id,limit:500}),repo.listPersonMemoryNotes(id),includeBirthdayDate&&person.birthdayDayId?repo.listImportantDates().then(days=>relationBirthdayDate(days,person.birthdayDayId!)):null]);return{person,balance:derivePersonBalance(events,id),...derivePersonRecency(events),events,memoryNotes,...(includeBirthdayDate?{birthdayDate}:{})};}
+async function verifyBirthdayDay(repo:Awaited<ReturnType<typeof getRepository>>,dayId:number|null|undefined){
+  if(dayId==null)return;
+  const days=await repo.listImportantDates();
+  if(!days.some(day=>day.id===dayId&&isBirthdayDay(day)))throw new ConflictError("请选择现有且未归档的 Days 生日卡。");
+}
+export async function listBirthdayDayPeople(birthdayDayId:number){
+  const repo=await getRepository();
+  return (await repo.listRelationPeople({birthdayDayId})).map(({id,name,nickname})=>({id,name,nickname}));
+}
+export async function createRelationPerson(input:Parameters<Awaited<ReturnType<typeof getRepository>>["createRelationPerson"]>[0]){const repo=await getRepository();await verifyBirthdayDay(repo,input.birthdayDayId);return repo.createRelationPerson(input);}
+export async function updateRelationPerson(id:number,input:Parameters<Awaited<ReturnType<typeof getRepository>>["updateRelationPerson"]>[1]){const repo=await getRepository();await verifyBirthdayDay(repo,input.birthdayDayId);return repo.updateRelationPerson(id,input);}
 async function ensurePeople(input:RelationEventInput){const repo=await getRepository();for(const personId of input.parties.flatMap(p=>p.personId?[p.personId]:[]))if(!await repo.getRelationPerson(personId))throw new ConflictError(`人物 ${personId} 不存在`);}
 async function validateSettlementLinks(input:RelationEventInput,editingId?:number){const repo=await getRepository();const linked=input.flows.filter(f=>f.settlesFlowId!==null);if(!linked.length)return;const events=await repo.listRelationEvents({limit:500});for(const flow of linked){const sourceEvent=events.find(e=>e.flows.some(f=>f.id===flow.settlesFlowId)),source=sourceEvent?.flows.find(f=>f.id===flow.settlesFlowId);if(!sourceEvent||!source||source.flowType!=="advance")throw new ConflictError("还款只能结清已有代付");const sourceFrom=sourceEvent.parties.find(p=>p.id===source.fromPartyId),sourceTo=sourceEvent.parties.find(p=>p.id===source.toPartyId),repayFrom=input.parties.find(p=>p.key===flow.fromKey),repayTo=input.parties.find(p=>p.key===flow.toKey);const sameParty=(left:typeof sourceFrom,right:typeof repayFrom)=>Boolean(left&&right&&left.partyType===right.partyType&&left.personId===right.personId);if(!sameParty(sourceTo,repayFrom)||!sameParty(sourceFrom,repayTo))throw new ConflictError("还款流向必须与原代付方向相反");const used=events.filter(e=>e.id!==editingId).flatMap(e=>e.flows).filter(f=>f.flowType==="repayment"&&f.settlesFlowId===source.id).reduce((s,f)=>s+f.amountMinor,0);if(used+flow.amountMinor>source.amountMinor)throw new ConflictError("累计还款不能超过原代付金额");}}
-export async function listRelationEvents(input:{personId?:number;from?:string;to?:string;limit?:number}={}){return(await getRepository()).listRelationEvents(input);}
+export async function listRelationEvents(input:{personId?:number;from?:string;to?:string;limit?:number;pendingGifts?:boolean;includeMeetingId?:number}={}){return(await getRepository()).listRelationEvents(input);}
 export async function getRelationEvent(id:number){return(await getRepository()).getRelationEvent(id);}
 export async function createRelationEvent(input:RelationEventInput){validateRelationEvent(input);await ensurePeople(input);await validateSettlementLinks(input);return(await getRepository()).createRelationEvent(input);}
 export async function updateRelationEvent(id:number,input:RelationEventInput){validateRelationEvent(input);await ensurePeople(input);await validateSettlementLinks(input,id);return(await getRepository()).updateRelationEvent(id,input);}

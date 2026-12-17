@@ -1,5 +1,5 @@
 import type { CatsDashboard } from "./cats-readonly";
-import type { TrainingLog } from "./types";
+import type { TrainingLog, TrainingPlan } from "./types";
 import { dateInEvaOrbit, shiftDate } from "./time.ts";
 import { trainingSessionsForSummary } from "./training-workout.ts";
 
@@ -26,4 +26,10 @@ export function trainingWidgetSummary(logs: TrainingLog[], period: "week" | "mon
   const existing = trainingSessionsForSummary(logs.filter(log => !log.workoutDeleted)).sort((a,b) => b.occurredAt.localeCompare(a.occurredAt));
   const records = existing.filter(log => { const date = dateInEvaOrbit(new Date(log.occurredAt)); return date >= range.from && date < range.to; });
   return { count: records.length, minutes: records.reduce((total, log) => total + (log.durationMinutes ?? 0), 0), latest: existing[0] ?? null };
+}
+export function trainingWidgetToday(plan: TrainingPlan | null | undefined, logs: TrainingLog[], today = dateInEvaOrbit()) {
+  const index = plan?.days.findIndex(day => day.id === plan.currentDayId) ?? -1;
+  const byDate = trainingSessionsForSummary(logs.filter(log => !log.workoutDeleted && dateInEvaOrbit(new Date(log.occurredAt)) === today));
+  const completed = byDate.find(log => log.planCompleted || Boolean(log.sessionDetails?.plan));
+  return { index, next: plan?.days[index], completed };
 }

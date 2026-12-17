@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {freeLocalPort} from './local-navigation-browser.mjs';
 const {chromium}=await import(process.env.EVAORBIT_PLAYWRIGHT_MODULE || 'playwright');
+const onlyToday=process.argv.includes('--today');
 await fs.mkdir('tmp/personal-widget-preview',{recursive:true});
 await fs.writeFile('tmp/personal-widget-preview/index.html','<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"/></head><body><div id="root"></div><script type="module" src="/main.tsx"></script></body></html>');
 await fs.writeFile('tmp/personal-widget-preview/main.tsx',`
@@ -37,7 +38,7 @@ try {
   console.log(JSON.stringify({previewPort:port,pid:process.pid,syntheticData:true}));
   browser=await chromium.launch({channel:'chrome',headless:true});
   const context=await browser.newContext({viewport:{width:402,height:874},hasTouch:true,isMobile:true});
-  let fail=false,entries=[];
+  let fail=false,entries=[],completedToday=false;
   const field=(id,key,name,type,options=[])=>({id,trackerId:1,key,name,type,options,required:type==='single_select',archivedAt:null,sortOrder:id,precision:0,unit:'',config:{}});
   const trackers=[{id:1,name:'Poo',stats:{lastOccurredAt:'2026-11-25T08:00:00+08:00'}},{id:2,name:'Shower',stats:{lastOccurredAt:null}},{id:3,name:'Reading',stats:{lastOccurredAt:null}}];
   const dates=[{id:11,title:'Dinner with friends',date:'2026-12-02',recurrence:'none',category:'Life',note:'',archived:false,pinned:false},{id:12,title:'Our anniversary',date:'2024-02-29',recurrence:'yearly',category:'Anniversary',note:'',archived:false,pinned:false}];
@@ -55,6 +56,8 @@ try {
     if(p==='/api/cats')return route.fulfill({json:cats});
     if(p==='/api/cats/routines/10/complete'){const input=request.postDataJSON();assert.equal(input.expectedNextDueAt,routine.nextDueAt);assert.equal(input.expectedLastCompletedAt,routine.lastCompletedAt);routine.lastCompletedAt='2026-11-27T04:00:00Z';routine.nextDueAt='2026-12-04T04:00:00Z';return route.fulfill({json:{ok:true}});}
     if(p==='/api/reminders/21/complete'){cats.oneTimeTasks=[];cats.timeline.push({id:71,kind:'event',petId:7,title:'Nail trim',occurredAt:'2026-11-27T04:01:00Z',occurredHasExplicitTime:true,metadata:{sourceType:'reminder'}});return route.fulfill({json:{ok:true}});}
+    if(p==='/api/health/training/plan')return route.fulfill({json:{currentDayId:'c',days:[{id:'a',name:'Upper body + back'},{id:'b',name:'Low-impact cardio'},{id:'c',name:'Core + glutes',durationMinutes:25}]}});
+    if(p==='/api/health/training' && new URL(request.url()).searchParams.has('date'))return route.fulfill({json:completedToday?[{id:3,course:'Low-impact cardio',occurredAt:'2026-11-27T02:00:00Z',planCompleted:true,durationMinutes:33}]:[]});
     if(p==='/api/health/training')return route.fulfill({json:[{id:1,course:'Upper body',occurredAt:'2026-11-26T04:00:00Z',occurredHasExplicitTime:false,durationMinutes:30},{id:2,course:'Walk',occurredAt:'2026-11-24T04:00:00Z',occurredHasExplicitTime:true,durationMinutes:20}]});
     return route.fulfill({json:[]});
   });
@@ -74,6 +77,30 @@ try {
   const close=async()=>{await page.getByRole('button',{name:'Close',exact:true}).click();await page.locator('.form-sheet-layer').waitFor({state:'detached'});};
   const select=async index=>{const slider=stack.getByRole('slider',{name:'Choose widget',exact:true});await slider.press('Home');for(let step=0;step<index;step++)await slider.press('ArrowDown');await page.waitForTimeout(100);assert.equal(await slider.inputValue(),String(index+1));};
   const add=async(type,object,options)=>{await page.getByRole('tab',{name:'Add Widgets',exact:true}).click();await page.locator('.form-sheet-panel').getByRole('button',{name:new RegExp('^'+type)}).click();if(object)await page.locator('#personal-widget-config select').first().selectOption(String(object));if(options)await options();await page.getByRole('button',{name:'Save widget',exact:true}).click();await page.getByRole('tab',{name:'My Stack',exact:true}).waitFor();};
+  if(onlyToday){
+    await edit();await add('Training');await close();
+    const saved=await config();assert.equal(saved.widgets.at(-1).view,'today');assert.equal(saved.widgets.length,3);
+    await select(2);await active().getByText('Core + glutes',{exact:true}).waitFor();
+    assert.equal(await active().getByRole('link',{name:'Open training',exact:true}).getAttribute('href'),'/health?view=training');
+    for(const [theme,mode,width] of [['vintage','light',402],['spectrum','dark',320]]){
+      await page.locator('html').evaluate((el,[theme,mode])=>{el.dataset.designTheme=theme;el.dataset.mode=mode;},[theme,mode]);
+      await page.setViewportSize({width,height:874});
+      await stack.screenshot({path:'tmp/training-stack-ready-'+theme+'.png'});
+      await active().getByRole('button',{name:'Rest today',exact:true}).tap();
+      await active().getByText('Rest day',{exact:true}).waitFor();await active().getByText('Next · Core + glutes',{exact:true}).waitFor();
+      const fits=await active().evaluate(el=>{const box=el.getBoundingClientRect();return Array.from(el.querySelectorAll('h3,p,button')).every(child=>{const r=child.getBoundingClientRect();return r.top>=box.top&&r.bottom<=box.bottom&&r.left>=box.left&&r.right<=box.right;});});assert.equal(fits,true);
+      await stack.screenshot({path:'tmp/training-stack-rest-'+theme+'.png'});
+      await page.reload({waitUntil:'networkidle'});await active().getByText('Rest day',{exact:true}).waitFor();
+      await active().getByRole('button',{name:'Undo',exact:true}).tap();await active().getByRole('button',{name:'Rest today',exact:true}).waitFor();
+    }
+    await active().getByRole('button',{name:'Rest today',exact:true}).tap();
+    completedToday=true;await page.reload({waitUntil:'networkidle'});await active().getByText('Workout complete',{exact:true}).waitFor();
+    assert.equal(await active().getByRole('button',{name:'Undo',exact:true}).count(),0);
+    await page.clock.setFixedTime(new Date('2026-11-28T04:00:00Z'));completedToday=false;
+    await page.reload({waitUntil:'networkidle'});await active().getByRole('button',{name:'Rest today',exact:true}).waitFor();
+    assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+    console.log(JSON.stringify({passed:true,add:true,tapUndo:true,reload:true,nextDayExpires:true,completedWins:true,geometry:[402,320],businessWrites:0}));
+  } else {
   await active().getByRole('button',{name:'Record Poo',exact:true}).waitFor();
   assert.equal(await stack.getByRole('heading',{name:'Personal Stack',exact:true}).count(),0);assert.equal(await active().locator('[class*=widgetIcon]').count(),0);assert.equal(await stack.locator('[class*=deck]').evaluate(element=>getComputedStyle(element,'::before').content),'none');
   const geometry=await active().evaluate(element=>({card:element.getBoundingClientRect().height,main:element.parentElement.getBoundingClientRect().height}));assert(geometry.main>=125&&geometry.main<=135);assert(geometry.card<=135);
@@ -93,7 +120,7 @@ try {
   await stack.hover();await page.mouse.wheel(0,220);await page.waitForTimeout(350);await active().getByRole('button',{name:'Record Shower',exact:true}).waitFor();await stack.getByText('02 / 02',{exact:true}).waitFor();
   await active().getByRole('button',{name:'Record Shower',exact:true}).click();await page.locator('.centered-modal[data-state="open"]').waitFor();assert.equal(await modal.locator('input[type="checkbox"]').count(),2);await modal.locator('input[type="checkbox"]').first().check();await page.getByRole('button',{name:'Save record',exact:true}).click();await page.locator('.form-sheet-layer').waitFor({state:'detached'});assert.equal(entries[1].values.bath,true);
   await stack.hover();await page.mouse.wheel(0,-76);await page.waitForTimeout(850);const settled=await stack.getByLabel('Swipe up or down to change widgets',{exact:true}).evaluate(element=>({offset:element.scrollTop,height:element.clientHeight}));assert(Math.abs(settled.offset/settled.height-Math.round(settled.offset/settled.height))<.01);await active().getByRole('button',{name:'Record Poo',exact:true}).waitFor();
-  await edit();await add('Days',11);await add('Days',12,async()=>page.getByLabel('Display',{exact:true}).selectOption('elapsed'));await add('Cat Care',7);await add('Training Summary',null,async()=>page.getByLabel('Summary period',{exact:true}).selectOption('month'));await add('Tracker',1);
+  await edit();await add('Days',11);await add('Days',12,async()=>page.getByLabel('Display',{exact:true}).selectOption('elapsed'));await add('Cat Care',7);await add('Training',null,async()=>page.locator('#personal-widget-config select[name=period]').selectOption('month',{force:true}));await add('Tracker',1);
   let saved=await config();assert.equal(saved.widgets.length,7);assert.equal(saved.widgets.filter(w=>w.type==='days').length,2);assert.equal(saved.widgets.filter(w=>w.type==='tracker'&&w.trackerId==='1').length,2);
   await page.getByRole('button',{name:'Edit widget 7',exact:true}).click();await page.locator('#personal-widget-config input[type="checkbox"]').uncheck();await page.getByRole('button',{name:'Save widget',exact:true}).click();assert.equal((await config()).widgets[6].showDetails,false);
   // Pointer drag on a touch viewport, followed by the keyboard alternative.
@@ -152,5 +179,6 @@ try {
   const local=await context.newPage();local.on('pageerror',e=>errors.push(String(e)));await local.clock.setFixedTime(new Date('2026-11-27T04:00:00Z'));await local.goto(url+'/?local=1',{waitUntil:'networkidle'});await local.getByRole('button',{name:'Record Poo',exact:true}).waitFor();await local.getByRole('button',{name:'Record Poo',exact:true}).click();await local.locator('.centered-modal[data-state="open"]').waitFor();await local.getByRole('radio',{name:'3',exact:true}).check();await local.getByRole('group',{name:'Amount',exact:true}).getByRole('button',{name:'Large',exact:true}).click();await local.getByRole('group',{name:'Ease',exact:true}).getByRole('button',{name:'Easy',exact:true}).click();assert.equal(await local.getByRole('checkbox',{name:'Abdominal pain',exact:true}).isChecked(),false);await local.getByRole('button',{name:'Save record',exact:true}).click();await local.locator('.form-sheet-layer').waitFor({state:'detached'});await local.getByText(/Bristol type: 3 · Amount: Large/).waitFor();await local.getByText(/Ease: 顺畅/).waitFor();await local.getByRole('link',{name:'Poo',exact:true}).click();await local.getByRole('heading',{name:'Poo',exact:true}).waitFor();
   await local.locator('.tracker-entry-actions summary').first().click();await local.getByRole('button',{name:'Edit',exact:true}).first().click();await local.locator('#tracker-entry-form textarea').waitFor();assert.equal(await local.getByRole('radio').count(),0);assert.equal(await local.locator('#tracker-entry-form textarea').count(),1);
   assert.deepEqual(errors,[]);console.log(JSON.stringify({passed:true,nativeSnap:true,wheelBurstSingleStep:true,touchFlickSingleStep:true,widgets:4,multipleInstances:true,touchDrag:true,mouseDrag:true,positionRestored:true,reducedMotion:true,trackerEntries:entries.length,careCompletions:2,themeFollowsVintage:true,modes:2,widths:[402,1440],localTrackerSaveAndNavigation:true,cloudWrites:0}));
+  }
   await context.close();
 } finally {await browser?.close();await server.close();}

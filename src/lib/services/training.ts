@@ -8,13 +8,21 @@ import { HttpError } from "../errors";
 import { dateInEvaOrbit, dateRange } from "../time";
 import { buildTrainingPresets } from "../training-presets";
 import { trainingExerciseSuggestions } from "../training-session";
-import type { TrainingPlanWrite, TrainingPlanCompletion } from "../training-plan";
+import { localizeSavedVideoCycleDescriptions, type TrainingPlanWrite, type TrainingPlanCompletion } from "../training-plan";
 import { filterTrainingSuggestions, parseTrainingSuggestionChange } from "../training-suggestions";
 import { trainingRecordsWithoutSources, trainingWorkoutSession } from "../training-workout";
 
-export async function getTrainingPlan() { return (await getRepository()).getTrainingPlan(); }
-export async function saveTrainingPlan(input: TrainingPlanWrite) { return (await getRepository()).saveTrainingPlan(input); }
-export async function completeTrainingPlan(input: TrainingPlanCompletion) { return (await getRepository()).completeTrainingPlan(input); }
+export async function getTrainingPlan() {
+  const plan = await (await getRepository()).getTrainingPlan();
+  return plan && localizeSavedVideoCycleDescriptions(plan);
+}
+export async function saveTrainingPlan(input: TrainingPlanWrite) {
+  return localizeSavedVideoCycleDescriptions(await (await getRepository()).saveTrainingPlan(input));
+}
+export async function completeTrainingPlan(input: TrainingPlanCompletion) {
+  const saved = await (await getRepository()).completeTrainingPlan(input);
+  return { ...saved, plan: localizeSavedVideoCycleDescriptions(saved.plan) };
+}
 
 function monthRange(month: string) {
   const [year, monthNumber] = month.split("-").map(Number);

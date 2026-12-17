@@ -1,6 +1,7 @@
 "use client";
 
 import editor from "./training-exercise-editor.module.css";
+import { TrainingPickerResults } from "./training-picker-results";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import { scrollFormSheetField } from "@/components/form-sheet";
 import { Disclosure } from "@/components/disclosure";
@@ -10,8 +11,8 @@ import { SuggestedInput, type SuggestionActions } from "@/components/suggested-i
 import type { TrainingExerciseLog, TrainingExercisePreset } from "@/lib/types";
 import { adjustTrainingExercise, exerciseTarget, exerciseTargetParts, reuseTrainingExercises, trainingExerciseKey } from "@/lib/training-session";
 
-export function ExerciseBatchChoices({ presets, existing, onAdd, query, emptyText }: {
-  presets: (TrainingExercisePreset & {image?:string})[]; existing: TrainingExerciseLog[]; onAdd: (items: TrainingExercisePreset[]) => void; query?: string; emptyText?: string;
+export function ExerciseBatchChoices({ presets, existing, onAdd, query, emptyText, bounded=false }: {
+  presets: (TrainingExercisePreset & {image?:string})[]; existing: TrainingExerciseLog[]; onAdd: (items: TrainingExercisePreset[]) => void; query?: string; emptyText?: string; bounded?: boolean;
 }) {
   const {english} = useLocale();
   const [picked, setPicked] = useState<TrainingExercisePreset[]>([]);
@@ -25,7 +26,11 @@ export function ExerciseBatchChoices({ presets, existing, onAdd, query, emptyTex
   const search = (query ?? localQuery).normalize("NFKC").trim().toLowerCase();
   const visible = presets.filter(item => (showAll || (item.phase??"training")===phase) && [item.name,item.target].join(" ").normalize("NFKC").toLowerCase().includes(search));
   const full = selected.length >= capacity;
-  return <>
+  const footer=presets.length > 0 && <div className="training-exercise-batch-footer">
+      <span role="status">{capacity === 0 ? (english?"30 exercises maximum":"已达 30 个动作上限") : (english?`${selected.length} selected · ${capacity - selected.length} slots left`:`已选 ${selected.length} 项 · 还可选 ${capacity - selected.length} 项`)}</span>
+      <button type="button" className="button secondary eva-paper-action" disabled={!selected.length} data-form-change onClick={()=>{onAdd(selected);setPicked([]);}}>{english?`Add selected (${selected.length})`:`加入所选（${selected.length}）`}</button>
+    </div>;
+  return <TrainingPickerResults bounded={bounded} label={english?"Library results":"训练库结果"} footer={footer}>
     {query === undefined && presets.length > 8 && <label className="field"><span>{english?"Search exercises":"搜索动作"}</span><input type="search" value={localQuery} onChange={event=>setLocalQuery(event.target.value)} /></label>}
     {presets.length>0&&<div className={editor.batchDestination}>
       <span>{english?"Add to":"加入到"}</span>
@@ -44,11 +49,7 @@ export function ExerciseBatchChoices({ presets, existing, onAdd, query, emptyTex
         return <label key={key} className="training-picker-row"><input type="checkbox" checked={added || checked} disabled={added || (!checked && full)} onChange={() => setPicked(checked ? selected.filter(value=>trainingExerciseKey(value)!==key) : [...selected,item])} />{item.image&&<img className={editor.thumb} src={item.image} alt="" />}<span><strong>{item.name}</strong>{(secondary||added)&&<small>{secondary}{secondary&&added?" · ":""}{added?(english?"Already added":"已加入"):""}</small>}</span><Icon name="check" /></label>;
       })}
     </div> : <p className="training-plan-hint">{emptyText ?? (english?"No matching exercises.":"找不到匹配的动作。")}</p>}
-    {presets.length > 0 && <div className="training-exercise-batch-footer">
-      <span role="status">{capacity === 0 ? (english?"30 exercises maximum":"已达 30 个动作上限") : (english?`${selected.length} selected · ${capacity - selected.length} slots left`:`已选 ${selected.length} 项 · 还可选 ${capacity - selected.length} 项`)}</span>
-      <button type="button" className="button secondary eva-paper-action" disabled={!selected.length} data-form-change onClick={()=>{onAdd(selected);setPicked([]);}}>{english?`Add selected (${selected.length})`:`加入所选（${selected.length}）`}</button>
-    </div>}
-  </>;
+  </TrainingPickerResults>;
 }
 
 export function TrainingExercises({items,onChange,suggestions=[],suggestionActions,presets=[],previous=[],title,children,headerAction,recording=false,flat=false,libraryOnly=false}:{

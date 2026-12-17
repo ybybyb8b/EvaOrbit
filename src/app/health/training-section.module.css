@@ -1,10 +1,14 @@
 .planDisclosure:global(.eo-disclosure) { border-radius:inherit; background:transparent; }
 .planDisclosure > :global(.eo-disclosure-header) { position:relative; }
-.planDisclosure > :global(.eo-disclosure-header > .eo-disclosure-trigger) { min-height:44px; padding:9px 14px 9px 0; align-items:flex-start; gap:56px; }
+.planDisclosure > :global(.eo-disclosure-header > .eo-disclosure-trigger) { min-height:44px; padding:9px 14px 9px 0; align-items:flex-start; gap:54px; }
+.planDisclosure > :global(.eo-disclosure-header:has(> div > button:nth-child(2)) > .eo-disclosure-trigger) { gap:96px; }
 .planDisclosure > :global(.eo-disclosure-header > .eo-disclosure-trigger > .icon) { margin-top:5px; }
-.planEdit { position:absolute; inset-block-start:0; inset-inline-end:30px; width:44px; height:44px; display:grid; place-items:center; padding:0; border:0; border-radius:10px; background:none; color:var(--text-secondary); cursor:pointer; }
+.planActions { position:absolute; inset-block-start:0; inset-inline-end:30px; display:flex; }
+.planEdit { width:44px; height:44px; display:grid; place-items:center; padding:0; border:0; border-radius:var(--radius-control); background:none; color:var(--text-secondary); cursor:pointer; }
 .planEdit :global(.icon) { width:17px; height:17px; }
 .planEdit:hover { color:var(--text-primary); }
+.planEdit[aria-pressed="true"] { color:var(--text-primary); }
+.planEdit[aria-pressed="true"] :global(.icon) { border-radius:5px; box-shadow:0 0 0 5px var(--surface-soft); background:var(--surface-soft); }
 .planEdit:focus-visible { outline:2px solid var(--focus-ring); outline-offset:0; }
 .planEdit:disabled { opacity:.5; cursor:default; }
 .planDisclosure > :global(.eo-disclosure-header .eo-disclosure-title) { font-size:17px; }
@@ -60,3 +64,13 @@
 .segmentEnergy {margin:4px 0;font-size:11px}
 
 .sourceNotes {margin-top:8px;}
+
+.recovery { display:grid; gap:8px; padding:4px 0 6px; font-family:var(--font-ui); }
+.recoveryList { list-style:none; display:grid; gap:2px; padding:0; margin:0; }
+.recoveryList li { display:flex; align-items:center; gap:6px; min-width:0; line-height:1.4; }
+.recoveryList li > div { display:grid; gap:2px; flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
+.recoveryList strong { font-size:14px; font-weight:650; }
+.recoveryList small,.recoveryHint { color:var(--text-secondary); font-size:12px; }
+.recoveryHint { margin:0; }
+.recoveryList :global(.text-button),.recoveryList :global(.icon-button) { flex:none; display:inline-flex; align-items:center; justify-content:center; min-block-size:44px; min-inline-size:44px; padding-inline:6px; border-radius:var(--radius-control); }
+.recovery :global(.text-button:focus-visible),.recovery :global(.icon-button:focus-visible) { outline:2px solid var(--focus-ring); outline-offset:0; }

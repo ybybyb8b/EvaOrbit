@@ -22,7 +22,7 @@ export type TrackerWidgetAdapter = {
   save: (id: string, input: Pick<TrackerEntry, "occurredAt" | "values" | "note">) => Promise<void>;
 };
 export type WidgetEnvironment = { request: BusinessRequest; readCache?: BusinessRequest; trackers: TrackerWidgetAdapter; canCompleteCare: boolean; Link: ComponentType<HomeLinkProps> };
-type WidgetContextValue = WidgetEnvironment & { json: <T>(path: string) => Promise<T>; cachedJson: <T>(path: string) => Promise<T>; refresh: () => void; revision: number; cachedDays: () => Promise<ImportantDate[]>; trackerList: () => Promise<WidgetTracker[]>; trackerDetail: TrackerWidgetAdapter["detail"] };
+type WidgetContextValue = WidgetEnvironment & { cacheScope: string; json: <T>(path: string) => Promise<T>; cachedJson: <T>(path: string) => Promise<T>; refresh: () => void; revision: number; cachedDays: () => Promise<ImportantDate[]>; trackerList: () => Promise<WidgetTracker[]>; trackerDetail: TrackerWidgetAdapter["detail"] };
 const Context = createContext<WidgetContextValue | null>(null);
 export function WidgetProvider({ cacheScope, environment, children }: { cacheScope: string; environment: WidgetEnvironment; children: ReactNode }) {
   const { english } = useLocale();
@@ -32,7 +32,7 @@ export function WidgetProvider({ cacheScope, environment, children }: { cacheSco
     const visible = () => { if (document.visibilityState === "visible") refresh(); };
     const daysUpdated = (event: Event) => {
       const detail = (event as CustomEvent<{ reason?: string; url?: string }>).detail;
-      if (detail?.reason === "update" && [DAYS_WIDGET_PATH, "/api/cats", "/api/health/training"].includes(detail.url ?? "")) refresh();
+      if (detail?.reason === "update" && ([DAYS_WIDGET_PATH, "/api/cats"].includes(detail.url ?? "") || /^\/api\/health\/training(?:$|[/?])/.test(detail.url ?? ""))) refresh();
     };
     window.addEventListener(clientDataChanged, daysUpdated);
     let midnight: ReturnType<typeof setTimeout>;
@@ -47,7 +47,7 @@ export function WidgetProvider({ cacheScope, environment, children }: { cacheSco
       if (!pending.has(key)) pending.set(key, load().catch(error => { pending.delete(key); throw error; }));
       return pending.get(key) as Promise<T>;
     };
-    return { ...environment, refresh, revision,
+    return { ...environment, cacheScope, refresh, revision,
       json: <T,>(path: string) => cached<T>(path, async () => { if (path === DAYS_WIDGET_PATH) return await loadDaysWidget(environment.request, environment.readCache, undefined, english ? "Days took too long to load." : "如期加载超时，请重试。") as T; const response = await environment.request(path, { cache: "no-store" }); if (!response.ok) throw new Error(await responseError(response, "Could not load widget. Please try again.")); return response.json() as Promise<T>; }),
       cachedJson: <T,>(path: string) => cached<T>("cache:"+path, async () => {
         if (environment.readCache) {

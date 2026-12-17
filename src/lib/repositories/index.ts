@@ -121,7 +121,7 @@ export async function withHealthReadOnlyRepository<T>(action:()=>Promise<T>):Pro
 
 // Refuse capped ledgers: incomplete event history must not appear to be a full balance.
 export async function withRelationsReadOnlyRepository<T>(action:()=>Promise<T>):Promise<T>{
-  const repository=await getRepository(),allowed=new Set(["listRelationPeople","getRelationPerson","listRelationEvents","listPersonMemoryNotes"]);
+  const repository=await getRepository(),allowed=new Set(["listRelationPeople","getRelationPerson","listRelationEvents","listPersonMemoryNotes","listImportantDates"]);
   return repositoryContext.run(new Proxy(repository,{get(target,key){
     if(key==="then")return undefined;
     if(typeof key!=="string"||!allowed.has(key))throw new Error("Relations read-only aggregation refused a repository operation");

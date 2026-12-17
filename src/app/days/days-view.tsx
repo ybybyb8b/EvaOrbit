@@ -143,7 +143,7 @@ export function DaysView({ initial, local = false, cachedRequest,navigation }: {
     <Disclosure className={styles.archive} title={english ? "Archived" : "已归档"} trailing={archivedItems.length}>
       {archivedItems.length ? <div className={styles.list}>{renderItems(archivedItems)}</div> : <p className={styles.archiveEmpty}>{query || category ? english ? "No matching archived dates" : "没有匹配的归档日子" : english ? "No archived dates" : "暂无归档的日子"}</p>}
     </Disclosure>
-    {preview&&<DatePreview onMemories={()=>navigation.open(preview.item.id)} item={preview.item} rect={preview.rect} today={today} onClose={closePreview} onEdit={()=>{closePreview();setEditing(preview.item);}}/>}
+    {preview&&<DatePreview local={local} onMemories={()=>navigation.open(preview.item.id)} item={preview.item} rect={preview.rect} today={today} onClose={closePreview} onEdit={()=>{closePreview();setEditing(preview.item);}}/>}
     {editing && <DateEditor item={editing === "new" ? null : editing} categoryDefinitions={categories.map(name=>({name,color:categoryDefinitions.find(entry=>entry.name===name)?.color??items.find(entry=>entry.category===name)?.categoryColor??null}))} onCategorySaved={entry=>{setCategoryDefinitions(current=>[...current.filter(value=>value.name!==entry.name),entry]);setItems(current=>current.map(item=>item.category===entry.name?{...item,categoryColor:entry.color}:item));invalidateClientData(["important-dates","home"]);}} today={today} onClose={() => setEditing(null)} onSaved={saved} />}
   </div>;
 }

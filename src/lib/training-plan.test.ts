@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseTrainingPlanCompletion, parseTrainingPlanWrite, retainedTrainingDay, trainingDayDraft, trainingTemplate, videoCycleTemplate } from "./training-plan.ts";
+import { localizeSavedVideoCycleDescriptions, parseTrainingPlanCompletion, parseTrainingPlanWrite, retainedTrainingDay, trainingDayDraft, trainingTemplate, videoCycleTemplate } from "./training-plan.ts";
 
 test("training template reuses log fields, with no invented duration or video URL", () => {
   const template = trainingTemplate();
@@ -80,4 +80,31 @@ test("alternate videos reject unsafe links and invalid durations", () => {
   template.days[0].shortVersion!.durationMinutes=20;
   template.days[0].shortVersion!.videos[0].url="javascript:alert(1)";
   assert.throws(()=>parseTrainingPlanWrite(payload));
+});
+
+test("video cycle instructions stay Chinese across UI languages", () => {
+  const english = videoCycleTemplate(true);
+  const chinese = videoCycleTemplate(false);
+  assert.notEqual(english.days[0].name, chinese.days[0].name);
+  for (const [index, day] of english.days.entries()) {
+    assert.match(day.content, /[\u4e00-\u9fff]/);
+    assert.equal(day.content, chinese.days[index].content);
+    assert.match(day.shortVersion!.content!, /[\u4e00-\u9fff]/);
+    assert.equal(day.shortVersion!.content, chinese.days[index].shortVersion!.content);
+  }
+});
+
+test("only exact old descriptions change without modifying the plan or its progress", () => {
+  const template = videoCycleTemplate(true);
+  const saved = {...template, currentDayId: template.days[2].id, version: 17, updatedAt: ""};
+  saved.days[0].content = "Swap the seated back extensions for knee push-ups. One weight throughout. If the whole session feels easy and steady twice, try +0.5 kg next time.";
+  saved.days[0].shortVersion!.content = "Follow Anna, then do slow standing rows. Lower slowly and pause at the top.";
+  saved.days[1].content = "My own English note";
+  const adapted = localizeSavedVideoCycleDescriptions(saved);
+  assert.equal(adapted.days[0].content, videoCycleTemplate(false).days[0].content);
+  assert.equal(adapted.days[0].shortVersion!.content, videoCycleTemplate(false).days[0].shortVersion!.content);
+  assert.equal(adapted.days[1].content, "My own English note");
+  assert.equal(adapted.currentDayId, saved.currentDayId);
+  assert.equal(adapted.version, saved.version);
+  assert.match(saved.days[0].content, /^Swap the seated/);
 });

@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
 import { healthPeriodHistoryFrom } from '../src/lib/health-period-range.ts';
+import { trainingRecoveryMode } from '../src/lib/training-period.ts';
 
 const compiled = ts.transpileModule(readFileSync(new URL('../src/app/health/page.tsx', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 
-function pageFixture(oldActive = false) {
+function pageFixture(oldActive = false, trainingPeriod = null) {
   const calls = [];
   let releaseSleep;
   const sleep = new Promise(resolve => { releaseSleep = resolve; });
@@ -21,6 +22,8 @@ function pageFixture(oldActive = false) {
     if (name === 'dateRange') return { from: args[0], to: args[0] };
     if (name === 'shiftDate') return args[0];
     if (name === 'buildHealthDashboard') return { current: [], recent: [] };
+    if (name === 'trainingRecoveryMode') return trainingRecoveryMode(...args);
+    if (name === 'listMenstrualPeriods' && args[0].to) return Promise.resolve(trainingPeriod ? [trainingPeriod] : []);
     if (oldActive && name === 'listMenstrualPeriods') return args[0].activeOnly ? [{ id: 7, startedOn: '2026-01-01', endedOn: null }] : [{ id: 8, startedOn: '2026-09-01', endedOn: '2026-09-05' }];
     if (oldActive && /^(listMenstrualFlowRecords|listMedicationDoseEvents)$/.test(name)) return args[0].periodId ? [{ id: 2, periodId: 7, occurredAt: '2026-01-02', takenAt: '2026-01-02' }] : [];
     return [];
@@ -38,7 +41,7 @@ const expected = {
   overview: ['getDailySleepSummary', 'listHealthRecords', 'getDailyNutritionSummary', 'listTrainingLogs', 'listWeightRecords', 'listMenstrualPeriods', 'listScheduledNotifications', 'getMeasuredSleepHistory'],
   sleep: ['getDailySleepSummary', 'getMeasuredSleepHistory'],
   weight: ['listWeightRecords', 'getWeightSettings'],
-  training: ['listTrainingLogs', 'listTrainingLogs', 'getTrainingInputSuggestions', 'getTrainingPlan'],
+  training: ['listTrainingLogs', 'listTrainingLogs', 'getTrainingInputSuggestions', 'getTrainingPlan', 'listMenstrualPeriods'],
   energy: ['getDailyNutritionSummary', 'listDailyNutritionHistory'],
   cycle: ['listMenstrualPeriods', 'listMenstrualFlowRecords', 'listMedicationPresets', 'listMedicationDoseEvents', 'listScheduledNotifications', 'listMenstrualPeriods'],
 };
@@ -62,6 +65,16 @@ test('Health routes query only their displayed data; sleep does not serialize ov
       assert.deepEqual(fixture.calls.filter(call => call.name === 'listMenstrualPeriods')[1].args[0], { activeOnly: true, limit: 1 });
     }
   }
+});
+
+test('Training receives only a recommendation mode, not period dates or notes', async () => {
+  const fixture = pageFixture(false, { id: 11, startedOn: '2026-10-13', endedOn: null, notes: 'private' });
+  const props = await fixture.run({ view: 'training' });
+  assert.equal(props.initialTrainingRecovery, 'rest');
+  assert.deepEqual(props.initialPeriods, []);
+  assert.deepEqual(props.initialMenstrualFlows, []);
+  assert.deepEqual(props.initialMedicationDoses, []);
+  assert.deepEqual(fixture.calls.find(call => call.name === 'listMenstrualPeriods').args[0], { limit: 1, to: '2026-10-14' });
 });
 
 test('Legacy editor IDs retain precedence without querying the other editor', async () => {
