@@ -104,26 +104,30 @@ jobs:
           xcodebuild -showsdks | tee -a "$diagnostics/environment.log"
           xcrun simctl list --json runtimes > "$diagnostics/runtimes.json"
           sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
-          runtime="$(node - "$sdk" "$diagnostics/runtimes.json" 2> >(tee -a "$diagnostics/environment.log" >&2) <<'NODE'
-          const [sdk, file] = process.argv.slice(2);
-          const { runtimes } = JSON.parse(require("node:fs").readFileSync(file, "utf8"));
+          xcrun simctl list --json devicetypes > "$diagnostics/device-types.json"
+          selection="$(node - "$sdk" "$diagnostics/runtimes.json" "$diagnostics/device-types.json" 2> >(tee -a "$diagnostics/environment.log" >&2) <<'NODE'
+          const [sdk, runtimeFile, typeFile] = process.argv.slice(2);
+          const read = file => JSON.parse(require("node:fs").readFileSync(file, "utf8"));
+          const { runtimes } = read(runtimeFile);
+          const { devicetypes } = read(typeFile);
           const majorMinor = value => value.split(".").slice(0, 2).join(".");
-          const runtime = runtimes.find(value => value.isAvailable &&
+          const matching = runtimes.filter(value => value.isAvailable &&
             value.identifier.startsWith("com.apple.CoreSimulator.SimRuntime.iOS-") &&
             majorMinor(value.version) === majorMinor(sdk));
-          if (!runtime) throw new Error(`No available iOS Simulator runtime matches SDK ${sdk}`);
-          console.log(runtime.identifier);
+          const preferred = ["iPhone 16 Pro", "iPhone 18 Pro", "iPhone 17"];
+          for (const name of preferred) {
+            const device = devicetypes.find(type => type.name === name);
+            if (!device) continue;
+            const runtime = matching.find(value => value.supportedDeviceTypes?.some(type => type.identifier === device.identifier));
+            if (!runtime) continue;
+            console.log(runtime.identifier + " " + device.identifier);
+            process.exit(0);
+          }
+          throw new Error("No compatible iPhone Simulator device and runtime pair for SDK " + sdk);
           NODE
           )"
-          xcrun simctl list --json devicetypes > "$diagnostics/device-types.json"
-          device_type="$(node - "$diagnostics/device-types.json" <<'NODE'
-          const { devicetypes } = JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
-          const names = ["iPhone 16 Pro", "iPhone 18 Pro", "iPhone 17"];
-          const selected = names.map(name => devicetypes.find(type => type.name === name)).find(Boolean);
-          if (!selected) throw new Error("No supported iPhone Simulator device type found");
-          console.log(selected.identifier);
-          NODE
-          )"
+          read -r runtime device_type <<< "$selection"
+          printf 'SDK=%s Runtime=%s DeviceType=%s\n' "$sdk" "$runtime" "$device_type" | tee -a "$diagnostics/environment.log"
           device="$(xcrun simctl create 'EvaOrbitHost CI' "$device_type" "$runtime" 2> >(tee -a "$diagnostics/environment.log" >&2))"
           trap 'xcrun simctl shutdown "$device" || true; xcrun simctl delete "$device" || true' EXIT
           printf 'SDK=%s Runtime=%s Device=%s\n' "$sdk" "$runtime" "$device" | tee -a "$diagnostics/environment.log"
