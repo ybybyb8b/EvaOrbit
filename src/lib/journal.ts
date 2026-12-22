@@ -7,7 +7,7 @@ import type {TimelineEvent} from "./types.ts";
 
 export type JournalBlock =
  | {kind:"text";markdown:string}
- | {kind:"photo";photo:DayPhoto;caption?:string}
+ | {kind:"photo";photo:DayPhoto;caption?:string;previewAspect?:number}
  | {kind:"music";url:string;title:string;artist:string;artwork?:string}
  | {kind:"mood";label:string;associations:string;score:number|null;time?:string;referenceId?:number;energy?:JournalMoodEnergy;moodKind?:JournalMoodKind;valenceCode?:MoodValenceCode;labelCodes?:MoodLabelCode[];associationCodes?:MoodAssociationCode[];source?:"manual"|"apple_health"|"evaorbit_daily"}
  | {kind:"workout";referenceId:number;title:string;detail:string}

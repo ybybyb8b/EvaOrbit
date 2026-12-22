@@ -39,8 +39,10 @@ export function createR2Store(config:R2Config,transport:typeof fetch=fetch){
  }
  async function head(key:string){const r=await request(key,"HEAD");if(!r)return null;const size=Number(r.headers.get("content-length"));if(!Number.isSafeInteger(size)||size<1)throw new Error("Invalid R2 object size");return {size,mime:r.headers.get("content-type")??""};}
  async function read(key:string,maxBytes=MAX_R2_IMAGE_BYTES){
-  const meta=await head(key);if(!meta)return null;if(meta.size>maxBytes)throw new Error("R2 image exceeds size limit");
-  const r=await request(key,"GET");if(!r)throw new Error("R2 object disappeared");
+  // GET already includes object length and type. Avoid an extra network round trip for every read.
+  const r=await request(key,"GET");if(!r)return null;
+  const meta={size:Number(r.headers.get("content-length")),mime:r.headers.get("content-type")??""};
+  if(!Number.isSafeInteger(meta.size)||meta.size<1||meta.size>maxBytes){await r.body?.cancel().catch(()=>{});throw new Error("Invalid or oversized R2 object");}
   const reader=r.body?.getReader();if(!reader)throw new Error("R2 object is empty");
   let count=0;const chunks:Uint8Array[]=[];
   try{for(;;){const next=await reader.read();if(next.done)break;count+=next.value.length;if(count>maxBytes)throw new Error("R2 object exceeds size limit");chunks.push(next.value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}

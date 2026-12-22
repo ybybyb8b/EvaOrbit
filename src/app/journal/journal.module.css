@@ -118,3 +118,17 @@
 .actions .headerIcon:hover,.actions .headerIcon[aria-expanded=true]{color:var(--text-primary)}
 .actions .headerIcon:active{transform:scale(.94)}
 .actions .headerIcon:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-3px}
+
+/* Compact previews respect the image's natural aspect rather than cropping a face into a banner. */
+.entryPreview .photo button{width:auto;max-width:100%;margin-inline:auto;cursor:inherit}
+.entryPreview .photo img{width:auto;max-width:100%;height:auto;max-height:180px;object-fit:contain;background:transparent;border-radius:12px}
+.photoTextPreview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%);gap:13px;align-items:center;min-width:0}
+.previewText{display:grid;gap:7px;min-width:0}
+.photoTextPreview .photo img{max-height:150px}
+.photoPreviewRow{display:grid;justify-items:center;align-items:center;gap:8px;min-width:0}
+.photoPreviewRow[data-multiple=true]{grid-template-columns:repeat(2,minmax(0,1fr));justify-items:stretch;align-items:center}
+.photoPreviewRow[data-multiple=true] .photo img{max-height:150px}
+.entryPreview .photo figcaption{text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.photoPreviewRow:not([data-multiple]) .photo[data-preview-orientation=wide]{width:100%}
+.photoPreviewRow:not([data-multiple]) .photo[data-preview-orientation=wide] button,.photoPreviewRow:not([data-multiple]) .photo[data-preview-orientation=wide] img{width:100%;max-height:none}

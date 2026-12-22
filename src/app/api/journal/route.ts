@@ -33,7 +33,7 @@ async function hydrate(entry:JournalEntry,user:string|null,summary:boolean){
    if(summary&&photos++>=2)continue;
    let photo=block.photo;
    if(parseDayAsset(photo.image))photo=user?await readDayPreview(user,photo):!usesSupabase()?await readRestoredDayPreview(photo):(()=>{throw new Error("Photo storage unavailable");})();
-   if(summary&&photo.image.startsWith("data:")){const bytes=Buffer.from(photo.image.split(",")[1],"base64");const thumb=await sharp(bytes,{limitInputPixels:72_000_000}).resize({width:320,height:320,fit:"inside",withoutEnlargement:true}).jpeg({quality:70}).toBuffer();photo={...photo,image:"data:image/jpeg;base64,"+thumb.toString("base64")};}
+   if(summary&&photo.image.startsWith("data:")){const bytes=Buffer.from(photo.image.split(",")[1],"base64");const {data:thumb,info}=await sharp(bytes,{limitInputPixels:72_000_000}).resize({width:320,height:320,fit:"inside",withoutEnlargement:true}).jpeg({quality:70}).toBuffer({resolveWithObject:true});photo={...photo,image:"data:image/jpeg;base64,"+thumb.toString("base64")};blocks.push({...block,photo,previewAspect:info.width/info.height});continue;}
    blocks.push({...block,photo});continue;
   }
   if(summary&&cards++>=2)continue;

@@ -8,13 +8,13 @@ import {emptyBackupResources} from "./data-backup.ts";
 const account="00000000-0000-4000-8000-000000000001";
 test("R2 day photos retain original, separate preview, old records remain valid and backup bindings are complete",async()=>{
  const oldFetch=globalThis.fetch;
- const objects=new Map<string,{bytes:Uint8Array<ArrayBuffer>;mime:string}>();
+ const objects=new Map<string,{bytes:Uint8Array<ArrayBuffer>;mime:string}>();let inFlight=0,peak=0;
  const env={R2_ENDPOINT:"https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",R2_BUCKET:"evaorbit-assets",R2_ACCESS_KEY_ID:"test",R2_SECRET_ACCESS_KEY:"test-only"};
  const previous=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));Object.assign(process.env,env);
  globalThis.fetch=async input=>{
   assert.ok(input instanceof Request);
   const key=new URL(input.url).pathname;
-  if(input.method==="PUT"){const bytes=new Uint8Array(await input.arrayBuffer());if(input.headers.get("content-length")!==String(bytes.byteLength))return new Response(null,{status:411});assert.equal(input.headers.get("x-amz-content-sha256"),r2Digest(bytes));objects.set(key,{bytes,mime:input.headers.get("content-type")!});return new Response(null);}
+  if(input.method==="PUT"){inFlight++;peak=Math.max(peak,inFlight);await new Promise(resolve=>setTimeout(resolve,10));const bytes=new Uint8Array(await input.arrayBuffer());inFlight--;if(input.headers.get("content-length")!==String(bytes.byteLength))return new Response(null,{status:411});assert.equal(input.headers.get("x-amz-content-sha256"),r2Digest(bytes));objects.set(key,{bytes,mime:input.headers.get("content-type")!});return new Response(null);}
   if(input.method==="DELETE"){objects.delete(key);return new Response(null);}
   const value=objects.get(key);if(!value)return new Response(null,{status:404});
   return new Response(input.method==="HEAD"?null:value.bytes,{headers:{"Content-Type":value.mime,"Content-Length":String(value.bytes.length)}});
@@ -23,7 +23,7 @@ test("R2 day photos retain original, separate preview, old records remain valid 
   const original=await sharp({create:{width:2200,height:1600,channels:3,background:"#dfaeaf"}}).jpeg({quality:94}).toBuffer();
   const saved=await saveDayR2Bytes(account,original,"2026-12-22"),asset=saved.asset!;
   const paths=dayAssetPaths(asset);
-  assert.equal(paths.hash,r2Digest(original));
+  assert.equal(paths.hash,r2Digest(original));assert.equal(peak,2,"original and preview PUT overlap");
   assert.deepEqual(Buffer.from(objects.get("/evaorbit-assets/"+account+"/"+paths.original)!.bytes),original);
   assert.ok((await sharp(Buffer.from(saved.image.split(",")[1],"base64")).metadata()).width!<=480);
   assert.deepEqual(await readDayPreview(account,{image:asset,taken:saved.taken}),saved);

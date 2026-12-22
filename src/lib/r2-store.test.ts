@@ -22,10 +22,10 @@ test("signs only staging PUT, no credentials in URL, private GET",async()=>{
  assert.equal(new URL(await store.signRead(key)).searchParams.get("X-Amz-Expires"),"120");
 });
 test("verifies bytes and distinguishes absence from service error",async()=>{
- const bytes=new Uint8Array([1,2,3]),key=immutableImageKey(userId,bytes);let stored:Uint8Array<ArrayBuffer>|undefined;
+ const bytes=new Uint8Array([1,2,3]),key=immutableImageKey(userId,bytes);let stored:Uint8Array<ArrayBuffer>|undefined;const methods:string[]=[];
  const transport:typeof fetch=async input=>{
   assert.ok(input instanceof Request);
-  assert.ok(input.headers.get("authorization"));
+  assert.ok(input.headers.get("authorization"));methods.push(input.method);
   if(input.method==="PUT"){
    const body=new Uint8Array(await input.arrayBuffer());
    if(input.headers.get("content-length")!==String(body.byteLength))return new Response(null,{status:411});
@@ -37,9 +37,9 @@ test("verifies bytes and distinguishes absence from service error",async()=>{
  };
  const store=createR2Store(config,transport);
  assert.equal(await store.read(key),null);
- await store.putVerified(key,bytes,"image/jpeg");
+ await store.putVerified(key,bytes,"image/jpeg");assert.deepEqual(methods,["GET","PUT","GET"]);
  assert.deepEqual(new Uint8Array((await store.read(key))!.bytes),bytes);
  await assert.rejects(store.read(key,2));
  const failing=createR2Store(config,async()=>new Response(null,{status:403}));
- await assert.rejects(failing.read(key),/403/);
+ await assert.rejects(failing.read(key),/403/);const badLength=createR2Store(config,async()=>new Response(new Uint8Array([1,2]),{headers:{"content-length":"3","content-type":"image/jpeg"}}));await assert.rejects(badLength.read(key),/length mismatch/);
 });

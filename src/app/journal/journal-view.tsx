@@ -41,7 +41,7 @@ function Flower({score,energy}:{score:number|null;energy?:JournalMoodEnergy}){co
  </svg>;}
 function Card({block,english,onPhoto,onNavigate}:{block:JournalBlock;english:boolean;onPhoto?:()=>void;onNavigate:(path:string)=>void}){
  if(block.kind==="text")return <div className={styles.markdown} data-no-translate><MarkdownMessage content={block.markdown}/></div>;
- if(block.kind==="photo")return <figure className={styles.photo}><button type="button" aria-label={english?"View photo":"查看照片"} onClick={event=>{event.stopPropagation();onPhoto?.()}} disabled={!onPhoto}><img src={block.photo.image} alt={block.caption??""} loading="lazy"/></button>{block.caption&&<figcaption className="user-content">{block.caption}</figcaption>}</figure>;
+ if(block.kind==="photo")return <figure className={styles.photo} data-preview-orientation={block.previewAspect&&block.previewAspect>1?"wide":undefined} style={block.previewAspect&&block.previewAspect>1?{maxWidth:Math.round(220*block.previewAspect)+"px"}:undefined}><button type="button" aria-label={english?"View photo":"查看照片"} onClick={event=>{event.stopPropagation();onPhoto?.()}} disabled={!onPhoto}><img src={block.photo.image} alt={block.caption??""} loading="lazy"/></button>{block.caption&&<figcaption className="user-content">{block.caption}</figcaption>}</figure>;
  let title="",subtitle="",symbol:React.ReactNode=null,action:(()=>void)|undefined;
  if(block.kind==="music"){title=block.title;subtitle=[block.artist,block.url.includes("spotify.com")?"Spotify":"Apple Music"].filter(Boolean).join(" · ");symbol=block.artwork?<img src={block.artwork} alt="" referrerPolicy="no-referrer"/>:<Music weight="Outline" className="icon"/>;action=()=>openExternal(block.url);}
  else if(block.kind==="mood"){title=block.label;subtitle=[block.associations,moodEnergyLabel(block.energy,false),block.time].filter(Boolean).join(" · ");symbol=<Flower score={block.score} energy={block.energy}/>;}
@@ -52,6 +52,22 @@ function Card({block,english,onPhoto,onNavigate}:{block:JournalBlock;english:boo
    {block.kind==="music"&&block.artwork&&<span className={styles.artGlow} style={{backgroundImage:"url("+JSON.stringify(block.artwork)+")"}}/>}
    <span className={styles.cardIcon}>{symbol}</span><span className={styles.cardCopy}><strong className="user-content">{title}</strong>{subtitle&&<small className="user-content">{subtitle}</small>}</span>{action&&<Icon name="chevronDown"/>}
  </button>;
+}
+
+/** A list card is a summary, not the full journal layout. Keep the reading page unchanged. */
+function EntryPreviewBlocks({blocks,english,onNavigate}:{blocks:JournalBlock[];english:boolean;onNavigate:(path:string)=>void}){
+ const visible=blocks.slice(0,5),photos=visible.filter(b=>b.kind==="photo"),texts=visible.filter(b=>b.kind==="text");
+ const card=(block:JournalBlock,index:number)=><Card key={index} block={block} english={english} onNavigate={onNavigate}/>;
+ if(photos.length===1&&photos[0].previewAspect!==undefined&&photos[0].previewAspect<1&&texts.length>0&&photos.length+texts.length===visible.length){
+  return <div className={styles.photoTextPreview}><div className={styles.previewText}>{texts.map(card)}</div>{card(photos[0],visible.indexOf(photos[0]))}</div>;
+ }
+ const result:React.ReactNode[]=[];
+ for(let i=0;i<visible.length;){
+  if(visible[i].kind!=="photo"){result.push(card(visible[i],i));i++;continue;}
+  let end=i+1;while(end<visible.length&&visible[end].kind==="photo")end++;
+  result.push(<div className={styles.photoPreviewRow} key={i} data-multiple={end-i>1?"true":undefined}>{visible.slice(i,end).map((block,j)=>card(block,i+j))}</div>);i=end;
+ }
+ return <>{result}</>;
 }
 function JournalActionsPopup({anchor,id,english,confirming,busy,onClose,onCopy,onConfirm,onCancel,onDelete}:{anchor:React.RefObject<HTMLButtonElement|null>;id:string;english:boolean;confirming:boolean;busy:boolean;onClose:()=>void;onCopy:()=>void;onConfirm:()=>void;onCancel:()=>void;onDelete:()=>void}){
  const panel=useRef<HTMLDivElement>(null),close=useRef(onClose),locked=useRef(busy);
@@ -76,7 +92,7 @@ export function JournalView({initialId,initialWrite=false,onNavigate}:{initialId
  const [query,setQuery]=useState(""),[day,setDay]=useState(""),[sort,setSort]=useState<"asc"|"desc">("desc"),[loading,setLoading]=useState(false),[error,setError]=useState(""),[revision,setRevision]=useState(0);
  const [draft,setDraft]=useState<JournalDraft|null>(()=>initialWrite?blank():null),[editingId,setEditingId]=useState<number|null>(null),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[activeText,setActiveText]=useState<number|null>(null),[selectedBlock,setSelectedBlock]=useState<number|null>(null),[showTitle,setShowTitle]=useState(false),[metaPanel,setMetaPanel]=useState<"date"|"time"|null>(null),[editorTools,setEditorTools]=useState<"format"|"block"|null>(null),[keyboardOffset,setKeyboardOffset]=useState(0),[discard,setDiscard]=useState(false),[remove,setRemove]=useState(false),[menu,setMenu]=useState(false);
  const [insert,setInsert]=useState<{index:number;offset?:number}|null>(null),[kind,setKind]=useState<Kind|null>(null);
- const originals=useRef(new WeakMap<DayPhoto,File>()),cursor=useRef<{index:number;offset:number;end?:number}|null>(null);
+ const originals=useRef(new WeakMap<DayPhoto,File>()),uploadedPhotos=useRef(new WeakMap<DayPhoto,DayPhoto>()),cursor=useRef<{index:number;offset:number;end?:number}|null>(null);
  const photoInput=useRef<HTMLInputElement>(null),editorRef=useRef<HTMLFormElement>(null),moreAnchor=useRef<HTMLButtonElement>(null);const moreId=useId();
  const [full,setFull]=useState<{url:string;caption?:string;index:number;entryId:number}|null>(null);
  const navigate=useCallback((path:string)=>{if(onNavigate){onNavigate(path);return;}window.location.assign(path);},[onNavigate]);
@@ -100,7 +116,17 @@ export function JournalView({initialId,initialWrite=false,onNavigate}:{initialId
  async function addPhoto(event:ChangeEvent<HTMLInputElement>){const files=Array.from(event.target.files??[]);event.target.value="";if(!files.length){setInsert(null);setKind(null);return;}setBusy(true);setError("");try{const added:JournalBlock[]=[];for(const file of files){const photo=await prepareMemoryPhoto(file);originals.current.set(photo,file);added.push({kind:"photo",photo});}addBlocks(added);}catch{setError(t("Could not read photo","无法读取照片"));}finally{setBusy(false);}}
  async function save(event:FormEvent){event.preventDefault();if(!draft||busy)return;setBusy(true);setError("");try{
   const parsed=parseJournalDraft(draft),blocks:JournalBlock[]=[];
-  for(let i=0;i<draft.blocks.length;i++){const block=draft.blocks[i];if(block.kind==="text"&&!block.markdown.trim())continue;if(block.kind!=="photo"){blocks.push(block);continue;}const file=originals.current.get(block.photo),photo=file?await uploadJournalPhoto(request,file,block.photo):block.photo;if(photo.asset)blocks.push({...block,photo:{image:photo.asset,taken:photo.taken,asset:photo.asset}});else blocks.push({...block,photo});}
+  const pending=draft.blocks.filter(block=>block.kind!=="text"||block.markdown.trim());
+  for(let i=0;i<pending.length;i+=2){
+   const batch=await Promise.allSettled(pending.slice(i,i+2).map(async block=>{
+    if(block.kind!=="photo")return block;
+    const file=originals.current.get(block.photo),already=uploadedPhotos.current.get(block.photo);
+    const photo=already??(file?await uploadJournalPhoto(request,file,block.photo):block.photo);
+    if(file&&photo.asset)uploadedPhotos.current.set(block.photo,photo);
+    return photo.asset?{...block,photo:{image:photo.asset,taken:photo.taken,asset:photo.asset}}:{...block,photo};
+   }));
+   for(const result of batch){if(result.status==="rejected")throw result.reason;blocks.push(result.value);}
+  }
   const response=await request("/api/journal"+(editingId?"?id="+editingId:""),{method:editingId?"PATCH":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...parsed,blocks})});if(!response.ok)throw Error(await responseError(response,"Could not save journal"));const saved=await response.json() as JournalEntry;setDirty(false);setDraft(null);setEntry(saved);setId(saved.id);setRevision(v=>v+1);if(onNavigate&&initialWrite)onNavigate("/journal/"+saved.id);else if(!onNavigate)window.history.replaceState({},"","/journal/"+saved.id);showActionToast(t("Saved","已保存"));
  }catch(e){setError(String(e instanceof Error?e.message:e));}finally{setBusy(false);}}
  async function loadMore(){if(next===null)return;setLoading(true);try{const response=await request("/api/journal?sort="+sort+"&search="+encodeURIComponent(query)+"&offset="+next+(day?"&from="+day+"&to="+day:""));if(!response.ok)throw Error("Could not load more");const data=await response.json();setItems(old=>[...old,...data.items]);setNext(data.next);}catch(e){setError(String(e));}finally{setLoading(false);}}
@@ -133,7 +159,7 @@ export function JournalView({initialId,initialWrite=false,onNavigate}:{initialId
       </div><button className={styles.saveWriting} type="submit" aria-label={t("Save","保存")} title={t("Save","保存")} disabled={busy||(!draft.title.trim()&&!draft.blocks.some(b=>b.kind!=="text"||b.markdown.trim()))}><Icon name="check"/></button></div>
   </form>:id?<>{loading&&!entry?<div className="page-loading"/>:entry?<><article className={styles.paper} data-no-translate><div className={styles.meta}>{caption(entry,english)}</div>{titleText(entry)&&<h2 className={styles.readTitle}>{entry.title}</h2>}{entry.blocks.map((block,index)=><Card key={index} block={block} english={english} onPhoto={block.kind==="photo"?()=>void showPhoto(block,index,entry):undefined} onNavigate={navigate}/>)}</article></>:null}</>:<>
     <div className={styles.filters}><label className={styles.search}><Icon name="search"/><input placeholder={t("Search","搜索")} aria-label={t("Search journal","搜索日记")} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className={styles.dateFilter} data-date-selected={day?"true":undefined}><DateTimeInput type="date" aria-label={day?t("Filter date: ","按日期筛选：")+day:t("Filter date","按日期筛选")} value={day} onChange={e=>setDay(e.target.value)}/><span className={styles.dateFilterFace} aria-hidden="true"><Icon name="calendar"/>{day&&<small>{day.slice(5).replace("-","/")}</small>}</span></div><button className={styles.sortFilter} type="button" onClick={()=>setSort(s=>s==="asc"?"desc":"asc")}>{sort==="desc"?t("Newest","最新"):t("Oldest","最早")}</button></div>
-    {items.map(item=>{const month=item.date.slice(0,7),showMonth=lastMonth!==month;lastMonth=month;return <div key={item.id}>{showMonth&&<h3 className={styles.month}>{new Intl.DateTimeFormat(english?"en":"zh-CN",{year:"numeric",month:"long",timeZone:"UTC"}).format(new Date(month+"-01T12:00:00Z"))}</h3>}<article className={styles.entry}><a className={styles.entryLink} href={"/journal/"+item.id} aria-label={[item.title,caption(item,english)].filter(Boolean).join(" · ")} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go(item.id);}}/><div className={styles.entryPreview} inert><div className={styles.meta}>{caption(item,english)}</div>{item.title&&<h2>{item.title}</h2>}{item.blocks.slice(0,5).map((block,i)=><Card key={i} block={block} english={english} onNavigate={navigate}/>)}</div></article></div>;})}
+    {items.map(item=>{const month=item.date.slice(0,7),showMonth=lastMonth!==month;lastMonth=month;return <div key={item.id}>{showMonth&&<h3 className={styles.month}>{new Intl.DateTimeFormat(english?"en":"zh-CN",{year:"numeric",month:"long",timeZone:"UTC"}).format(new Date(month+"-01T12:00:00Z"))}</h3>}<article className={styles.entry}><a className={styles.entryLink} href={"/journal/"+item.id} aria-label={[item.title,caption(item,english)].filter(Boolean).join(" · ")} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go(item.id);}}/><div className={styles.entryPreview} inert><div className={styles.meta}>{caption(item,english)}</div>{item.title&&<h2>{item.title}</h2>}<EntryPreviewBlocks blocks={item.blocks} english={english} onNavigate={navigate}/></div></article></div>;})}
     {!items.length&&!loading&&<div className={styles.empty}><Icon name="chronicle"/><span>{t("No journal entries","暂无日记")}</span></div>}
     {next!==null&&<button className="button secondary" disabled={loading} type="button" onClick={()=>void loadMore()}>{t("Load more","加载更多")}</button>}
   </>}

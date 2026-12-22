@@ -31,8 +31,7 @@ export async function saveDayR2Bytes(account:string,bytes:Uint8Array,taken:strin
  // Full decode of the original, but retain its bytes and generate a distinct preview.
  const thumb=await image.rotate().resize({width:480,height:480,fit:"inside",withoutEnlargement:true}).jpeg({quality:76}).toBuffer();
  const originalKey=ownedR2Key(account,paths.original);
- await r2.putVerified(originalKey,bytes,paths.mime);
- await r2.putVerified(ownedR2Key(account,paths.thumb),thumb,"image/jpeg");
+ await Promise.all([r2.putVerified(originalKey,bytes,paths.mime),r2.putVerified(ownedR2Key(account,paths.thumb),thumb,"image/jpeg")]);
  return {image:imagePrefix+thumb.toString("base64"),asset,taken};
 }
 export async function finishDayUpload(account:string,id:string,mime:unknown,size:number,parts:number,taken:string|null){
@@ -40,18 +39,18 @@ export async function finishDayUpload(account:string,id:string,mime:unknown,size
  if(!Number.isSafeInteger(size)||size<1||size>MAX_R2_IMAGE_BYTES||!Number.isInteger(parts)||parts<0||parts>MAX_R2_IMAGE_BYTES/DAY_R2_PART_BYTES)throw new Error("Invalid upload size");
  const r2=store(),key=stageKey(account,id),keys=parts?Array.from({length:parts},(_,i)=>partKey(account,id,i)):[key];
  let length=0;const chunks:Uint8Array[]=[];
- for(const name of keys){const object=await r2.read(name,parts?DAY_R2_PART_BYTES:MAX_R2_IMAGE_BYTES);if(!object)throw new Error("Photo upload is incomplete");length+=object.bytes.length;if(length>size)throw new Error("Photo size mismatch");chunks.push(object.bytes);}
+ for(let i=0;i<keys.length;i+=4){const batch=await Promise.all(keys.slice(i,i+4).map(name=>r2.read(name,parts?DAY_R2_PART_BYTES:MAX_R2_IMAGE_BYTES)));for(const object of batch){if(!object)throw new Error("Photo upload is incomplete");length+=object.bytes.length;if(length>size)throw new Error("Photo size mismatch");chunks.push(object.bytes);}}
  if(length!==size)throw new Error("Photo size mismatch");
  const result=await saveDayR2Bytes(account,Buffer.concat(chunks),taken);
  // Staging files only, no previously linked permanent file is removed.
- for(const name of new Set([...keys,key]))await r2.remove(name).catch(()=>{});
+ const cleanup=[...new Set([...keys,key])];for(let i=0;i<cleanup.length;i+=4)await Promise.all(cleanup.slice(i,i+4).map(name=>r2.remove(name).catch(()=>{})));
  return result;
 }
 export async function validateDayAsset(account:string,asset:string,taken:string|null):Promise<DayPhoto>{
  const paths=dayAssetPaths(asset);
  if(taken!==null&&!validMemoryDate(taken))throw new Error("Invalid photo date");
  const r2=store();
- const original=await r2.head(ownedR2Key(account,paths.original)),thumb=await r2.head(ownedR2Key(account,paths.thumb));
+ const [original,thumb]=await Promise.all([r2.head(ownedR2Key(account,paths.original)),r2.head(ownedR2Key(account,paths.thumb))]);
  if(!original||original.mime!==paths.mime||!thumb||thumb.mime!=="image/jpeg")throw new Error("Photo not found");
  return {image:asset,taken};
 }
