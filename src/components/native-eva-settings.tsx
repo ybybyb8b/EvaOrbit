@@ -1,4 +1,6 @@
 "use client";
+import { confirmAction, confirmDestructive } from "@/components/destructive-confirmation";
+import { ChoiceSelect } from "@/components/choice-select";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {evaCall,evaIsBusy,nativeEvaEvent,type EvaProvider,type EvaState,type EvaModel,type EvaModelCatalog} from "@/lib/native-eva";
 import {useLocale} from "./locale-controller";
@@ -66,7 +68,7 @@ export function NativeEvaSettings({accountId,onSaved}:{accountId:string;onSaved?
 
   async function subscriptionAction(method:"ai.subscriptionLogin"|"ai.subscriptionLogout"|"ai.subscriptionModels") {
     if(busy||active||discovering)return;
-    if(method==="ai.subscriptionLogout"&&!window.confirm(t("Disconnect ChatGPT on this device? Chats are kept.","断开本机 ChatGPT 登录？聊天记录会保留。")))return;
+    if(method==="ai.subscriptionLogout"&&!(await confirmAction(t("Disconnect ChatGPT on this device? Chats are kept.","断开本机 ChatGPT 登录？聊天记录会保留。"),"disconnect")))return;
     setBusy(true);setError("");
     try{await evaCall(accountId,method);showActionToast(t("Connection updated","连接已更新"));}
     catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
@@ -89,9 +91,9 @@ export function NativeEvaSettings({accountId,onSaved}:{accountId:string;onSaved?
 
     </section>:<section role="tabpanel" id="parlor-api" aria-labelledby="parlor-api-tab" className={styles.apiPanel}>
     <div className={styles.apiHeading}><div><h2>{t("API connections","API 连接")}</h2></div><button className="button secondary" disabled={busy||discovering||active} onClick={()=>select()}>{t("Add provider","添加服务商")}</button></div>
-    <label className="field"><span>{t("Provider","服务商")}</span><select value={existing?draft.id:"new"} disabled={busy||discovering} onChange={event=>select(providers.find(p=>p.id===event.target.value))}>
+    <label className="field"><span>{t("Provider","服务商")}</span><ChoiceSelect presentation="dropdown" value={existing?draft.id:"new"} disabled={busy||discovering} onChange={event=>select(providers.find(p=>p.id===event.target.value))}>
       {providers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}<option value="new">{t("Add provider","添加服务商")}</option>
-    </select></label>
+    </ChoiceSelect></label>
     <form className={styles.editor} onSubmit={event=>{event.preventDefault();void save();}}>
       <fieldset disabled={busy||active||discovering} className={styles.fields}>
         <label className="field"><span>{t("Name","名称")}</span><input required maxLength={80} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
@@ -118,7 +120,7 @@ export function NativeEvaSettings({accountId,onSaved}:{accountId:string;onSaved?
         <label className="field"><span>{t("Price currency","价格币种")}</span><input pattern="[A-Z]{3}" required maxLength={3} value={draft.currency} onChange={e=>{setDraft({...draft,currency:e.target.value.toUpperCase(),models:draft.models.map(clearModelPrices)});setCatalogNotice(t("Currency changed. Enter prices again or reselect models from the directory.","币种已改变，请重新填写价格或从清单选择模型。"));}}/></label>
         <button className="button primary" type="submit">{busy?t("Saving…","保存中…"):t("Save","保存")}</button>
         {existing&&<button className="text-button" type="button" onClick={async()=>{
-          if(!window.confirm(t("Delete this provider and its local Key? Chat history is kept.","删除此服务商及其本机密钥？聊天历史会保留。")))return;
+          if(!(await confirmDestructive(t("Delete this provider and its local Key? Chat history is kept.","删除此服务商及其本机密钥？聊天历史会保留。"))))return;
           setBusy(true);try{await evaCall(accountId,"ai.deleteProvider",{providerId:draft.id});await load();select();window.dispatchEvent(new CustomEvent(nativeEvaEvent,{detail:{accountId,eventType:"configuration"}}));}catch(reason){setError(reason instanceof Error?reason.message:String(reason));}finally{setBusy(false);}
         }} data-delete="inline">{t("Delete provider","删除服务商")}</button>}
       </fieldset>

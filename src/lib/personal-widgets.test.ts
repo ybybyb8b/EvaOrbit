@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { initialWidgetStack, parseWidgetStack, reorderWidgets, removeWidget, validWidget } from "./personal-widgets.ts";
-import { catWidgetCare, trainingWidgetSummary, trainingWidgetRange } from "./personal-widget-data.ts";
+import { catWidgetCare, trainingWidgetSummary, trainingWidgetRange, trainingWidgetToday } from "./personal-widget-data.ts";
 import type { CatsDashboard } from "./cats-readonly";
-import type { TrainingLog } from "./types";
+import type { TrainingLog, TrainingPlan } from "./types";
 
 test("personal stack migrates saved Tracker order including an empty stack; instances, options, position round-trip without independent theme preferences", () => {
   const trackers=[{id:"1",name:"Poo",lastOccurredAt:null},{id:"2",name:"Shower",lastOccurredAt:null}];
@@ -42,4 +42,18 @@ test("Training summary uses EvaOrbit calendar boundaries, excludes deleted worko
   assert.equal(week.count,2);assert.equal(week.minutes,50);assert.equal(week.latest?.id,2);
   assert.equal(trainingWidgetSummary(logs,"month","2026-11-27").count,3);
   assert.equal(logs[0].occurredHasExplicitTime,false);
+});
+
+test("Today's training widget leaves previous summaries intact and uses only real plan completions for today", () => {
+  const widgets = [{ id:"stats",type:"training",period:"month" }, { id:"today",type:"training",period:"week",view:"today" }];
+  assert.deepEqual(parseWidgetStack(JSON.stringify({version:1,widgets,activeId:"stats"}))?.widgets, widgets);
+  const plan = { currentDayId:"c", days:[{id:"a"},{id:"b"},{id:"c",name:"Core + glutes"}] } as TrainingPlan;
+  const log = (id:number, occurredAt:string, flags:Partial<TrainingLog>={}) => ({id,occurredAt,...flags} as TrainingLog);
+  const today="2026-11-27";
+  const records=[log(1,"2026-11-26T15:59:00Z",{planCompleted:true}),log(2,"2026-11-26T16:01:00Z"),log(3,"2026-11-27T03:00:00Z",{planCompleted:true,workoutDeleted:true})];
+  assert.equal(trainingWidgetToday(plan,records,today).completed,undefined);
+  const completed=trainingWidgetToday(plan,[...records,log(4,"2026-11-26T16:02:00Z",{planCompleted:true})],today);
+  assert.equal(completed.completed?.id,4);
+  assert.equal(completed.index,2);
+  assert.equal(completed.next?.id,"c");
 });

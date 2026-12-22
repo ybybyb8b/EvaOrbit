@@ -21,6 +21,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
     useRef: initial => slots[cursor++] ??= { current: initial },
     useEffect: () => { cursor++; },
     useMemo: create => create(),
+    useLayoutEffect: () => { cursor++; },
     useSyncExternalStore: (_subscribe, _getSnapshot, getServerSnapshot) => getServerSnapshot(),
   };
   const code = ts.transpileModule(readFileSync("src/app/health/training-section.tsx", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
@@ -29,6 +30,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
   const request=async(url, options)=>{requests.push({url,...options});if(!options?.method)return {ok:true,json:async()=>[earlierWorkout,{...earlierWorkout,id:100,planCompleted:true}]};const payload=JSON.parse(options.body);return {ok:true,json:async()=>({...plan,currentDayId:payload.currentDayId,version:2})};};
   new Function("require", "exports", "window", "fetch", code)(name => {
     if (name === "react") return react;
+    if (name === "reicon-react") return { ArrowSwapHorizontal: "swap-icon" };
     if(name.endsWith("form-preview"))return {useFormPreview:()=>false};
     if(name.endsWith("health-data-context"))return {useHealthData:()=>({read:request}),HealthLink:"health-link"};
     if (name.endsWith("error-notice")) return { ErrorNotice: "error-notice" };
@@ -36,7 +38,13 @@ test("Day capsules only preview; switching requires an explicit action and confi
     if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
     if (name.endsWith("locale-controller")) return { useLocale: () => ({ english: false }) };
     if (name.endsWith("bottom-log-core")) return { PageLogAction: "log-action" };
+    if (name.endsWith("page-heading")) return { PageHeading:"page-heading" };
+    if (name.endsWith("page-navigation-heading")) return { PageNavigationBackAction:"page-back" };
+    if (name === "./training-recovery") return { TrainingRecovery:"training-recovery" };
+    if (name === "./training-history") return { TrainingHistory:"training-history" };
+    if (name === "./training-session-detail") return { TrainingSessionDetail:"training-session-detail" };
     if (name.endsWith("form-sheet")) return {FormSheet:"form-sheet"};
+    if (name.endsWith("destructive-confirmation")) return { confirmAction: async (message, action) => { assert.equal(action, "switchDay"); confirmations.push(message); return confirmSwitch; } };
     if (name.endsWith("disclosure")) return {Disclosure:"disclosure"};
     if (name.endsWith("icons")) return { Icon: "icon" };
     if (name.endsWith("date-time-field")) return { compactDateTimeValue: () => "" };
@@ -56,7 +64,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
       trainingBodyPartLabels: Object.fromEntries(["手臂", "核心", "腿", "背", "全身"].map(part => [part, { en: part, zh: part }])),
     };
     throw new Error(name);
-  }, loaded, { confirm: message => { confirmations.push(message); return confirmSwitch; } }, async (url, options) => {
+  }, loaded, {}, async (url, options) => {
     requests.push({ url, ...options });
     const payload = JSON.parse(options.body);
     return { ok: true, json: async () => ({ ...plan, currentDayId: payload.currentDayId, version: 2 }) };

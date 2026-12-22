@@ -18,6 +18,35 @@ export function trainingTemplate(): Pick<TrainingPlan, "name" | "days" | "curren
   return { name: "四日循环训练", days, currentDayId: days[0].id };
 }
 
+// The built-in descriptions are personal plan content, not interface translations.
+const videoCycleDescriptions = {
+  a: { en: "Swap the seated back extensions for knee push-ups. One weight throughout. If the whole session feels easy and steady twice, try +0.5 kg next time.", zh: "坐姿山羊挺身换跪姿俯卧撑，全程用同一重量。整节连续两次都轻松且动作稳，下次再试加 0.5 kg。" },
+  aLight: { en: "Follow Anna, then do slow standing rows. Lower slowly and pause at the top.", zh: "跟完 Anna 再做站姿划船。慢放，顶端停一下，不用数次数。" },
+  b: { en: "Plan 30 min of moderate cardio per week. Count time you can talk but not sing, excluding easy warm-up and cool-down. With only two sessions, split the cardio between A and C. If you miss the goal, reserve the time first next week; no catch-up.", zh: "每周先排 30 分钟中等有氧，只算能说话但不能唱歌的时间，不把轻松热身和放松算进去。只有两次空就拆到 A、C；没做到，下周先留时间，不补课。" },
+  bLight: { en: "Keep punches in place if turns feel uncomfortable. Use a smaller range for diagonal bends. These minutes count toward the same weekly goal when moderate.", zh: "转身不舒服就原地出拳，对角弯腰缩小幅度。达到中等强度的实际分钟数同样计入当周目标。" },
+  c: { en: "Bodyweight only. Short kneeling or plank segments are optional if uncomfortable; no need to finish the timer.", zh: "下肢不加重量。短跪撑和平板可正常跟，手腕或膝盖不舒服就提早停，不用撑到铃响。" },
+  cLight: { en: "Follow the side-glute video, then do a slow dead bug. Repeat once if comfortable.", zh: "跟完侧臀视频，再慢做一轮死虫式。动作稳、有余力可再做一轮。" },
+};
+
+/** Refresh only untouched descriptions from the old English template, never personal edits or history. */
+export function localizeSavedVideoCycleDescriptions(plan: TrainingPlan): TrainingPlan {
+  let changed = false;
+  const days = plan.days.map(day => {
+    const descriptions = day.id === "video-cycle-a" ? [videoCycleDescriptions.a, videoCycleDescriptions.aLight]
+      : day.id === "video-cycle-b" ? [videoCycleDescriptions.b, videoCycleDescriptions.bLight]
+      : day.id === "video-cycle-c" ? [videoCycleDescriptions.c, videoCycleDescriptions.cLight] : null;
+    if (!descriptions) return day;
+    const [regular, alternate] = descriptions;
+    const swapRegular = day.content === regular.en;
+    const swapAlternate = day.shortVersion?.content === alternate.en;
+    if (!swapRegular && !swapAlternate) return day;
+    changed = true;
+    return { ...day, ...(swapRegular ? {content: regular.zh} : {}),
+      ...(swapAlternate && day.shortVersion ? {shortVersion: {...day.shortVersion, content: alternate.zh}} : {}) };
+  });
+  return changed ? {...plan, days} : plan;
+}
+
 export function videoCycleTemplate(english: boolean): Pick<TrainingPlan,"name"|"days"|"currentDayId"> {
   const t = (en: string, zh: string) => english ? en : zh;
   const video = (id: string, teacher: string, en: string, zh: string): TrainingVideoRef =>
@@ -36,21 +65,21 @@ export function videoCycleTemplate(english: boolean): Pick<TrainingPlan,"name"|"
   }
   const days: TrainingPlanDay[] = [
     {id:"video-cycle-a",name:t("Upper body & back","上肢＋背"),trainingType:"strength",bodyParts:["手臂","背","肩","胸"],durationMinutes:45,
-      content:t("Swap the seated back extensions for knee push-ups. One weight throughout. If the whole session feels easy and steady twice, try +0.5 kg next time.","坐姿山羊挺身换跪姿俯卧撑，全程用同一重量。整节连续两次都轻松且动作稳，下次再试加 0.5 kg。"),
+      content:videoCycleDescriptions.a.zh,
       ...videos([fei]),exercises:[exercise("video-cycle-knee-pushup",t("Knee push-ups","跪姿俯卧撑"),t("25 sec · repeat if steady","25 秒 · 稳定再做一轮"),null)],
       shortVersion:{durationMinutes:26,videos:[anna],
-        content:t("Follow Anna, then do slow standing rows. Lower slowly and pause at the top.","跟完 Anna 再做站姿划船。慢放，顶端停一下，不用数次数。"),
+        content:videoCycleDescriptions.aLight.zh,
         exercises:[exercise("video-cycle-interval-row",t("Standing single-arm row","站姿单臂划船"),t("45 sec on · 15 sec to switch or rest","45 秒划船＋15 秒换边或休息"),null)]}},
     {id:"video-cycle-b",name:t("Low-impact cardio","低冲击有氧"),trainingType:"cardio",bodyParts:["全身"],durationMinutes:33,
-      content:t("Plan 30 min of moderate cardio per week. Count time you can talk but not sing, excluding easy warm-up and cool-down. With only two sessions, split the cardio between A and C. If you miss the goal, reserve the time first next week; no catch-up.","每周先排 30 分钟中等有氧，只算能说话但不能唱歌的时间，不把轻松热身和放松算进去。只有两次空就拆到 A、C；没做到，下周先留时间，不补课。"),
+      content:videoCycleDescriptions.b.zh,
       ...videos([eleni]),
       shortVersion:{durationMinutes:15,videos:[boxing],
-        content:t("Keep punches in place if turns feel uncomfortable. Use a smaller range for diagonal bends. These minutes count toward the same weekly goal when moderate.","转身不舒服就原地出拳，对角弯腰缩小幅度。达到中等强度的实际分钟数同样计入当周目标。")}},
+        content:videoCycleDescriptions.bLight.zh}},
     {id:"video-cycle-c",name:t("Core & glutes","核心＋臀"),trainingType:"strength",bodyParts:["核心","腿"],durationMinutes:25,
-      content:t("Bodyweight only. Short kneeling or plank segments are optional if uncomfortable; no need to finish the timer.","下肢不加重量。短跪撑和平板可正常跟，手腕或膝盖不舒服就提早停，不用撑到铃响。"),
+      content:videoCycleDescriptions.c.zh,
       ...videos([sideGlutes,glutes]),
       shortVersion:{durationMinutes:15,videos:[sideGlutes],
-        content:t("Follow the side-glute video, then do a slow dead bug. Repeat once if comfortable.","跟完侧臀视频，再慢做一轮死虫式。动作稳、有余力可再做一轮。"),
+        content:videoCycleDescriptions.cLight.zh,
         exercises:[exercise("video-cycle-dead-bug",t("Dead bug","死虫式"),"30s",null)]}},
   ];
   return {name:t("Training cycle","训练循环"),days,currentDayId:days[0].id};

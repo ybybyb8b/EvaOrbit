@@ -69,7 +69,7 @@ export type AiProviderInput = { name: string; providerType: string; baseUrl: str
 export type AiModelConfigInput = { modelId: string; displayName: string; enabled: boolean; isDefault: boolean; capabilities: Record<string, unknown> };
 
 export type NewInboxItem = Pick<InboxItem, "content" | "source">;
-export type NewFoodLog = Omit<FoodLog, "originalOccurredAt" | "originalHasExplicitTime" | "calendarMeal" | "id" | "createdAt" | "updatedAt" | "foodPlaceName" | "foodPlaceBranch" | "foodPlaceCity" | "foodPlaceLocation" | "foodDishName" | "foodDishes" | "foodPlaceIds" | "foodPlaces">;
+export type NewFoodLog = Omit<FoodLog, "mealDrink" | "originalOccurredAt" | "originalHasExplicitTime" | "calendarMeal" | "id" | "createdAt" | "updatedAt" | "foodPlaceName" | "foodPlaceBranch" | "foodPlaceCity" | "foodPlaceLocation" | "foodDishName" | "foodDishes" | "foodPlaceIds" | "foodPlaces">;
 export type NewFoodLibraryItem = Omit<FoodLibraryItem, "id" | "archivedAt" | "updatedAt">;
 export type FoodLibrarySearchOptions = { foodPlaceId?: number; name?: string; category?: FoodLibraryItem["category"]; limit?: number };
 export type FoodLibraryRemoval = { id: number; action: "deleted" | "archived" };
@@ -153,8 +153,8 @@ export type CatCompletionEdit = Pick<CatEvent, "occurredAt" | "occurredHasExplic
   title?: string;
   note?: string;
 };
-export type NewRelationPerson = Omit<RelationPerson, "id" | "photoPath" | "archivedAt" | "createdAt" | "updatedAt">;
-export type RelationPersonPatch = Partial<NewRelationPerson> & { photoPath?: string | null; archivedAt?: string | null };
+export type NewRelationPerson = Omit<RelationPerson, "id" | "photoPath" | "photoCrop" | "archivedAt" | "createdAt" | "updatedAt">;
+export type RelationPersonPatch = Partial<NewRelationPerson> & { photoPath?: string | null; photoCrop?: import("../relation-photo-crop").RelationPhotoCrop | null; archivedAt?: string | null };
 
 export interface EvaOrbitRepository {
   listImportantDateCategories(): Promise<import("../important-dates").ImportantDateCategory[]>;
@@ -208,11 +208,11 @@ export interface EvaOrbitRepository {
   promoteMemoryFactCandidate(id: string, reviewNote: string | null, reviewClient: string): Promise<MemoryFactCandidate | null>;
   rejectMemoryFactCandidate(id: string, reviewNote: string | null, reviewClient: string): Promise<MemoryFactCandidate | null>;
 
-  listRelationPeople(input?: { query?: string; includeArchived?: boolean; relationshipStatus?: "active" | "ended" }): Promise<RelationPerson[]>;
+  listRelationPeople(input?: { query?: string; includeArchived?: boolean; relationshipStatus?: "active" | "ended"; birthdayDayId?: number }): Promise<RelationPerson[]>;
   getRelationPerson(id: number): Promise<RelationPerson | null>;
   createRelationPerson(input: NewRelationPerson): Promise<RelationPerson>;
   updateRelationPerson(id: number, input: RelationPersonPatch): Promise<RelationPerson | null>;
-  listRelationEvents(input?: { personId?: number; from?: string; to?: string; limit?: number; beforeId?: number }): Promise<RelationEvent[]>;
+  listRelationEvents(input?: { personId?: number; from?: string; to?: string; limit?: number; beforeId?: number; pendingGifts?: boolean; includeMeetingId?: number }): Promise<RelationEvent[]>;
   getRelationEvent(id: number): Promise<RelationEvent | null>;
   createRelationEvent(input: RelationEventInput): Promise<RelationEvent>;
   updateRelationEvent(id: number, input: RelationEventInput): Promise<RelationEvent | null>;
@@ -287,7 +287,7 @@ export interface EvaOrbitRepository {
 
   listFoodLogs(input?: { date?: string; query?: string; mealType?: string; from?: string; to?: string; foodPlaceId?: number; foodDishId?: number; limit?: number }): Promise<FoodLog[]>;
   getFoodLog(id: number): Promise<FoodLog | null>;
-  createFoodLog(input: NewFoodLog): Promise<FoodLog>;
+  createFoodLog(input: NewFoodLog, drink?: NewDrinkLog): Promise<FoodLog>;
   updateFoodLog(id: number, input: Record<string, unknown>): Promise<FoodLog | null>;
   deleteFoodLog(id: number): Promise<boolean>;
   searchFoodLibrary(query?: string, brand?: string, options?: FoodLibrarySearchOptions): Promise<FoodLibraryItem[]>;

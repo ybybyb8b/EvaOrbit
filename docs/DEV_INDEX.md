@@ -78,6 +78,7 @@
 - **首页叠放**：[PersonalWidgetStack](../src/components/personal-widget-stack.tsx) 固定在 Tasks 下方，以单体雾面亚克力表面及原生 Scroll Snap 停靠统一纵向分页、当前位置、实例编辑与 Pointer 拖拽／键盘排序；[注册表](../src/components/widgets/widget-registry.ts) 分别接入 Tracker、Days、Cat Care 和 Training Summary 的卡片、配置与业务动作。同类可有多个独立实例，默认使用已有 Poo／Shower；账户隔离设备偏好保存实例、选项、顺序、当前实例；材质仅跟随现有 Vintage 浅／深色外观，无独立配色选项，读取旧配置时忽略历史 material 字段，迁移原 Tracker Stack 偏好且保留旧键。Web 复用既有 API；[本地适配](../src/local-trackers/personal-widget-stack.tsx) 使用账户绑定在线读取及已有模块快照，Tracker 继续走共享 session 与独立队列，护理完成只走既有在线业务接口。记录复用 TrackerEntryEditor 居中 Modal。Greeting、Calendar、固定 Tasks 与 Timeline 保持现有实现；Days 只作为自主添加组件展示，原模块与数据服务保留。
 
 - **共享界面与只读 Host**：[HomePageView](../src/components/home-page-view.tsx)、[HomeCalendarTimeline](../src/components/home-calendar-timeline.tsx)、[DueRemindersView](../src/components/due-reminders-view.tsx) 同时供 Web 和本地 React 使用；Web 包装注入 Next 导航、Log 和规则编辑器。本地 [HomeWorkspace](../src/local-trackers/home-workspace.tsx) 使用账户隔离快照，表单复用在线业务请求，跨模块链接由 [本地路由](../src/local-trackers/routes.tsx) 转入已迁移模块。
+- **叠放里的今日训练**：训练组件新增「今日训练」显示选项，原周／月汇总配置仍可用。查看待练、完成状态，或在本设备选择／撤销今日休息；休息按 EvaOrbit 日期和账户隔离，不写入训练日志、不改循环、不读取经期数据。
 - **安全读取边界**：Host 只使用 `/api/native/home-readonly/{day|month|due}/{date|month|current}`；服务显式跳过订阅自动补账和药物提醒校准，Repository 进一步限制为审计过的读取方法。旧 Home GET 有补账副作用，不能作为只读回退。只读接口独立于 Tracker 同步协议及迁移；当前支持最近七天和访问过的日期缓存，缺失日期明确提示，非全量历史离线。
 - **职责与入口**：[page.tsx](../src/app/page.tsx)、[home-calendar-timeline.tsx](../src/app/home-calendar-timeline.tsx)、[home-day 服务](../src/lib/services/home-day.ts)、[timeline 服务](../src/lib/services/timeline.ts)。
 - **数据与接口**：`/api/home-day`、`/api/timeline`；读取 Calendar、Tasks、Food/Drink、Trackers、Health、Cats、Relations、Subscriptions 等原始记录。今日一记使用 `daily_journal_entries` 与 `/api/daily-journal`，服务为 [daily-journal.ts](../src/lib/services/daily-journal.ts)。
@@ -122,6 +123,7 @@
 
 - **职责与入口**：[training-section.tsx](../src/app/health/training-section.tsx)、[计划编辑器](../src/app/health/training-plan-editor.tsx)、[training 服务](../src/lib/services/training.ts)、[training-plan.ts](../src/lib/training-plan.ts)。页面属于 Health，没有独立 `/training` 路由。
 - **数据与接口**：`training_logs`、`training_plans`；`/api/health/training`、`/api/health/training/plan`、`/api/health/training/plan/complete`；MCP `training_log` 只对应记录。
+- **经期课表**：Training 页在同一张计划卡里手动切换常规／经期课表，默认始终显示常规；经期记录只调整经期课表内的提示，不自动切换。经期课表选项按临时训练记录，不推进常规轮次；今日记录、历史和首页 Stack 独立。
 - **依赖与决定**：每账户一份循环计划，按训练日顺序推进，不按日历自动跳日。临时训练与计划完成共用 Apple Watch 运动多选，每次保存一条训练详情，`session_details.workoutLogIds` 引用所选原始运动，单条补充会预选原始运动并新建训练详情，已关联的运动打开已有详情，旧的单条细节继续可读。计划完成原子保存并推进，带版本冲突检查和请求幂等键，同一原始运动只能用于一次计划完成；普通记录不推进计划。旧版单条完成 API 继续兼容。训练记录进入 Health 与 Timeline。
 - **跟练循环**：计划编辑器可套用三练视频模板，保存前只改草稿。每个训练日可在原计划 JSON 中保存轻量跟练视频、动作、说明与预计时长，两版共用训练日进度；明确保存完成后才推进，预计时长不直接记入实际训练。视频库轻点打开视频、长按编辑，鼠标悬停或键盘聚焦仍可进入编辑；表单多选不变。
 - **填写与自主训练**：日志按老师、课程、动作名称分别提供历史候选，不再应用整组 Recent & Common 预设。训练日 JSON 可带轻量动作清单（名称、可选目标组数、次数/时长文本）；日志的可选 `session_details` 保存当次计划参考、动作组数进度与视频完成状态的独立快照。课程与备注记录实际情况；动作库按名称保存参考图（可选），组数、次数与侧别保存在计划或日志；表单可按同名、同分组沿用最近记录的空白项。暂不记录逐组重量或推算热量。Web 与本地 Health 共用表单与在线业务请求，MCP `training_log` 保持原字段兼容并可选读写 `session_details`。
@@ -229,9 +231,10 @@ Parlor 保留原聊天外观和自动分段气泡。为避免丢失设备偏好�
 
 - **本地只读阶段**：[RelationsWorkspace](../src/local-trackers/relations-workspace.tsx) 复用原人物列表、详情和表单；[RelationsDataProvider](../src/components/relations-data-context.tsx) 注入账户快照和导航。新增 `/api/native/relations-readonly`，含认证照片、笔记、稳定 ID 分页的完整有界往来/余额校验，离线大图使用缩略副本，总快照仍限8 MiB；SQLite/IndexedDB独立缓存不触碰旧队列。边界与验证见 [Relations 本地阶段](RELATIONS_LOCAL_READONLY_POC.md)。
 
-- **职责与入口**：[relations/](../src/app/relations/)、[relations 服务](../src/lib/services/relations.ts)；`/people` 重定向至 `/relations`。
+- **职责与入口**：[relations/](../src/app/relations/)、[relations 服务](../src/lib/services/relations.ts)；`/people` 重定向至 `/relations`。人物可选关联现有 Days 生日卡（单一日期来源，并保留未链接时的旧生日字段）；Days 预览仅取关联人物的展示名和入口，不创建回忆。
 - **数据与接口**：`relation_people`、`relation_events`、`relation_event_parties`、`relation_event_items`、`relation_event_flows`、`person_memory_notes`；`/api/relations/*`；MCP `relation_person`、`relation_event`、`person_note`。
 - **礼物明细**：送出时可选一位或多位收礼人，收到时选一位赠送人。多人赠礼共用每人的礼物明细，合计由每人金额乘人数，每位对方只计自己的已知金额。没有方向字段的旧礼物沿用原逐笔流向，可继续编辑。Web、本地读取和 MCP 共用同一往来模型。
+- **送礼进度与多人见面**：礼物保留可选购买／送出日期和 Days 生日发生日；见面共享一条事件，收礼人必须在参与人中。关联与日期更新在同一事务完成，解除关联保留真实送出日期。待送礼物不更新最近交往；旧只读客户端下载不含新增礼物状态的兼容快照。
 - **依赖与决定**：人物笔记与 Graph Entity 是独立模型，不能仅凭名称合并。交往事件参与 Timeline；代垫结清以 flow ID 执行业务操作，不使用 event ID。事件 update 现有契约要求完整输入，不能当普通 PATCH。
 - **详文**：[MCP 操作与限制](../src/lib/mcp/README.md)。
 

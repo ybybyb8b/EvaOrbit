@@ -6,6 +6,7 @@ import {getTrainingInputSuggestions,listTrainingLogs} from "./training";
 import {listScheduledNotifications} from "./reminder";
 import {dateInEvaOrbit,dateRange,shiftDate} from "../time";
 import {healthPeriodHistoryFrom} from "../health-period-range";
+import {localizeSavedVideoCycleDescriptions} from "../training-plan";
 import {PERIOD_MEDICATION_REMINDER_SOURCE} from "../reminder-source-registry";
 import {validateHealthSnapshot,type HealthReadonlySnapshot} from "../health-readonly";
 
@@ -20,7 +21,7 @@ export async function getHealthReadonlySnapshot(accountId:string){return withHea
   const old=active.find(row=>row.startedOn<from);
   const [olderFlows,olderDoses]=old?await Promise.all([repo.listMenstrualFlowRecords({periodId:old.id,limit:30}),repo.listMedicationDoseEvents({periodId:old.id,limit:30})]):[[],[]];
   const unique=<T extends {id:number}>(rows:T[])=>[...new Map(rows.map(row=>[row.id,row])).values()];
-  const snapshot:HealthReadonlySnapshot={format:"eo-health-readonly-v1",accountId,capturedAt:new Date().toISOString(),today,sleep,sleepHistory,records,energy,energyHistory,training,recentTraining,pendingTraining,suggestions,plan,weights,weightSettings,periods:unique([...periods,...active]).sort((a,b)=>b.startedOn.localeCompare(a.startedOn)),flows:unique([...flows,...olderFlows]).sort((a,b)=>b.occurredAt.localeCompare(a.occurredAt)),presets,doses:unique([...doses,...olderDoses]).sort((a,b)=>b.takenAt.localeCompare(a.takenAt)),reminders:notifications.filter(row=>row.sourceType===PERIOD_MEDICATION_REMINDER_SOURCE)};
+  const snapshot:HealthReadonlySnapshot={format:"eo-health-readonly-v1",accountId,capturedAt:new Date().toISOString(),today,sleep,sleepHistory,records,energy,energyHistory,training,recentTraining,pendingTraining,suggestions,plan:plan && localizeSavedVideoCycleDescriptions(plan),weights,weightSettings,periods:unique([...periods,...active]).sort((a,b)=>b.startedOn.localeCompare(a.startedOn)),flows:unique([...flows,...olderFlows]).sort((a,b)=>b.occurredAt.localeCompare(a.occurredAt)),presets,doses:unique([...doses,...olderDoses]).sort((a,b)=>b.takenAt.localeCompare(a.takenAt)),reminders:notifications.filter(row=>row.sourceType===PERIOD_MEDICATION_REMINDER_SOURCE)};
   if(trainingLibrary){
     const withLibrary={...snapshot,trainingLibrary};
     // Native serialization can escape slashes in image data URLs.

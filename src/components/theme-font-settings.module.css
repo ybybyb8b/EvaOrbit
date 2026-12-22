@@ -19,7 +19,7 @@
   background:color-mix(in srgb,var(--text-primary) 14%,var(--surface-card));
 }
 /* Keep long family names readable even when the selected UI font is wide. */
-.homeFields select {
+.homeFields :global(.searchable-select summary) {
   width:100%;min-width:0;min-height:44px;text-overflow:ellipsis;
   font-family:var(--font-ui);font-size:14px;
 }

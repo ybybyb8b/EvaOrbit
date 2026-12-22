@@ -1,6 +1,6 @@
 import { useWorkspaceScroll } from "./use-workspace-scroll";
 import {registerLocalRefresh} from "./refresh";
-import {useLocalInitialPath} from "./routes";
+import {LocalRouteContext,useLocalInitialPath} from "./routes";
 import {createContext,useContext,useCallback,useEffect,useState,type ComponentProps} from "react";
 import {RelationsView} from "@/app/relations/relations-view";
 import {RelationPersonContent} from "@/app/relations/[id]/person-content";
@@ -14,7 +14,7 @@ import {LocalBackAction} from "./navigation-header";
 import type {LocalAccount,TrackerPlatform} from "./platform";
 
 const Navigate=createContext<(path:string)=>void>(()=>{});
-function LocalRelationsLink({href,children,...props}:ComponentProps<"a">&{href:string}){const navigate=useContext(Navigate);return <a {...props} href={href} onClick={event=>{event.preventDefault();navigate(href);}}>{children}</a>;}
+function LocalRelationsLink({href,children,...props}:ComponentProps<"a">&{href:string}){const navigate=useContext(Navigate),route=useContext(LocalRouteContext);return <a {...props} href={href} onClick={event=>{if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();if(href.startsWith("/days?"))route.navigate(href);else navigate(href);}}>{children}</a>;}
 export function RelationsWorkspace({account,platform}:{account:LocalAccount;platform:TrackerPlatform}){
   const [snapshot,setSnapshot]=useState<RelationsReadonlySnapshot|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(true),[path,setPath]=useState(useLocalInitialPath("/relations")),[attempt,setAttempt]=useState(0);
   useEffect(()=>{

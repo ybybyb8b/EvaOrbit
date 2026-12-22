@@ -13,3 +13,11 @@
 .zones { list-style: none; margin: 0; padding: 0; display: grid; gap: .28rem; }
 .zones li { display: grid; grid-template-columns: auto 1fr auto; gap: .4rem; align-items: baseline; }
 .zones strong { font-variant-numeric: tabular-nums; }
+
+.unavailable { margin:6px 0 0;color:var(--text-secondary);font-size:12px; }
+.panel :global(.text-button) { min-height:44px;padding-inline:0; }
+.metrics { gap:1.8rem; }
+.metrics dd { font-size:1.12rem;font-variant-numeric:tabular-nums; }
+.zones { gap:.38rem; }
+.zones li { font-size:12px; }
+.chart svg { color:var(--accent-primary,var(--accent)); }

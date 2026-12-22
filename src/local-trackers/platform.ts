@@ -271,7 +271,7 @@ async function relationsSnapshot(account:LocalAccount,native:boolean,refresh:boo
   if(isPreviewAccount(account))return null;
   const identity=await api<{authenticated:boolean;accountId:string}>("session","GET");
   if(!identity.authenticated||identity.accountId!==account.accountId)throw new Error("Relations account changed");
-  const response=await diagnosticFetch("/eo-api/relations-readonly",{method:"GET",credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(20000)});
+  const response=await diagnosticFetch("/eo-api/relations-readonly",{method:"GET",headers:{"X-EvaOrbit-Relations-Format":"gift-progress-v1"},credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(20000)});
   if(response.status===404)throw new Error("The Relations read-only API is unavailable (HTTP 404). Cached data is preserved.");
   if(!response.ok)throw new Error(await responseError(response,"Could not refresh Relations. Cached data is preserved."));
   const snapshot=validateRelationsSnapshot(await response.json(),account.accountId);

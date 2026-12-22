@@ -1,4 +1,5 @@
 "use client";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import {useBusinessRequest} from "@/components/business-request-context";
 import { PageLoading } from "@/components/page-loading";
 import { useRememberedState } from "@/components/use-remembered-state";
@@ -8,7 +9,7 @@ import { useUndoToast, showActionToast } from "@/components/action-toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeading as PageHeader } from "@/components/page-heading";
 import {ErrorNotice} from "@/components/error-notice";
-import { useConfirmDeletion } from "@/components/use-confirm-deletion";
+
 import {useFormPreview} from "@/components/form-preview";
 import {useInboxData} from "@/components/inbox-data-context";
 import { BottomLogScope } from "@/components/bottom-log-core";
@@ -19,7 +20,7 @@ import styles from "./inbox-view.module.css";
 import { InboxCaptureForm } from "./inbox-capture-form";
 
 export function InboxView() {
-  const confirmDeletion = useConfirmDeletion();
+
   const businessFetch=useBusinessRequest();
   const { english } = useLocale();
   const undo = useUndoToast(english);
@@ -62,7 +63,7 @@ export function InboxView() {
 
   async function change(id:number, body?:{status:InboxStatus}, reversing = false) {
     if (readonly || pending.current.has(id)) return;
-    if (!body && !confirmDeletion(english ? "this Inbox item" : "这条临时记录")) return;
+    if (!body && !(await confirmDestructive(english ? "Delete this Inbox item?" : "删除这条临时记录？"))) return;
     const previousStatus = items.find(item=>item.id===id)?.status;
     undo.cancel();
     pending.current.add(id);

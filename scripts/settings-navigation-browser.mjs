@@ -27,12 +27,19 @@ try {
  await server.listen();console.log(JSON.stringify({port,pid:process.pid}));
  browser=await chromium.launch({channel:'chrome',headless:true});
  const context=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true});
+ await context.addInitScript(()=>{if(!location.search.includes('host'))return;const valid=!location.search.includes('unknown');window.EvaOrbitNative={version:1,call:async()=>({ok:true,result:{appVersion:valid?'5.0.0':'unknown',buildVersion:valid?'127.2':'unknown',methods:[]}})};});
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>{errors.push(String(e));console.error(String(e));});
  const ball=page.locator('[data-parlor-activity]');
- for(const query of ['?local','?local&en','?en']){
+ for(const query of ['?local','?local&en','?en','?local&host','?local&en&host','?local&host&unknown']){
   await page.goto('http://127.0.0.1:'+port+query,{waitUntil:'networkidle'});
   await page.locator('.settings-directory').waitFor();
   assert.equal(await page.locator('.settings-directory-group').count(),5);
+  const version=page.locator('.settings-installed-version');
+  if(query.includes('host')&&!query.includes('unknown')){
+   await version.waitFor();
+   assert.equal(await version.innerText(),query.includes('&en')?'Version 5.0 · Build 127.2':'版本 5.0 · 构建 127.2');
+   if(!query.includes('&en'))await page.locator('.settings-context-strip').screenshot({path:'tmp/settings-installed-version.png'});
+  }else assert.equal(await version.count(),0,'Web and unknown bundle metadata do not show a fake version');
   assert.equal(await page.locator('.settings-directory-item').count(),query.includes('local')?10:11);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if(!query.includes('local'))assert.equal(await page.locator('.settings-directory a[href="/settings/app-appearance"]').count(),1);
@@ -52,7 +59,7 @@ try {
  await other.close();await page.getByRole('button',{name:'Back to settings'}).click();
  await page.getByRole('button',{name:'Open spaces',exact:true}).click();
  const drawer=page.getByRole('dialog',{name:'All spaces',exact:true});await drawer.waitFor();
- assert.deepEqual(await drawer.locator('nav > section > span').allTextContents(),['DAILY','LIFE','COLLECTIONS','APP']);
+ assert.ok(await drawer.getByRole('region',{name:'Navigation items',exact:true}).getByRole('link').count()>=4);
  await drawer.getByRole('link',{name:'Parlor',exact:true}).waitFor();
  await page.screenshot({path:'tmp/settings-navigation-mobile.png'});
  await drawer.getByRole('link',{name:'Settings',exact:true}).click();await drawer.waitFor({state:'detached'});

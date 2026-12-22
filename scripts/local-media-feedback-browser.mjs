@@ -48,7 +48,7 @@ try{
    const filter=page.locator('.media-filter-trigger'),popover=page.locator('.media-filter-popover'),before=await page.locator('.media-results').boundingBox();
    await filter.click();await page.waitForFunction(()=>document.querySelector('.media-filter-popover')?.matches(':popover-open'));await page.waitForTimeout(200);
    const after=await page.locator('.media-results').boundingBox();assert.equal(before.y,after.y,'Local filters do not shift tickets');
-   await popover.getByLabel('Filter by rating').selectOption('goat');await page.waitForFunction(()=>window.calls.some(c=>c.method==='business.request'&&c.params.path.includes('rating=goat')));
+   await popover.locator('summary[aria-label="Filter by rating"]').click();await popover.locator('.eo-select-option').filter({hasText:/^goat$/i}).click();assert(await popover.isVisible(),'Choosing a nested option leaves filters open');await page.waitForFunction(()=>window.calls.some(c=>c.method==='business.request'&&c.params.path.includes('rating=goat')));
    await page.screenshot({path:path.join(directory,`media-filters-${haptics}.png`),fullPage:false});
    await popover.getByRole('button',{name:'Reset',exact:true}).click();await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.media-filter-popover')?.matches(':popover-open'));assert(await filter.evaluate(el=>el===document.activeElement));
 

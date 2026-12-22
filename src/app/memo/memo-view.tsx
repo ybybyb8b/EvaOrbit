@@ -1,4 +1,5 @@
 "use client";
+import { ChoiceSelect } from "@/components/choice-select";
 import {PageTitle} from "@/components/page-navigation-heading";
 import { ErrorNotice } from "@/components/error-notice";
 import { fetchMemoryPages } from "@/lib/memory-page-client";
@@ -79,8 +80,8 @@ export function MemoView({ initial }: { initial: Memo[] }) {
     <div className={styles.filters} aria-label={english ? "Memo filters" : "碎片筛选"}>
       <button type="button" aria-pressed={!filtered} onClick={() => { setQuery(""); setTag(""); setType(""); setStatus(""); }}>{english ? "All" : "全部"}</button>
       {memoTypeOptions.map(option => <button type="button" key={option.value} aria-pressed={type === option.value} onClick={() => setType(type === option.value ? "" : option.value)}>{english ? englishTypes[option.value] : option.label}</button>)}
-      <label><select value={status} data-selected={Boolean(status)} onChange={event => setStatus(event.target.value as "" | MemoStatus)} aria-label={english ? "Filter Memo by status" : "按状态筛选碎片"}><option value="">{english ? "Status" : "状态"}</option>{memoStatusOptions.map(option => <option key={option.value} value={option.value}>{english ? englishStatuses[option.value] : option.label}</option>)}</select><Icon name="chevronDown" /></label>
-      {knownTags.length > 0 && <label><select value={tag} data-selected={Boolean(tag)} onChange={event => setTag(event.target.value)} aria-label={english ? "Filter Memo by tag" : "按标签筛选碎片"}><option value="">{english ? "Tags" : "标签"}</option>{knownTags.map(item => <option value={item} key={item}>{item}</option>)}</select><Icon name="chevronDown" /></label>}
+      <label><ChoiceSelect presentation="dropdown" value={status} data-selected={Boolean(status)} onChange={event => setStatus(event.target.value as "" | MemoStatus)} aria-label={english ? "Filter Memo by status" : "按状态筛选碎片"}><option value="">{english ? "Status" : "状态"}</option>{memoStatusOptions.map(option => <option key={option.value} value={option.value}>{english ? englishStatuses[option.value] : option.label}</option>)}</ChoiceSelect></label>
+      {knownTags.length > 0 && <label><ChoiceSelect presentation="dropdown" value={tag} data-selected={Boolean(tag)} onChange={event => setTag(event.target.value)} aria-label={english ? "Filter Memo by tag" : "按标签筛选碎片"}><option value="">{english ? "Tags" : "标签"}</option>{knownTags.map(item => <option value={item} key={item}>{item}</option>)}</ChoiceSelect></label>}
     </div>
     <div className={styles.sectionHeading}>
       <h2 id="echo-memos-title">{english ? filtered ? "Matching Memos" : "All Memos" : filtered ? "筛选结果" : "全部碎片"}</h2>

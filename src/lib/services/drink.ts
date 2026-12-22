@@ -35,9 +35,8 @@ async function validateDrinkLinks(repository:Awaited<ReturnType<typeof getReposi
  if(placeId!==null){const place=await repository.getFoodPlace(placeId);if(!place||(!preserve&&(place.archivedAt||!placeSupports(place,"drink"))))throw new ValidationError("请选择提供饮品的店铺");}
  if(menuId!==null){const menu=await repository.getFoodDish(menuId);if(!menu||menu.foodPlaceId!==placeId||menu.kind!=="drink"||(!preserve&&menu.archivedAt))throw new ValidationError("饮品菜单不属于所选店铺或已归档");}
 }
-export async function createDrinkLog(input: NewDrinkLog) {
+export async function prepareDrinkLog(repository: Awaited<ReturnType<typeof getRepository>>, input: NewDrinkLog): Promise<NewDrinkLog> {
   if(input.drinkType==="water")throw new ValidationError("水分类已停用");
-  const repository = await getRepository();
   const menu=input.drinkMenuId?await repository.getFoodDish(input.drinkMenuId):null;
   const libraryId=input.foodLibraryId??menu?.foodLibraryId??null;
   await validateLibraryLink(repository,libraryId);
@@ -51,7 +50,11 @@ export async function createDrinkLog(input: NewDrinkLog) {
   const estimatedKcal = mode === "manual" ? input.estimatedKcal
     : mode ? calculateDrinkKcal(nutritionReference, amount, mode)
     : input.estimatedKcal ?? calculateDrinkKcal(nutritionReference, amount, "serving");
-  const drink=await repository.createDrinkLog({...input,drinkKcalMode:mode,nutritionReference,foodLibraryId:libraryId,foodPlaceId:placeId,name:menu?.name||input.name||library?.name||"",drinkType:menu?.drinkType??library?.drinkType??input.drinkType,estimatedKcal});
+  return {...input,drinkKcalMode:mode,nutritionReference,foodLibraryId:libraryId,foodPlaceId:placeId,name:menu?.name||input.name||library?.name||"",drinkType:menu?.drinkType??library?.drinkType??input.drinkType,estimatedKcal};
+}
+export async function createDrinkLog(input: NewDrinkLog) {
+  const repository = await getRepository();
+  const drink=await repository.createDrinkLog(await prepareDrinkLog(repository,input));
   return { drink, limits: await checkDrinkLimits(new Date(drink.occurredAt)) };
 }
 export async function updateDrinkLog(id: number, input: Record<string, unknown>) {

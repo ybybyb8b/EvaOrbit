@@ -1,4 +1,5 @@
 "use client";
+import { ChoiceSelect } from "@/components/choice-select";
 import { WidgetIcon } from "./widget-icon";
 import { useCallback, useState } from "react";
 import { useLocale } from "../locale-controller";
@@ -44,7 +45,7 @@ export function TrackerWidgetConfig({ id, initial, onSave }: WidgetConfigProps) 
   return <form id="personal-widget-config" onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); onSave({ id, type:"tracker", trackerId:String(data.get("tracker")), showDetails:data.has("details") }); }}>
     <WidgetStatus loading={list.loading} error={list.error}/>
     {!list.data.length && <p>{english ? "Create a Tracker in Trackers first." : "请先在观测模块创建 Tracker。"}</p>}
-    <label className="field"><span>{english ? "Tracker" : "观测"}</span><select required name="tracker" aria-label={english ? "Tracker" : "观测"} defaultValue={previous?.trackerId ?? ""}><option value="">{english ? "Choose a Tracker" : "选择具体观测"}</option>{list.data?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+    <label className="field"><span>{english ? "Tracker" : "观测"}</span><ChoiceSelect presentation="dropdown" required name="tracker" aria-label={english ? "Tracker" : "观测"} defaultValue={previous?.trackerId ?? ""}><option value="">{english ? "Choose a Tracker" : "选择具体观测"}</option>{list.data?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</ChoiceSelect></label>
     <label className={styles.option}><input type="checkbox" name="details" defaultChecked={previous?.showDetails ?? true}/><span>{english ? "Show recorded values" : "显示最近记录内容"}</span></label>
   </form>;
 }

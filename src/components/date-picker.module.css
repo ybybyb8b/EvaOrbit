@@ -1,0 +1,30 @@
+.root{min-width:0; color:var(--ink)}
+.trigger{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border:0;border-radius:var(--radius-control,12px);font:inherit;color:inherit;text-align:left;background:rgb(var(--surface-tint-rgb) / .38)}
+.trigger svg{width:16px;height:16px;flex:none}
+.panel{display:grid;flex:none;gap:8px;padding:10px;background:rgb(var(--surface-raised-rgb));border-radius:var(--radius-content)}
+.nav,.actions{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.panel button{min-width:0;min-height:40px;padding:2px 3px;border:0;border-radius:calc(var(--radius-control) - 2px);background:transparent;color:inherit;font:inherit}
+.nav button{padding-inline:8px}
+.panel button[aria-pressed=true],.actions button:last-child{background:rgb(var(--surface-tint-rgb) / .75);color:var(--green)}
+.panel button[data-today]:not([aria-pressed=true]){color:var(--green);font-weight:750}
+.panel button:disabled{opacity:.4}
+.root :focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.grid,.months{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.months{grid-template-columns:repeat(3,minmax(0,1fr))}
+.week{text-align:center;color:var(--text-secondary);font-size:12px}
+.fields{display:flex;gap:6px}
+.fields label{flex:1;min-width:0;font-size:12px}
+.fields input{width:100%;min-height:44px;font-size:16px;margin-top:4px;padding:0 9px;color:inherit;background:var(--sheet-control-surface,var(--surface-soft));border:0;border-radius:var(--form-control-radius,var(--radius-control));box-shadow:var(--sheet-control-depth,none);font-variant-numeric:tabular-nums}
+.leap{display:flex;align-items:center;gap:6px}.leap > button{min-block-size:40px;padding-inline:11px}
+.actions button{padding-inline:8px;font-size:.9em}
+.panel p{margin:0;font-size:.9em}
+.validation{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);pointer-events:none}
+.trigger{border-radius:var(--form-control-radius,var(--radius-control));background:var(--sheet-control-surface,rgb(var(--surface-tint-rgb) / .38));box-shadow:var(--sheet-control-depth,none)}
+.panel button[aria-pressed=true],.actions button:last-child{background:color-mix(in srgb,var(--accent-primary) 16%,var(--surface-raised));color:var(--text-primary);font-weight:650}
+:global(html[data-mode=dark]) .panel button[aria-pressed=true],:global(html[data-mode=dark]) .actions button:last-child{background:color-mix(in srgb,var(--text-primary) 13%,var(--surface-raised))}
+.panel button[data-today]:not([aria-pressed=true]){color:var(--text-primary);text-decoration:underline;text-underline-offset:4px}
+.root :focus-visible{outline-color:var(--text-primary)}
+.fields input { background:color-mix(in srgb,var(--text-primary) 7%,var(--surface-raised)); }
+:global(html[data-design-theme="vintage"][data-mode="light"]) .root {
+  --sheet-control-depth:inset 0 2px 4px rgb(var(--shadow-rgb) / .12);
+}

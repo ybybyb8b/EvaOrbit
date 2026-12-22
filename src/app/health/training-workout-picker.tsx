@@ -1,5 +1,6 @@
 "use client";
 
+import {DateTimeInput} from "@/components/date-time-input";
 import { useEffect, useId, useState } from "react";
 import { Disclosure } from "@/components/disclosure";
 import { compactDateTimeValue } from "@/components/date-time-field";
@@ -10,10 +11,7 @@ import { useLocale } from "@/components/locale-controller";
 import { dateInEvaOrbit } from "@/lib/time";
 import { linkedTrainingWorkoutFacts, trainingRecordsWithoutSources, workoutActivityLabel } from "@/lib/training-workout";
 import { MAX_TRAINING_WORKOUTS, type TrainingLog } from "@/lib/types";
-import { hasTrainingDetails, TrainingRecordDetails } from "./training-record-details";
-import { TrainingWorkoutHeartRate } from "./training-workout-heart-rate";
 import styles from "./training-log-editor.module.css";
-import rowStyles from "./training-section.module.css";
 
 export function TrainingWorkoutPicker({ initialDate, initialLogs, selected, onChange, completingPlan, compact = false, disabled }: {
   initialDate: string;
@@ -56,7 +54,7 @@ export function TrainingWorkoutPicker({ initialDate, initialLogs, selected, onCh
 
   const title = t("Link Apple Health workouts", "关联 Apple 健康运动");
   const fields = open && <div id={fieldsId} className={styles.workoutFields}>
-      <label className="field"><span>{t("Workout date", "运动日期")}</span><input type="date" value={date} disabled={disabled} onChange={event => setDateOverride(event.target.value)} /></label>
+      <label className="field"><span>{t("Workout date", "运动日期")}</span><DateTimeInput type="date" shortcuts value={date} disabled={disabled} onChange={event => setDateOverride(event.target.value)} /></label>
       <div className={styles.workoutSelection}>
         <span role="status">{summary}</span>
         {selected.length > 0 && <button className="text-button" type="button" disabled={disabled} onClick={() => onChange([])}>{t("Clear selection", "清除选择")}</button>}
@@ -87,67 +85,7 @@ export function TrainingWorkoutPicker({ initialDate, initialLogs, selected, onCh
   </section>;
 }
 
-function useWorkoutSources(ids: number[], initialLogs: TrainingLog[], enabled: boolean) {
-  const { read } = useHealthData();
-  const [loaded, setLoaded] = useState<TrainingLog[]>();
-  const rows = new Map([...initialLogs, ...(loaded ?? [])].map(item => [item.id, item]));
-  useEffect(() => {
-    if (!enabled) return;
-    const cached = new Set(initialLogs.map(item => item.id));
-    const missing = ids.filter(id => !cached.has(id));
-    if (!missing.length) return;
-    const controller = new AbortController();
-    void Promise.allSettled(missing.map(async id => {
-      const response = await read(`/api/health/training/${id}`, { signal: controller.signal });
-      if (!response.ok) throw new Error();
-      return await response.json() as TrainingLog;
-    })).then(results => {
-      if (!controller.signal.aborted) setLoaded(results.flatMap(result => result.status === "fulfilled" ? [result.value] : []));
-    });
-    return () => controller.abort();
-  }, [ids, initialLogs, enabled, read]);
-  return { rows, loaded };
-}
-
-export function TrainingWorkoutSegments({ ids, initialLogs, occurredAt, onOpen }: { ids: number[]; initialLogs: TrainingLog[]; occurredAt: string; onOpen: () => void }) {
+export function TrainingWorkoutLinks({ ids }: { ids: number[] }) {
   const { english } = useLocale();
-  const { rows } = useWorkoutSources(ids, initialLogs, true);
-  const segments = ids.flatMap(id => { const row = rows.get(id); return row?.workout ? [row] : []; })
-    .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
-  if (!segments.length) return null;
-  const sessionDate = dateInEvaOrbit(new Date(occurredAt));
-  return <ol className={rowStyles.workoutSegments} aria-label={english ? "Workout segments" : "运动分段"}>
-    {segments.map(segment => {
-      const sameDate = dateInEvaOrbit(new Date(segment.occurredAt)) === sessionDate;
-      const dateTime = compactDateTimeValue(segment.occurredAt, segment.occurredHasExplicitTime);
-      const seconds = segment.workout?.workout?.durationSeconds;
-      const minutes = seconds === undefined ? segment.durationMinutes : seconds / 60;
-      return <li key={segment.id}><button type="button" tabIndex={-1} onClick={onOpen}>
-        <time dateTime={segment.occurredAt}>{sameDate && segment.occurredHasExplicitTime ? dateTime.slice(11) : dateTime.replace("T", " · ")}</time>
-        <strong>{workoutActivityLabel(segment, english)}</strong>
-        {minutes !== null && <span>{new Intl.NumberFormat(english ? "en" : "zh-CN", { maximumFractionDigits:1 }).format(minutes)} {english ? "min" : "分钟"}</span>}
-      </button></li>;
-    })}
-  </ol>;
-}
-
-export function TrainingWorkoutLinks({ ids, initialLogs }: { ids: number[]; initialLogs: TrainingLog[] }) {
-  const { english } = useLocale();
-  const [open, setOpen] = useState(false);
-  const { rows, loaded } = useWorkoutSources(ids, initialLogs, open);
-
-  return <Disclosure title={english ? "Linked Apple Health workouts" : "已关联的 Apple 健康运动"} trailing={ids.length} open={open} onOpenChange={setOpen}>
-    <ul className={styles.linkedWorkouts}>{ids.map(id => {
-      const log = rows.get(id);
-      return <li key={id}>{log?.workout ? <>
-        <strong>{workoutActivityLabel(log, english)}</strong>
-        <small>{compactDateTimeValue(log.occurredAt, log.occurredHasExplicitTime).replace("T", " · ")}</small>
-        {open && !log.workoutDeleted && <TrainingWorkoutHeartRate trainingId={id}/>}
-        {(hasTrainingDetails(log) || log.course || log.teacher) && <Disclosure title={english ? "Original workout details" : "原运动详情"}>
-          {(log.course || log.teacher) && <p>{[log.course, log.teacher].filter(Boolean).join(" · ")}</p>}
-          <TrainingRecordDetails log={log} english={english} />
-        </Disclosure>}
-      </> : <small>{!loaded ? english ? "Loading workout…" : "正在加载运动…" : english ? "Workout unavailable" : "运动暂不可用"}</small>}</li>;
-    })}</ul>
-  </Disclosure>;
+  return <p className={styles.linkedSummary}>{english ? ids.length + " linked Apple Health workouts" : "已关联 " + ids.length + " 段 Apple 健康运动"}</p>;
 }

@@ -1,6 +1,8 @@
 "use client";
 import styles from "./notification-rules.module.css";
-import { useConfirmDeletion } from "@/components/use-confirm-deletion";
+
+import { DateTimeInput } from "@/components/date-time-input";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import { ErrorNotice } from "@/components/error-notice";
 import { useSectionSwipe } from "@/components/use-section-swipe";
 import { useRememberedState } from "@/components/use-remembered-state";
@@ -31,7 +33,7 @@ function reminderDate(reminder:Reminder, english:boolean){return reminder.nextDu
 function month(value: string, english:boolean) { const date = new Date(value); const now = new Date(); if (date.toDateString() === now.toDateString()) return english ? "Today" : "今天"; return date.toLocaleDateString(english ? "en-US" : "zh-CN", { month: "long", year: "numeric" }); }
 
 export function NotificationsView({ pets, initial }: { pets: Pet[]; initial: Data }) {
-  const confirmDeletion = useConfirmDeletion();
+
   useDataRefresh("/notifications", () => load());
   const { english } = useLocale();
   const [barkEnabled, setBarkEnabled] = useState(false);
@@ -102,7 +104,7 @@ export function NotificationsView({ pets, initial }: { pets: Pet[]; initial: Dat
     } finally { setActionBusyId(null); }
   }
   async function deleteRoutine(routine: CatRoutine) {
-    if (pendingRule || actionBusyId !== null || !confirmDeletion(routine.title)) return;
+    if (pendingRule || actionBusyId !== null || !(await confirmDestructive(english?`Delete routine “${routine.title}”?`:`删除「${routine.title}」？`))) return;
     setPendingRule(routine.id);
     setError("");
     setMessage("");
@@ -159,7 +161,7 @@ function MealReminderSettings({ english, rules, onSaved }: { english:boolean; ru
   const [draft,setDraft]=useState(rules);const[working,setWorking]=useState(false);const[error,setError]=useState("");
   const labels={breakfast:english?"Breakfast":"早餐",lunch:english?"Lunch":"午餐",dinner:english?"Dinner":"晚餐"};
   async function save(){setWorking(true);setError("");try{const response=await fetch("/api/preferences/meal-reminders",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({rules:draft.map(({mealType,remindAt,enabled})=>({mealType,remindAt,enabled}))})});const result=await response.json() as MealReminderRule[]&ApiError;if(!response.ok)throw new Error(result.error);onSaved(result);try{await reconcileNativeNotifications();}catch{/* Web Push remains the fallback. */}}catch(reason){setError(reason instanceof Error?reason.message:english?"Could not save meal reminders":"保存三餐提醒失败");}finally{setWorking(false);}}
-  return <section className="meal-reminder-settings"><header><div><span className="eyebrow">{english?"MEALS":"三餐"}</span><h2>{english?"Missing meal reminders":"漏记提醒"}</h2></div><button className="button primary compact" type="button" disabled={working} onClick={()=>void save()}>{working?english?"Saving…":"保存中…":english?"Save":"保存"}</button></header><div>{draft.map(rule=><label key={rule.mealType} className={!rule.enabled?"disabled":""}><input role="switch" className="toggle-switch" type="checkbox" checked={rule.enabled} onChange={event=>setDraft(current=>current.map(item=>item.mealType===rule.mealType?{...item,enabled:event.target.checked}:item))}/><strong>{labels[rule.mealType]}</strong><input aria-label={`${labels[rule.mealType]} ${english?"reminder time":"提醒时间"}`} type="time" value={rule.remindAt} disabled={!rule.enabled} onChange={event=>setDraft(current=>current.map(item=>item.mealType===rule.mealType?{...item,remindAt:event.target.value}:item))}/></label>)}</div>{error&&<ErrorNotice>{error}</ErrorNotice>}</section>;
+  return <section className="meal-reminder-settings"><header><div><span className="eyebrow">{english?"MEALS":"三餐"}</span><h2>{english?"Missing meal reminders":"漏记提醒"}</h2></div><button className="button primary compact" type="button" disabled={working} onClick={()=>void save()}>{working?english?"Saving…":"保存中…":english?"Save":"保存"}</button></header><div>{draft.map(rule=><label key={rule.mealType} className={!rule.enabled?"disabled":""}><input role="switch" className="toggle-switch" type="checkbox" checked={rule.enabled} onChange={event=>setDraft(current=>current.map(item=>item.mealType===rule.mealType?{...item,enabled:event.target.checked}:item))}/><strong>{labels[rule.mealType]}</strong><DateTimeInput aria-label={`${labels[rule.mealType]} ${english?"reminder time":"提醒时间"}`} type="time" value={rule.remindAt} disabled={!rule.enabled} onChange={event=>setDraft(current=>current.map(item=>item.mealType===rule.mealType?{...item,remindAt:event.target.value}:item))}/></label>)}</div>{error&&<ErrorNotice>{error}</ErrorNotice>}</section>;
 }
 
 function History({ english, items }: { english:boolean; items: NotificationDelivery[] }) { return <section className="notification-history">{items.length ? items.map(item => <article key={item.id}><span className={`history-dot ${item.status}`}/><div><strong>{item.title}</strong><small>{item.sourceType==="meal_missing"?(english?"Food":"吃吃"):item.sourceType?.replaceAll("_", " ")??(english?"Notification":"通知")} · {dateTime(item.sentAt ?? item.createdAt,english)}</small></div><span className="status-pill">{item.status}</span></article>) : <div className="notifications-empty"><Icon name="history"/><strong>{english ? "No delivery history yet" : "暂无投递记录"}</strong></div>}</section>; }

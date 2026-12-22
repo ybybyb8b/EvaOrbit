@@ -5,16 +5,24 @@ import { getRepository } from "../repositories";
 import type { TrainingLog } from "../types";
 import type { NewTrainingLog, TrainingLogListInput, TrainingLogPatch } from "../repositories/types";
 import { HttpError } from "../errors";
-import { dateRange } from "../time";
+import { dateInEvaOrbit, dateRange } from "../time";
 import { buildTrainingPresets } from "../training-presets";
 import { trainingExerciseSuggestions } from "../training-session";
-import type { TrainingPlanWrite, TrainingPlanCompletion } from "../training-plan";
+import { localizeSavedVideoCycleDescriptions, type TrainingPlanWrite, type TrainingPlanCompletion } from "../training-plan";
 import { filterTrainingSuggestions, parseTrainingSuggestionChange } from "../training-suggestions";
 import { trainingRecordsWithoutSources, trainingWorkoutSession } from "../training-workout";
 
-export async function getTrainingPlan() { return (await getRepository()).getTrainingPlan(); }
-export async function saveTrainingPlan(input: TrainingPlanWrite) { return (await getRepository()).saveTrainingPlan(input); }
-export async function completeTrainingPlan(input: TrainingPlanCompletion) { return (await getRepository()).completeTrainingPlan(input); }
+export async function getTrainingPlan() {
+  const plan = await (await getRepository()).getTrainingPlan();
+  return plan && localizeSavedVideoCycleDescriptions(plan);
+}
+export async function saveTrainingPlan(input: TrainingPlanWrite) {
+  return localizeSavedVideoCycleDescriptions(await (await getRepository()).saveTrainingPlan(input));
+}
+export async function completeTrainingPlan(input: TrainingPlanCompletion) {
+  const saved = await (await getRepository()).completeTrainingPlan(input);
+  return { ...saved, plan: localizeSavedVideoCycleDescriptions(saved.plan) };
+}
 
 function monthRange(month: string) {
   const [year, monthNumber] = month.split("-").map(Number);
@@ -31,6 +39,46 @@ export async function listTrainingLogs(input: TrainingLogListInput & { date?: st
   const workouts = logs.filter(log => log.workout && !log.planCompleted);
   if (!workouts.length) return [];
   return trainingRecordsWithoutSources(workouts, await repo.listTrainingLogs({ workoutSourceIds: workouts.map(log => log.id) }));
+}
+
+/** The same visible sessions drive the quick list, a chosen day and the calendar dots. */
+async function visibleTrainingHistory<T extends TrainingLog>(rows:T[], repo:Awaited<ReturnType<typeof getRepository>>) {
+  const ids=rows.filter(row=>row.workout).map(row=>row.id);
+  const parents:TrainingLog[]=[];
+  for(let offset=0;offset<ids.length;offset+=30) parents.push(...await repo.listTrainingLogs({workoutSourceIds:ids.slice(offset,offset+30)}));
+  return trainingRecordsWithoutSources(rows,[...rows,...parents]);
+}
+export async function getRecentTrainingHistory(before:string) {
+  const repo=await getRepository();
+  let to=dateRange(before).from;
+  const found:TrainingLog[]=[];
+  while(found.length<3) {
+    const rows=await repo.listTrainingLogs({to,limit:100});
+    found.push(...await visibleTrainingHistory(rows,repo));
+    if(rows.length<100)break;
+    const oldest=rows.at(-1)!.occurredAt;
+    if(Date.parse(oldest)>=Date.parse(to))break;
+    to=oldest;
+  }
+  return found.slice(0,3);
+}
+export async function getTrainingHistoryDay(date:string) {
+  const repo=await getRepository();
+  return visibleTrainingHistory(await repo.listTrainingLogs({...dateRange(date),limit:100}),repo);
+}
+export async function getTrainingHistoryDays(month:string) {
+  const repo=await getRepository();
+  const range=monthRange(month),days=new Set<string>();
+  let afterId=0;
+  while(true) {
+    const rows=await repo.listTrainingLogs({...range,afterId,limit:100});
+    for(const row of await visibleTrainingHistory(rows,repo))days.add(dateInEvaOrbit(new Date(row.occurredAt)));
+    if(rows.length<100)break;
+    const next=rows.at(-1)!.id;
+    if(next<=afterId)break;
+    afterId=next;
+  }
+  return [...days].sort();
 }
 
 export async function getTrainingLog(id: number) { return (await getRepository()).getTrainingLog(id); }

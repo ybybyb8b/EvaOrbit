@@ -1,4 +1,5 @@
 "use client";
+import { DateTimeInput } from "@/components/date-time-input";
 import { ErrorNotice } from "@/components/error-notice";
 import { PageLoading } from "@/components/page-loading";
 
@@ -49,7 +50,7 @@ export function LifeDaySettings({ request = fetch, embedded = false }: { request
 
     <p id="life-day-summary">{english ? "Sleep and wake time take priority. The time below is used when no sleep record is available." : "优先使用主睡眠的醒来时间；没有睡眠记录时使用下方时间。"}</p>
     <form className="appearance-setting-group" onSubmit={save}>
-      <label className="field"><span className={styles.iconLabel}><Clock size={16} weight="Outline" aria-hidden="true" />{english ? "Day changes at (without sleep)" : "无睡眠记录时的切换时间"}</span><input type="time" required step={60} value={time} disabled={!saved || saving} onChange={event => setTime(event.target.value)} aria-describedby="life-day-summary" /></label>
+      <label className="field"><span className={styles.iconLabel}><Clock size={16} weight="Outline" aria-hidden="true" />{english ? "Day changes at (without sleep)" : "无睡眠记录时的切换时间"}</span><DateTimeInput type="time" required step={60} value={time} disabled={!saved || saving} onChange={event => setTime(event.target.value)} aria-describedby="life-day-summary" /></label>
       {!saved && !error && <PageLoading title="设置" englishTitle="settings" compact />}
       {error && <ErrorNotice role="alert">{error}</ErrorNotice>}
       {!saved && error ? <button type="button" className="button" onClick={() => void load()}><Refresh size={16} weight="Outline" aria-hidden="true" />{english ? "Retry" : "重试"}</button> : <button className="button primary" disabled={!saved || !time || saving || time === saved}><Save size={16} weight="Outline" aria-hidden="true" />{saving ? english ? "Saving…" : "保存中…" : english ? "Save" : "保存"}</button>}

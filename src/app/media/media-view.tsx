@@ -1,4 +1,5 @@
 "use client";
+import { ChoiceSelect } from "@/components/choice-select";
 import "./media-exhibit.css";
 import { ErrorNotice } from "@/components/error-notice";
 import { responseError } from "@/lib/response-error";
@@ -13,6 +14,7 @@ import {useFormPreview,FormPreviewNotice} from "@/components/form-preview";
 import {MediaFields,emptyMediaDraft as emptyDraft,type MediaDraft,mediaTypes,mediaStatuses,mediaRatings} from "@/components/media-fields";
 import { FormEvent, useCallback, useEffect, useEffectEvent, useMemo, useState, useRef, useId } from "react";
 import { FormSheet } from "@/components/form-sheet";
+import { SelectDropdown } from "@/components/select-dropdown";
 import { Icon } from "@/components/icons";
 import { MediaCover } from "@/components/media-cover";
 import { MediaPageHeader as PageHeader } from "@/components/media-data-context";
@@ -63,8 +65,8 @@ function SeriesCard({group,items}:{group:MediaSeries;items:MediaListItem[]}){
 export function MediaView({initial,initialSeries,defaultSeries}:{initial:MediaListItem[];initialSeries:MediaSeries[];defaultSeries?:MediaSeries}){
   const {read}=useMediaData(),preview=useFormPreview();
   const [showFilters,setShowFilters]=useState(false);
-  const filterId=useId(),filterAnchor=useRef<HTMLButtonElement>(null),filterPanel=useRef<HTMLDivElement>(null);
-  useEffect(()=>{if(!showFilters)return;const close=()=>filterPanel.current?.hidePopover();window.addEventListener("resize",close);window.addEventListener("scroll",close);return()=>{window.removeEventListener("resize",close);window.removeEventListener("scroll",close);};},[showFilters]);
+  const filterId=useId(),filterAnchor=useRef<HTMLButtonElement>(null),filterTitle=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{ if(showFilters) filterTitle.current?.focus({preventScroll:true}); },[showFilters]);
   const {language}=useLocale();
   const request=useRef<AbortController|null>(null);
   const[series,setSeries]=useServerDataState(initialSeries),[query,setQuery]=useRememberedState(`MediaView:${defaultSeries?.id??"all"}:query`, "");
@@ -194,8 +196,8 @@ export function MediaView({initial,initialSeries,defaultSeries}:{initial:MediaLi
   function clearFilters(){setQuery("");setMediaType("");setStatus("");setRating("");setFavoriteOnly(false);setRewatchedOnly(false);}
 
   const filterControls=(<div className="media-secondary-filters" role="group" aria-label="Additional filters">
-          <label className="field"><span>Status</span><select autoFocus aria-label="Filter by status" value={status} onChange={event=>setStatus(event.target.value as ""|MediaStatus)}><option value="">Any status</option>{mediaStatuses.map(item=><option value={item.value} key={item.value}>{item.label}</option>)}</select></label>
-          <label className="field"><span>Rating</span><select aria-label="Filter by rating" value={rating} onChange={event=>setRating(event.target.value as ""|MediaRating)}><option value="">Any rating</option>{mediaRatings.map(value=><option value={value} key={value}>{value}</option>)}</select></label>
+          <label className="field"><span>Status</span><ChoiceSelect presentation="dropdown" aria-label="Filter by status" value={status} onChange={event=>setStatus(event.target.value as ""|MediaStatus)}><option value="">Any status</option>{mediaStatuses.map(item=><option value={item.value} key={item.value}>{item.label}</option>)}</ChoiceSelect></label>
+          <label className="field"><span>Rating</span><ChoiceSelect presentation="dropdown" aria-label="Filter by rating" value={rating} onChange={event=>setRating(event.target.value as ""|MediaRating)}><option value="">Any rating</option>{mediaRatings.map(value=><option value={value} key={value}>{value}</option>)}</ChoiceSelect></label>
           <label className="media-filter-check"><input type="checkbox" checked={favoriteOnly} onChange={event=>setFavoriteOnly(event.target.checked)}/>Favorites</label>
           <label className="media-filter-check"><input type="checkbox" checked={rewatchedOnly} onChange={event=>setRewatchedOnly(event.target.checked)}/>Rewatched</label>
         </div>);
@@ -219,24 +221,18 @@ export function MediaView({initial,initialSeries,defaultSeries}:{initial:MediaLi
     <div className="media-toolbar"><label className="search-box media-search"><Icon name="search"/><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search names, series or season…" aria-label="Search Media"/>{query&&<button type="button" onClick={()=>setQuery("")} aria-label="Clear search"><Icon name="close"/></button>}</label></div>
     {!defaultSeries&&<>
       <div className="media-filters" role="group" aria-label="Filter Media"><button aria-pressed={!mediaType} className={!mediaType?"active":""} onClick={()=>setMediaType("")}>All</button>{mediaTypes.map(item=><button aria-pressed={mediaType===item.value} className={mediaType===item.value?"active":""} onClick={()=>setMediaType(current=>current===item.value?"":item.value)} key={item.value}>{item.label}</button>)}</div>
-      {<div ref={filterPanel} id={filterId} popover="auto" role="dialog" aria-labelledby={`${filterId}-title`} className="media-filter-popover" onToggle={event=>setShowFilters(event.newState==="open")} onBeforeToggle={event=>{
-        if(event.newState!=="open"||!filterAnchor.current)return;
-        const rect=filterAnchor.current.getBoundingClientRect(),panel=event.currentTarget,viewport=window.visualViewport;
-        const left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0,width=viewport?.width??window.innerWidth,height=viewport?.height??window.innerHeight,panelWidth=Math.min(320,width-32),above=top+height-rect.bottom<290&&rect.top-top>290;
-        const panelLeft=Math.max(left+16,Math.min(rect.right-panelWidth,left+width-panelWidth-16)),maxHeight=Math.max(120,above?rect.top-top-24:top+height-rect.bottom-24);
-        panel.dataset.placement=above?"above":"below";
-        panel.style.setProperty("--media-filter-anchor-x",`${rect.left+rect.width/2-panelLeft}px`);
-        panel.style.setProperty("--media-filter-max-height",`${maxHeight}px`);
-        Object.assign(panel.style,{width:`${panelWidth}px`,left:`${panelLeft}px`,top:above?"auto":`${rect.bottom+8}px`,bottom:above?`${window.innerHeight-rect.top+8}px`:"auto",maxHeight:`${maxHeight}px`});
-      }}>
-        <div className="media-filter-popover-content"><div className="media-filter-popover-heading"><h3 id={`${filterId}-title`}>{language==="en"?"Filters":"筛选"}</h3><button type="button" className="text-button" onClick={clearFilters}>{language==="en"?"Reset":"重置"}</button></div>
-        {filterControls}</div>
-      </div>}
+
     </>}
     <section className="media-results" aria-busy={loading} aria-label="Media collection">
-      <div className="media-shelf-heading">{(filtered||defaultSeries)&&<h2>{defaultSeries?"Works":filtered?"Results":"Collection"}</h2>}<span role="status">{loading?"Loading…":`${collection.length}${hasMore?"+":""}`}{!filtered&&!defaultSeries&&<span className="media-collection-unit">{language==="en"?(collection.length===1?" work":" works"):"件收藏"}</span>}</span><div className="media-shelf-actions">{filtered&&<button className="text-button" type="button" onClick={clearFilters}>Clear filters</button>}{!defaultSeries&&<button type="button" className={`media-filter-trigger${filterCount?" is-active":""}`} aria-label={language==="en"?`Filters${filterCount?` (${filterCount})`:""}`:`筛选${filterCount?`（${filterCount}）`:""}`} aria-haspopup="dialog" aria-expanded={showFilters} ref={filterAnchor} popoverTarget={filterId}>
+      <div className="media-shelf-heading">{(filtered||defaultSeries)&&<h2>{defaultSeries?"Works":filtered?"Results":"Collection"}</h2>}<span role="status">{loading?"Loading…":`${collection.length}${hasMore?"+":""}`}{!filtered&&!defaultSeries&&<span className="media-collection-unit">{language==="en"?(collection.length===1?" work":" works"):"件收藏"}</span>}</span><div className="media-shelf-actions">{filtered&&<button className="text-button" type="button" onClick={clearFilters}>Clear filters</button>}{!defaultSeries&&<button type="button" className={`media-filter-trigger${filterCount?" is-active":""}`} aria-label={language==="en"?`Filters${filterCount?` (${filterCount})`:""}`:`筛选${filterCount?`（${filterCount}）`:""}`} aria-haspopup="dialog" aria-expanded={showFilters} ref={filterAnchor} aria-controls={showFilters?filterId:undefined} onClick={()=>setShowFilters(open=>!open)} onKeyDown={event=>{if(event.key==="Escape"&&showFilters){event.preventDefault();setShowFilters(false);}}}>
         <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>{filterCount>0&&<span className="media-filter-dot" aria-hidden="true"/>}
       </button>}</div></div>
+      {!defaultSeries&&showFilters&&<SelectDropdown anchor={filterAnchor} id={filterId} label={language==="en"?"Filters":"筛选"} minWidth={320} className="media-filter-popover" onClose={()=>setShowFilters(false)}>
+        <div role="dialog" aria-labelledby={`${filterId}-title`} className="media-filter-popover-content">
+          <div className="media-filter-popover-heading"><h3 ref={filterTitle} tabIndex={-1} id={`${filterId}-title`}>{language==="en"?"Filters":"筛选"}</h3><button type="button" className="text-button" onClick={clearFilters}>{language==="en"?"Reset":"重置"}</button></div>
+          {filterControls}
+        </div>
+      </SelectDropdown>}
       {collection.length?<div className="media-poster-grid">{collection.map(entry=>entry.kind==="series"?<SeriesCard key={`series-${entry.group.id}`} group={entry.group} items={entry.items}/>:<MediaPosterCard key={`item-${entry.item.id}`} item={entry.item}/>)}</div>:!loading?<div className="empty-state media-empty"><span className="empty-icon"><Icon name="media"/></span><h2>{filtered?"No matching media":"Your private shelf"}</h2><p>{filtered?"Try a different title, series, or filter.":"Add the first work you want to keep close."}</p>{!filtered&&<button className="button secondary" onClick={()=>setShowForm(true)}><Icon name="plus"/>Add Media</button>}</div>:null}
     </section>
     {hasMore&&<button className="button secondary media-more" disabled={loading} onClick={()=>void load(items.length)}>{loading?"Loading…":"Load more"}</button>}

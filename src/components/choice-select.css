@@ -1,0 +1,7 @@
+.choice-select-control { position: relative; display: block; inline-size: 100%; min-inline-size: 0; }
+.choice-select-control .searchable-select summary > span:first-child {
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

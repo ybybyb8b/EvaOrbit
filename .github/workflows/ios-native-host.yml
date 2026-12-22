@@ -85,7 +85,7 @@ jobs:
 
       - name: Run full native tests on iPhone Simulator
         id: native_tests
-        if: ${{ inputs.run_native_tests }}
+        if: ${{ (inputs.run_native_tests || github.event_name == 'push') }}
         timeout-minutes: 40
         working-directory: ios/EvaOrbitHost
         shell: bash
@@ -96,26 +96,30 @@ jobs:
           xcodebuild -showsdks | tee -a "$diagnostics/environment.log"
           xcrun simctl list --json runtimes > "$diagnostics/runtimes.json"
           sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
-          runtime="$(node - "$sdk" "$diagnostics/runtimes.json" 2> >(tee -a "$diagnostics/environment.log" >&2) <<'NODE'
-          const [sdk, file] = process.argv.slice(2);
-          const { runtimes } = JSON.parse(require("node:fs").readFileSync(file, "utf8"));
+          xcrun simctl list --json devicetypes > "$diagnostics/device-types.json"
+          selection="$(node - "$sdk" "$diagnostics/runtimes.json" "$diagnostics/device-types.json" 2> >(tee -a "$diagnostics/environment.log" >&2) <<'NODE'
+          const [sdk, runtimeFile, typeFile] = process.argv.slice(2);
+          const read = file => JSON.parse(require("node:fs").readFileSync(file, "utf8"));
+          const { runtimes } = read(runtimeFile);
+          const { devicetypes } = read(typeFile);
           const majorMinor = value => value.split(".").slice(0, 2).join(".");
-          const runtime = runtimes.find(value => value.isAvailable &&
+          const matching = runtimes.filter(value => value.isAvailable &&
             value.identifier.startsWith("com.apple.CoreSimulator.SimRuntime.iOS-") &&
             majorMinor(value.version) === majorMinor(sdk));
-          if (!runtime) throw new Error(`No available iOS Simulator runtime matches SDK ${sdk}`);
-          console.log(runtime.identifier);
+          const preferred = ["iPhone 16 Pro", "iPhone 18 Pro", "iPhone 17"];
+          for (const name of preferred) {
+            const device = devicetypes.find(type => type.name === name);
+            if (!device) continue;
+            const runtime = matching.find(value => value.supportedDeviceTypes?.some(type => type.identifier === device.identifier));
+            if (!runtime) continue;
+            console.log(runtime.identifier + " " + device.identifier);
+            process.exit(0);
+          }
+          throw new Error("No compatible iPhone Simulator device and runtime pair for SDK " + sdk);
           NODE
           )"
-          xcrun simctl list --json devicetypes > "$diagnostics/device-types.json"
-          device_type="$(node - "$diagnostics/device-types.json" <<'NODE'
-          const { devicetypes } = JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
-          const names = ["iPhone 16 Pro", "iPhone 18 Pro", "iPhone 17"];
-          const selected = names.map(name => devicetypes.find(type => type.name === name)).find(Boolean);
-          if (!selected) throw new Error("No supported iPhone Simulator device type found");
-          console.log(selected.identifier);
-          NODE
-          )"
+          read -r runtime device_type <<< "$selection"
+          printf 'SDK=%s Runtime=%s DeviceType=%s\n' "$sdk" "$runtime" "$device_type" | tee -a "$diagnostics/environment.log"
           device="$(xcrun simctl create 'EvaOrbitHost CI' "$device_type" "$runtime" 2> >(tee -a "$diagnostics/environment.log" >&2))"
           trap 'xcrun simctl shutdown "$device" || true; xcrun simctl delete "$device" || true' EXIT
           printf 'SDK=%s Runtime=%s Device=%s\n' "$sdk" "$runtime" "$device" | tee -a "$diagnostics/environment.log"
@@ -151,7 +155,7 @@ jobs:
           NODE
 
       - name: Upload native test diagnostics
-        if: ${{ always() && inputs.run_native_tests && steps.native_tests.outcome != 'skipped' }}
+        if: ${{ always() && (inputs.run_native_tests || github.event_name == 'push') && steps.native_tests.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7
         with:
           name: EvaOrbitHost-native-tests
@@ -160,7 +164,7 @@ jobs:
           retention-days: 14
 
       - name: Build ad-hoc signed device app
-        if: ${{ success() && (!inputs.run_native_tests || steps.native_tests.outcome == 'success') }}
+        if: ${{ success() && (!(inputs.run_native_tests || github.event_name == 'push') || steps.native_tests.outcome == 'success') }}
         working-directory: ios/EvaOrbitHost
         env:
           SUBSCRIPTION_POC: ${{ inputs.subscription_poc }}
@@ -186,7 +190,7 @@ jobs:
             PRODUCT_BUNDLE_IDENTIFIER="com.evaorbit.nativehost.trackerspoc" \
             EVAORBIT_URL_SCHEME="evaorbit-trackers-poc" \
             EVAORBIT_DISPLAY_NAME="EvaOrbit" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
             "${poc_args[@]}" \
             build
 
@@ -194,9 +198,18 @@ jobs:
         run: |
           app="$RUNNER_TEMP/EvaOrbitHost-Device/Build/Products/Release-iphoneos/EvaOrbitHost.app"
           output="$RUNNER_TEMP/EvaOrbitHost-Artifact"
+          scene_path=':UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName'
+          /usr/libexec/PlistBuddy -c "Print $scene_path" "$app/Info.plist" | grep -qx 'EvaOrbitHost.SceneDelegate'
           bash scripts/ios/package-ad-hoc-ipa.sh "$app" "$output"
+          plist="$RUNNER_TEMP/EvaOrbitHost-Packaged-Info.plist"
+          unzip -p "$output/EvaOrbitHost-ad-hoc.ipa" Payload/EvaOrbitHost.app/Info.plist > "$plist"
+          version="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$plist")"
+          build="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$plist")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$build" == "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" ]] || { echo "Packaged build number mismatch: $build" >&2; exit 1; }
           {
             echo '### EvaOrbitHost-ad-hoc.ipa'
+            printf '\n- Installed version %s (build %s)\n' "${version%.*}" "$build"
             printf '\n- Git commit `%s`\n' "$GITHUB_SHA"
             printf -- '- IPA SHA-256 `%s`\n' "$(awk '{print $1}' "$output/SHA256SUMS")"
             printf '\n```\n'

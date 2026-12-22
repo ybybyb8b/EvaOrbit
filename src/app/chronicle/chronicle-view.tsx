@@ -1,4 +1,5 @@
 "use client";
+import {DatePicker} from "@/components/date-picker";
 import {useBusinessRequest} from "@/components/business-request-context";
 import { ErrorNotice } from "@/components/error-notice";
 import { responseError } from "@/lib/response-error";
@@ -141,10 +142,10 @@ export function ChronicleView({ initial }: { initial: ChronicleEntry[] }) {
           placeholder={english ? "Search text or date…" : "搜索标题、正文或日期…"}
           aria-label={english ? "Search Chronicle titles, content, or date" : "搜索 Chronicle 标题、正文或日期"} />
         {query && <button type="button" onClick={() => setQuery("")} aria-label={english ? "Clear search" : "清除搜索"}><Icon name="close" /></button>}
-        <label className={journal.monthPicker}>
+        <div className={journal.monthPicker}>
           <Icon name="calendar" />
-          <input type="month" aria-label={english ? "Jump to month" : "按月查找"} value={/^\d{4}-\d{2}$/.test(query) ? query : ""} onChange={event => setQuery(event.target.value)} />
-        </label>
+          <DatePicker label={english ? "Jump to month" : "按月查找"} value={/^\d{4}-\d{2}$/.test(query) ? query+"-01" : ""} onValueChange={value=>setQuery(value.slice(0,7))}/>
+        </div>
       </div>
     </div>
     {!showForm && error && !items.length && <ErrorNotice role="alert">{error.message}</ErrorNotice>}

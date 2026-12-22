@@ -1,5 +1,5 @@
 "use client";
-import { useConfirmDeletion } from "@/components/use-confirm-deletion";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import {useBusinessRequest} from "@/components/business-request-context";
 import { ErrorNotice } from "@/components/error-notice";
 import { responseError } from "@/lib/response-error";
@@ -35,7 +35,7 @@ export function ChronicleDetailView({ initial }: { initial: ChronicleEntry }) {
   return <ChronicleDetailContent initial={initial} onDeleted={()=>{router.push("/chronicle");router.refresh();}}/>;
 }
 export function ChronicleDetailContent({initial,onDeleted}:{initial:ChronicleEntry;onDeleted:()=>void}){
-  const confirmDeletion = useConfirmDeletion();
+
   const businessFetch=useBusinessRequest();
   const readonly=useFormPreview(),{local}=useChronicleData(),{english}=useLocale();
   const [entry, setEntry] = useServerDataState(initial);
@@ -66,7 +66,7 @@ export function ChronicleDetailContent({initial,onDeleted}:{initial:ChronicleEnt
 
   async function remove() {
     if(readonly)return;
-    if (!confirmDeletion(entry.title)) return;
+    if (!(await confirmDestructive(`Delete “${entry.title}”? This cannot be undone.`))) return;
     setBusy(true); setError("");
     try {
       const response = await businessFetch(`/api/chronicle/${entry.id}`, { method: "DELETE" });

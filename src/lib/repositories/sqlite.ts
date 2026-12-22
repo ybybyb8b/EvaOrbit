@@ -110,7 +110,7 @@ export const sqliteRepository: EvaOrbitRepository = {
   async deleteInboxItem(id) { return sqlite.deleteInboxItem(id); },
   async listFoodLogs(input) { return sqlite.listFoodLogs(input); },
   async getFoodLog(id) { return sqlite.getFoodLog(id); },
-  async createFoodLog(input) { return sqlite.createFoodLog(input); },
+  async createFoodLog(input,drink) { return drink?sqlite.createFoodWithDrink(input,drink):sqlite.createFoodLog(input); },
   async updateFoodLog(id, input) { return sqlite.updateFoodLog(id, input); },
   async deleteFoodLog(id) { return sqlite.deleteFoodLog(id); },
   async searchFoodLibrary(query, brand, options) { return sqlite.searchFoodLibrary(query, brand, options); },

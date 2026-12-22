@@ -71,7 +71,7 @@ html[data-mode="dark"] .settings-appearance .appearance-modes button[aria-presse
 .settings-detail-page .calendar-rule-directory > .settings-help { margin-top:20px; }
 .settings-detail-page .calendar-rule-list { margin-top:16px; }
 .settings-detail-page .field { max-width:100%; }
-.settings-detail-page .field input[type="time"] { width:100%;max-width:260px; }
+.settings-detail-page .field [data-date-time-input="time"] { width:100%;max-width:260px; }
 .settings-detail-page .settings-inline-note { color:var(--text-secondary);font-size:13px;line-height:1.6;margin:0 0 16px; }
 .settings-detail-page .settings-notification-channels .notification-channels { display:grid;grid-template-columns:1fr;gap:16px;margin:0; }
 .settings-detail-page .notification-tabs { display:flex;gap:6px;overflow-x:auto;margin:0;padding:4px; }

@@ -7,7 +7,8 @@ import { PageHeading as PageHeader } from "@/components/page-heading";
 import { getNativeHostInfo, healthKitSupported, hostSupports, nativeNotificationsSupported } from "@/lib/native-bridge";
 import { useLocale } from "@/components/locale-controller";
 
-type Statuses = { nativeHost: boolean; health: boolean; nativeNotifications: boolean; webNotifications: string };
+type Statuses = { nativeHost: boolean; nativeVersion?: string; nativeBuild?: string; health: boolean; nativeNotifications: boolean; webNotifications: string };
+const versionPart = (value: unknown) => typeof value === "string" && /^\d+(?:\.\d+){0,2}$/.test(value) ? value : undefined;
 const initial: Statuses = { nativeHost: false, health: false, nativeNotifications: false, webNotifications: "检查中" };
 
 export function SettingsDirectory({ onNavigate, compact = false, localMode }: { onNavigate?: (path: string) => void; compact?: boolean; localMode?: boolean } = {}) {
@@ -17,10 +18,14 @@ export function SettingsDirectory({ onNavigate, compact = false, localMode }: { 
   const [status, setStatus] = useState(initial);
   useEffect(() => {
     if (compact) return;
+    let active = true;
     const refresh = async () => {
       const info = await getNativeHostInfo();
+      if (!active) return;
       setStatus({
         nativeHost: Boolean(info),
+        nativeVersion: versionPart(info?.appVersion)?.replace(/^(\d+\.\d+)\.\d+$/, "$1"),
+        nativeBuild: versionPart(info?.buildVersion),
         health: healthKitSupported(info),
         nativeNotifications: nativeNotificationsSupported(info) || local && hostSupports(info, "notification.getStatus"),
         webNotifications: "Notification" in window ? ({ granted: "已允许", denied: "已拒绝", default: "未请求" } as const)[Notification.permission] ?? "未请求" : "不可用",
@@ -28,13 +33,14 @@ export function SettingsDirectory({ onNavigate, compact = false, localMode }: { 
     };
     void refresh();
     window.addEventListener("evaorbit:native-ready", refresh);
-    return () => window.removeEventListener("evaorbit:native-ready", refresh);
+    return () => { active = false; window.removeEventListener("evaorbit:native-ready", refresh); };
   }, [local, compact]);
 
   return <div className={compact ? undefined : "page settings-directory-page"}>
     {!compact && <><PageHeader eyebrow={english ? "PREFERENCES & CONNECTIONS" : "偏好与连接"} title={english ? "Settings" : "设置"} />
     <div className="settings-context-strip">
       <span><i className={status.nativeHost ? "online" : ""} />{english ? status.nativeHost ? "Native Host connected" : "Browser session" : status.nativeHost ? "Native Host 已连接" : "浏览器会话"}</span>
+      {status.nativeHost && (status.nativeVersion || status.nativeBuild) && <span className="settings-installed-version">{[status.nativeVersion && (english ? "Version " : "版本 ")+status.nativeVersion,status.nativeBuild && (english ? "Build " : "构建 ")+status.nativeBuild].filter(Boolean).join(" · ")}</span>}
     </div></>}
     <nav className="settings-directory" aria-label={english ? "Settings sections" : "设置分类"}>
       <section className="settings-directory-group" aria-labelledby={id + "-interface"}>

@@ -54,6 +54,9 @@ const server=createServer(async (request,response)=>{
     } else if (url.pathname===route+'/suggestions') json(suggestions);
     else if (request.method==='GET' && url.pathname===route+'/library') json(repository.listTrainingLibrary());
     else if (request.method==='GET' && url.pathname===route+'/plan') json(repository.getTrainingPlan());
+    else if (request.method==='GET' && url.pathname===route && url.searchParams.get('history')==='recent') json(await trainingService.getRecentTrainingHistory(day));
+    else if (request.method==='GET' && url.pathname===route && url.searchParams.get('history')==='day') json(await trainingService.getTrainingHistoryDay(url.searchParams.get('date')));
+    else if (request.method==='GET' && url.pathname===route && url.searchParams.get('history')==='days') json(await trainingService.getTrainingHistoryDays(url.searchParams.get('month')));
     else if (request.method==='GET' && url.pathname===route) json(await trainingService.listTrainingLogs({date:url.searchParams.get('date')??undefined,pendingDetails:url.searchParams.get('pendingDetails')==='true',unlinkedWorkouts:url.searchParams.get('unlinkedWorkouts')==='true'}));
     else if (request.method==='GET' && url.pathname.startsWith(route+'/')) {
       const id=Number(url.pathname.split('/').at(-1));
@@ -172,7 +175,8 @@ try {
   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
   assert.deepEqual(await api(route+'/plan'),plan,'preview and disclosure controls leave the planned day unchanged');
   await page.setViewportSize({width:402,height:874});
-  await page.getByRole('button',{name:'Add training details',exact:true}).first().click();
+  await page.getByRole('button',{name:/^View training:/}).first().click();
+  await page.getByRole('button',{name:'Add details',exact:true}).click();
   await dialog.getByRole('button',{name:/^Link Apple Health workouts/}).waitFor();
   await dialog.getByText('1 selected · 20 min total',{exact:true}).waitFor();
   await showPicker();
@@ -180,6 +184,7 @@ try {
   assert.equal(await choices.first().isChecked(),true);
   await dialog.getByRole('button',{name:'Close',exact:true}).click();
   await dialog.waitFor({state:'detached'});
+  await page.getByRole('button',{name:'Back to training',exact:true}).click();
   async function checkExerciseFields(exercise,label) {
     for(const mode of ['light','dark']) {
       await page.evaluate(mode=>{document.documentElement.dataset.designTheme='spectrum';document.documentElement.dataset.mode=mode;},mode);
@@ -281,27 +286,27 @@ try {
   assert.equal(temporary.durationMinutes,40);
   assert.equal(temporary.trainingType,'mixed');
   const todayDetails=page.locator('.training-log-list').first();
-  await todayDetails.getByText('Today wall sit',{exact:true}).waitFor();
-  await todayDetails.getByText('2 sets × 30 s',{exact:true}).waitFor();
-  await todayDetails.getByText('Shared temporary notes',{exact:true}).waitFor();
-  assert.equal(await todayDetails.getByText('Today wall sit',{exact:true}).count(),1);
   const combined=todayDetails.getByRole('article');
-  assert.equal(await combined.count(),1,'the two source workouts appear inside one session record');
-  const segmentRows=combined.getByRole('list',{name:'Workout segments'}).getByRole('listitem');
-  assert.equal(await segmentRows.count(),2);
-  assert.match(await segmentRows.nth(0).innerText(),/Strength training\s+20 min/);
-  assert.match(await segmentRows.nth(1).innerText(),/Running\s+20 min/);
+  assert.equal(await combined.count(),1,'two source workouts appear as one session');
+  await combined.getByRole('button',{name:/^View training:/}).click();
+  const detailPage=page.getByRole('region',{name:'Training details'});
+  await detailPage.getByText('Today wall sit',{exact:true}).waitFor();
+  await detailPage.getByText('2 sets × 30 s',{exact:true}).waitFor();
+  await detailPage.getByText('Shared temporary notes',{exact:true}).waitFor();
+  assert.equal(await detailPage.getByRole('heading',{name:'Strength training'}).count(),1);
+  assert.equal(await detailPage.getByRole('heading',{name:'Running'}).count(),1);
   assert.equal((await api(route+'?pendingDetails=true')).length,0);
   for(const theme of ['vintage','spectrum']) {
     await page.setViewportSize({width:402,height:874});
     await page.evaluate(theme=>{document.documentElement.dataset.designTheme=theme;document.documentElement.dataset.mode='light';},theme);
-    await combined.screenshot({path:path.join(directory,'combined-training-'+theme+'.png'),animations:'disabled'});
+    await detailPage.screenshot({path:path.join(directory,'combined-training-'+theme+'.png'),animations:'disabled'});
   }
-  await segmentRows.nth(1).getByRole('button').click();
-  await dialog.getByRole('button',{name:/^Linked Apple Health workouts/}).waitFor();
+  await page.getByRole('button',{name:'Edit',exact:true}).click();
+  await dialog.getByText(/linked Apple Health workouts/).waitFor();
   assert.equal(await dialog.getByRole('textbox',{name:'Notes',exact:true}).inputValue(),'Shared temporary notes');
   await dialog.getByRole('button',{name:'Close',exact:true}).click();
   await dialog.waitFor({state:'detached'});
+  await page.getByRole('button',{name:'Back to training',exact:true}).click();
   assert.deepEqual(await Promise.all(sources.map(item=>api(route+'/'+item.id))),sources);
 
   let completion;
@@ -369,7 +374,8 @@ try {
   await page.screenshot({path:path.join(directory,'today-training-in-context.png'),animations:'disabled'});
   assert.deepEqual([...planned.sessionDetails.workoutLogIds].sort(),sources.map(item=>item.id).sort());
   assert.equal(planned.sessionDetails.plan.dayNumber,1);
-  const plannedCard=todayDetails.getByRole('article',{name:/Training record: Day 1/});
+  await todayDetails.getByRole('article',{name:/Training record: Day 1/}).getByRole('button').click();
+  const plannedCard=detailPage;
   for(const detail of ['Added warm-up','Planned row','Planned video','Shared plan notes','Not marked done']) await plannedCard.getByText(detail,{exact:true}).waitFor();
   for(const theme of ['vintage','spectrum']) for(const mode of ['light','dark']) {
     await page.setViewportSize({width:320,height:874});
@@ -388,6 +394,7 @@ try {
   assert.deepEqual(await Promise.all(sources.map(item=>api(route+'/'+item.id))),sources);
   assert.equal((await api(route+'/plan/complete','POST',completion)).log.id,planned.id);
   assert.deepEqual(await api(route+'/plan'),advanced);
+  await page.getByRole('button',{name:'Back to training',exact:true}).click();
   await page.getByRole('button',{name:'Complete & log',exact:true}).click();
   await showPicker();
   await dialog.getByText('No available Apple Health workouts on this date.').waitFor();
@@ -395,11 +402,11 @@ try {
 
   for(const name of ['Fixture plank','Fixture row']) repository.saveTrainingLibraryItem(null,{kind:'exercise',name,exercise:{sets:2,target:'20 s',phase:'training'}});
   await page.goto(base+'/health?training='+sources[0].id);
-  await dialog.getByRole('button',{name:/^Linked Apple Health workouts/}).waitFor();
+  await detailPage.getByText('Shared plan notes',{exact:true}).waitFor();
+  await detailPage.getByText(sources[0].notes,{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Edit',exact:true}).click();
+  await dialog.getByText(/linked Apple Health workouts/).waitFor();
   assert.equal(await dialog.getByRole('textbox',{name:/Notes/}).inputValue(),'Shared plan notes');
-  await dialog.getByRole('button',{name:/^Linked Apple Health workouts/}).click();
-  await dialog.getByRole('button',{name:'Original workout details',exact:true}).first().click();
-  await dialog.getByText(sources[0].notes,{exact:true}).waitFor();
   assert.equal(await dialog.getByLabel('Duration (min)').count(),0);
   await dialog.getByRole('button',{name:'Pick from training library',exact:true}).click();
   assert.equal(await dialog.getByRole('button',{name:'Legacy courses',exact:true}).count(),0);
@@ -420,11 +427,11 @@ try {
   assert.deepEqual(await api(route+'/plan'),advanced);
   assert.deepEqual(errors,[]);
   await api(route,'POST',{occurredAt:shiftDate(day,-1)+'T07:00:00Z',trainingType:'strength',bodyParts:['背'],durationMinutes:8,notes:'Yesterday training note',trainingContent:'Yesterday older details'});
-  await page.reload();
-  await page.getByRole('button',{name:/^Training history/}).click();
-  const past=page.locator('.training-recent-list');
-  await past.getByText('Yesterday training note',{exact:true}).waitFor();
-  await past.getByText('Yesterday older details',{exact:true}).waitFor();
+  await page.goto(base+'/health');
+  const past=page.getByRole('region',{name:'Training history',exact:true});
+  await past.getByRole('button',{name:/^View training:/}).first().click();
+  await detailPage.getByText('Yesterday training note',{exact:true}).waitFor();
+  await detailPage.getByText('Yesterday older details',{exact:true}).waitFor();
   console.log('PASS temporary and planned multi-select, individual supplementation, source preservation, idempotency, and theme states');
 } finally {
   await browser?.close();

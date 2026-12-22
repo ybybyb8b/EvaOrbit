@@ -59,6 +59,15 @@ test('Relations reads actual people/photos/notes/ledger without writes, paginate
    const small=await getRelationsReadonlySnapshot('a'),image=small.people.find(p=>p.id===alice.id).photoPath;
    assert.match(image,/^data:image\/webp;base64,/);assert(Buffer.from(image.split(',')[1],'base64').length<=64*1024);
    assert.deepEqual(await fs.readFile(photoFile),originalPhoto,'original photos stay untouched');
+   const {createRelationEvent}=await import('./src/lib/services/relations.ts');
+   const {parseRelationEvent}=await import('./src/lib/relations-validation.ts');
+   const prepared=await createRelationEvent(parseRelationEvent({eventType:'gift',giftDirection:'out',giftTracked:true,giftPurchasedOn:'2026-12-15',title:'Ready',occurredAt:'2026-12-15T04:00:00Z',occurredHasExplicitTime:false,parties:[{key:'self',partyType:'self'},{key:'a',partyType:'person',personId:alice.id}],items:[{label:'Book',amountMinor:null}],flows:[]}));
+   const compact=await getRelationsReadonlySnapshot('a'), full=await getRelationsReadonlySnapshot('a',{giftProgress:true});
+   const compactDetail=compact.details.find(d=>d.person.id===alice.id),fullDetail=full.details.find(d=>d.person.id===alice.id);
+   assert(!compactDetail.events.some(e=>e.id===prepared.id));assert(fullDetail.events.some(e=>e.id===prepared.id));
+   assert.equal(compactDetail.latestEvent.id,compactDetail.events[0].id);assert.equal(compactDetail.latestEvent.id,fullDetail.latestEvent.id);
+   assert.deepEqual((await readRelationsSnapshot(full,'/api/relations/events?pendingGifts=true').json()).map(e=>e.id),[prepared.id]);
+   assert.deepEqual(await readRelationsSnapshot(compact,'/api/relations/events?pendingGifts=true').json(),[]);
    await r.createPersonMemoryNote(alice.id,'x'.repeat(8*1024*1024));
    await assert.rejects(getRelationsReadonlySnapshot('a'),/cache limit/);
    db.close();

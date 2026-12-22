@@ -39,19 +39,19 @@ try{
       writes.push({path:url.pathname,body:req.postDataJSON()});return route.fulfill({status:201,json:{id:1}});
     });
     await page.goto(`http://127.0.0.1:${port}/${local?'?local':''}`,{waitUntil:'networkidle'});
-    const open=async name=>{await page.getByRole('button',{name:'Quick Log',exact:true}).click();await page.getByRole('button',{name,exact:true}).click();await page.locator('.form-sheet-panel input[type=date]').first().waitFor();assert.equal(await page.locator('.form-sheet-panel input[type=date]').first().inputValue(),'2026-10-15');};
+    const open=async name=>{await page.getByRole('button',{name:'Quick Log',exact:true}).click();await page.getByRole('button',{name,exact:true}).click();await page.locator('.form-sheet-panel [data-date-trigger]').first().waitFor();assert.equal(await page.locator('.form-sheet-panel [data-date-trigger]').first().innerText(),'2026/10/15');};
     const save=()=>page.locator('.form-sheet-footer button.primary').click();
     for(const name of ['Task','Memo','Chronicle','Exchange']){
       await open(name);
-      assert.equal(await page.locator('input[type=time]').count(),0);
+      assert.equal(await page.locator('.eva-time-entry').count(),0);
       if(name==='Exchange')await page.getByRole('checkbox',{name:'Test Person',exact:true}).check();
-      else {await page.locator('.form-sheet-panel input:not([type])').first().fill('Synthetic '+name);if(name!=='Task')await page.locator('.form-sheet-panel textarea').fill('Synthetic content');}
+      else {await page.locator('.form-sheet-panel input:not([type]):not([aria-hidden])').first().fill('Synthetic '+name);if(name!=='Task')await page.locator('.form-sheet-panel textarea').fill('Synthetic content');}
       if(mobile&&!local&&(name==='Task'||name==='Exchange')){
         await page.locator('.form-sheet-layer[data-state="open"]').waitFor();await page.waitForTimeout(300);
         await page.screenshot({path:`tmp/universal-log-${name.toLowerCase()}-mobile.png`});
       }
       if(name==='Task'){
-        fail=true;await save();await page.getByRole('alert').first().waitFor();assert.equal(await page.locator('.form-sheet-panel input:not([type])').first().inputValue(),'Synthetic Task');fail=false;
+        fail=true;await save();await page.getByRole('alert').first().waitFor();assert.equal(await page.locator('.form-sheet-panel input:not([type]):not([aria-hidden])').first().inputValue(),'Synthetic Task');fail=false;
       }
       await save();await page.waitForFunction(()=>!document.querySelector('.form-sheet-layer'));
     }

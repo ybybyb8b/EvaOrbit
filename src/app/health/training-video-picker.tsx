@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ChoiceSelect } from "@/components/choice-select";
 import { Icon } from "@/components/icons";
 import { ReiconGlyph } from "@/components/reicon-icons";
 import { useLocale } from "@/components/locale-controller";
 import { appendTrainingVideos, libraryVideoKey, trainingLibraryNameKey, type LibraryVideo } from "@/lib/training-library";
 import { TRAINING_BODY_PARTS, type TrainingBodyPart, type TrainingVideoRef } from "@/lib/types";
 import { TrainingVideoField } from "./training-video-field";
+import { TrainingPickerResults } from "./training-picker-results";
 import styles from "./training-library.module.css";
 
 const englishAreas: Record<TrainingBodyPart,string> = {"胸":"Chest","背":"Back","腿":"Legs","肩":"Shoulders","手臂":"Arms","核心":"Core","全身":"Full body","其他":"Other"};
@@ -17,8 +19,7 @@ export function trainingVideoAreaLabel(part:TrainingBodyPart,english:boolean) {
 function filterSelect(label:string,value:string,change:(value:string)=>void,options:string[][],className="") {
   return <label className={styles.filterControl+" "+className} data-active={value!=="*"}>
     <span className="sr-only">{label}</span>
-    <select value={value} onChange={event=>change(event.target.value)}>{options.map(([key,name])=><option value={key} key={key}>{name}</option>)}</select>
-    <Icon name="chevronDown" />
+    <ChoiceSelect aria-label={label} presentation="dropdown" value={value} onChange={event=>change(event.target.value)}>{options.map(([key,name])=><option value={key} key={key}>{name}</option>)}</ChoiceSelect>
   </label>;
 }
 
@@ -61,7 +62,7 @@ function BrowsableVideo({video,english,cover,caption,onEdit}:{video:LibraryVideo
   </article>;
 }
 
-export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit,onManageTeachers,collection=false}:{videos:LibraryVideo[];query:string;existing?:TrainingVideoRef[];onAdd?:(items:TrainingVideoRef[])=>void;onEdit?:(video:LibraryVideo)=>void;onManageTeachers?:()=>void;collection?:boolean}) {
+export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit,onManageTeachers,collection=false,bounded=false}:{videos:LibraryVideo[];query:string;existing?:TrainingVideoRef[];onAdd?:(items:TrainingVideoRef[])=>void;onEdit?:(video:LibraryVideo)=>void;onManageTeachers?:()=>void;collection?:boolean;bounded?:boolean}) {
   const {english}=useLocale();
   const [group,setGroup]=useState("*");
   const [area,setArea]=useState<string>("*");
@@ -111,7 +112,11 @@ export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit,onManag
       })}
     </div>:<p className="training-plan-hint">{english?"No matching videos.":"没有匹配的视频。"}</p>}
   </>;
-  return <>
+  const footer=onAdd&&videos.length>0&&<div className="training-exercise-batch-footer">
+      <span role="status">{!capacity?(english?"8 videos maximum":"已达 8 个视频上限"):english?`${picked.length} selected`:`已选 ${picked.length} 支`}</span>
+      <button type="button" className="button secondary eva-paper-action" data-form-change disabled={!picked.length} onClick={()=>onAdd(appendTrainingVideos(existing,picked).map(video=>({...video,libraryId:picked.find(item=>item.url===video.url)?.entryId})))}>{english?`Add selected (${picked.length})`:`加入所选（${picked.length}）`}</button>
+    </div>;
+  return <TrainingPickerResults bounded={bounded} label={english?"Library results":"训练库结果"} footer={footer}>
     {collection?<div className={styles.collection}>
       <div className={styles.collectionLayout}>
         <div className={styles.collectionNav} role="group" aria-label={areaLabel}>
@@ -120,11 +125,7 @@ export function TrainingVideoList({videos,query,existing=[],onAdd,onEdit,onManag
         <div className={styles.collectionContents}>{content}</div>
       </div>
     </div>:content}
-    {onAdd&&videos.length>0&&<div className="training-exercise-batch-footer">
-      <span role="status">{!capacity?(english?"8 videos maximum":"已达 8 个视频上限"):english?`${picked.length} selected`:`已选 ${picked.length} 支`}</span>
-      <button type="button" className="button secondary eva-paper-action" data-form-change disabled={!picked.length} onClick={()=>onAdd(appendTrainingVideos(existing,picked).map(video=>({...video,libraryId:picked.find(item=>item.url===video.url)?.entryId})))}>{english?`Add selected (${picked.length})`:`加入所选（${picked.length}）`}</button>
-    </div>}
-  </>;
+  </TrainingPickerResults>;
 }
 
 export function TrainingVideoQuickAdd({existing,onAdd}:{existing:TrainingVideoRef[];onAdd:(items:TrainingVideoRef[])=>void}) {

@@ -8,7 +8,7 @@ try{
     const context=await browser.newContext({viewport:{width,height}}),page=await context.newPage(),errors=[],remote=[];
     page.setDefaultTimeout(15000);
     await context.addInitScript(()=>{localStorage.setItem('evaorbit.uiLanguage','zh');localStorage.setItem('evaorbit.appearanceMode','light');});
-    page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());page.on('request',r=>{if(!r.url().startsWith(origin)&&!/^(blob:|data:)/.test(r.url()))remote.push(r.url());});
+    page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(!r.url().startsWith(origin)&&!/^(blob:|data:)/.test(r.url()))remote.push(r.url());});
     const capture=async name=>{await page.evaluate(async()=>await Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().endTime!==Infinity).map(a=>a.finished.catch(()=>{}))));await page.screenshot({path:`${output}/${label}-${name}.png`,fullPage:true});};
     const open=async()=>{await page.getByRole('button',{name:/Parlor ·/}).click();await page.getByRole('button',{name:'Parlor 设置',exact:true}).click();await page.getByRole('button',{name:'Memory',exact:true}).click();};
     await page.goto(origin+'/?groupFixture=1&memoryFixture=1&echoFixture=1');await open();
@@ -25,7 +25,7 @@ try{
     await capture("share-preview");assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await form.getByRole('button',{name:'确认分享这份预览',exact:true}).click();await form.getByText(/已提交 ·/).waitFor();
     await capture("share-submitted");
-    await form.getByRole('button',{name:'关闭预览',exact:true}).click();await page.getByRole('button',{name:'返回记忆列表',exact:true}).click();
+    await form.getByRole('button',{name:'关闭预览',exact:true}).click();await page.getByRole('button',{name:'返回记忆列表',exact:true}).click();await page.locator(".eo-confirm-modal button[value=confirm]").click();
     await echo.getByRole('button',{name:'刷新本地状态',exact:true}).click();await echo.getByRole('button',{name:'分享记录',exact:true}).click();await echo.getByText('等待 Echo 审核',{exact:true}).waitFor();
     await echo.getByRole('button',{name:'查询 Echo 状态',exact:true}).click();
     await capture("echo-settings");

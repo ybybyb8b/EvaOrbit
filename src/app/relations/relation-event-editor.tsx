@@ -10,7 +10,11 @@ import { ExpenseItemsInput } from "@/components/expense-items-input";
 import { FormPreviewNotice, useFormPreview } from "@/components/form-preview";
 import { useLocale } from "@/components/locale-controller";
 import { useRelationsData } from "@/components/relations-data-context";
-import { SearchableMultiSelect } from "@/components/searchable-multi-select";
+import { DateTimeInput } from "@/components/date-time-input";
+import { Icon } from "@/components/icons";
+import { Gift } from "reicon-react";
+import { importantDateBirthdayDates, nextImportantDate, type ImportantDate } from "@/lib/important-dates";
+import { RelationPeoplePicker } from "./relation-people-picker";
 import { SearchableSelect } from "@/components/searchable-select";
 import { giftPriceSummary, minorFromDecimal, personOpenAdvances, validateRelationEvent, type RelationEventInput, type RelationFlowInput, type RelationPartyInput } from "@/lib/relations";
 import { relationPersonDisplayName } from "@/lib/relation-people-view";
@@ -19,9 +23,11 @@ import { giftItemsFromDraft, RelationGiftItems, type GiftRow } from "./relation-
 import styles from "./relation-event-editor.module.css";
 
 const eventLabels = {
-  interaction: ["Interaction", "互动"], expense: ["Expense", "消费"], gift: ["Gift", "礼物"],
-  repayment: ["Repayment", "还款"], favor: ["Favor", "人情"],
+  interaction: ["Interaction", "来往"], expense: ["Expense", "消费"], gift: ["Gift", "礼物"],
+  repayment: ["Repayment", "还款"], favor: ["Favor", "帮忙"],
 } satisfies Record<RelationEventType, [string, string]>;
+const commonEventTypes = ["interaction", "gift"] as const;
+const moreEventTypes = ["expense", "repayment", "favor"] as const;
 const expenseModes = { aa: ["Split", "AA"], treat: ["Treat", "请客"], advance: ["Advance", "代付"], custom: ["Custom", "自定义"] };
 type ExpenseMode = keyof typeof expenseModes;
 type Allocation = { share: string; paid: string };
@@ -93,12 +99,24 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
   const [advanceError, setAdvanceError] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [boughtOn, setBoughtOn] = useState(editing?.giftPurchasedOn ?? "");
+  const [sentOn, setSentOn] = useState(editing?.giftSentOn ?? "");
+  const [occasion, setOccasion] = useState(() => editing?.giftDayId && editing.giftOccasionOn ? `${editing.giftDayId}:${editing.giftOccasionOn}` : "");
+  const [datesChanged, setDatesChanged] = useState(false);
+  const [trackExistingGift, setTrackExistingGift] = useState(false);
+  const [birthday, setBirthday] = useState<ImportantDate>();
+  const [birthdayFailed, setBirthdayFailed] = useState(false);
+  const [birthdayBusy, setBirthdayBusy] = useState(false);
+  const [giftChoices, setGiftChoices] = useState<RelationEvent[]>();
+  const [sentGifts, setSentGifts] = useState<number[]>();
+  const [giftError, setGiftError] = useState(false);
+  const [giftBusy, setGiftBusy] = useState(false);
 
   const itemizedGift = type === "gift" && (editing?.eventType !== "gift" || Boolean(editing.giftDirection));
   const multiGift = itemizedGift && direction === "out" && giftMulti;
   const selected = itemizedGift ? multiGift ? giftRecipients : giftPerson === undefined ? [] : [giftPerson] : selectedPeople;
   const personOptions = people.filter(person => !person.archivedAt || selected.includes(person.id)).map(person => ({
-    value: String(person.id), label: relationPersonDisplayName(person), keywords: person.nickname ? person.name : undefined,
+    value: String(person.id), label: relationPersonDisplayName(person), keywords: person.nickname ? person.name : undefined, photo: person.photoPath,
   }));
   const partyRows: RelationPartyInput[] = [null, ...selected].map(id => ({
     key: personKey(id), partyType: id === null ? "self" : "person", personId: id, shareAmountMinor: null, paidAmountMinor: null,
@@ -117,8 +135,44 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
   const candidateAdvances = advanceOptions?.personId === advancePersonId ? advanceOptions?.items : undefined;
   const selectedAdvance = candidateAdvances?.find(item => item.flow.id === advanceId);
 
+  const meeting = type === "interaction" && inPerson === true;
+  const outgoing = itemizedGift && direction === "out" && !(editing?.isInPerson === true && !editing.giftTracked);
+  const birthdayId = !multiGift && (people.find(person => person.id === giftPerson)?.birthdayDayId ?? (occasion ? editing?.giftDayId : null));
+  const eligible = (gifts: RelationEvent[], ids: number[]) => gifts.filter(gift => gift.parties.every(party => party.personId === null || ids.includes(party.personId)));
+  const eligibleGifts = eligible(giftChoices ?? [], selectedPeople);
+  const linkedGiftIDs = (giftChoices ?? []).filter(gift => gift.giftMeetingId != null && gift.giftMeetingId === editing?.id).map(gift => gift.id);
+  const meetingGifts = sentGifts ?? linkedGiftIDs;
+  async function loadMeetingGifts() {
+    if (giftBusy) return;
+    setGiftBusy(true);
+    setGiftError(false);
+    try {
+      const response = await read(`/api/relations/events?pendingGifts=true${editing ? `&includeMeetingId=${editing.id}` : ""}`);
+      if (!response.ok) throw new Error();
+      setGiftChoices(await response.json() as RelationEvent[]);
+    } catch { setGiftError(true); } finally { setGiftBusy(false); }
+  }
+  async function loadBirthday() {
+    if (!birthdayId || birthdayBusy) return;
+    setBirthdayBusy(true);
+    setBirthdayFailed(false);
+    try {
+      const response = await read(`/api/important-dates/${birthdayId}`);
+      if (!response.ok) throw new Error();
+      setBirthday(await response.json() as ImportantDate);
+    } catch { setBirthdayFailed(true); } finally { setBirthdayBusy(false); }
+  }
+  const referenceYear = Number((boughtOn || sentOn || date.date).slice(0, 4));
+  const occurrences = birthday && birthday.id === birthdayId ? [-1, 0, 1].flatMap(offset => {
+    const year = referenceYear + offset, start = `${year}-01-01`;
+    const dates = importantDateBirthdayDates(birthday, start, english)?.dates ??
+      [{ date: nextImportantDate(birthday, start), label: birthday.calendar === "lunar" ? t("Lunar", "农历") : t("Gregorian", "公历") }];
+    return dates.flatMap(row => row.date?.startsWith(`${year}-`) ? [{ value: `${birthday.id}:${row.date}`, label: `${birthday.title} · ${row.date} · ${row.label}` }] : []);
+  }).filter((row, index, all) => all.findIndex(item => item.value === row.value) === index) : [];
+
   function changePeople(ids: number[]) {
     setSelected(ids);
+    if (giftChoices) { const next = eligible(giftChoices, ids).map(gift => gift.id); if (meetingGifts.some(id => !next.includes(id))) setSentGifts(meetingGifts.filter(id => next.includes(id))); }
     setAdvanceId(undefined);
     setAdvanceError("");
     if (payer !== "self" && !ids.some(id => personKey(id) === payer)) setPayer("self");
@@ -196,9 +250,10 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
     setSaving(true);
     onBusy(true);
     try {
-      const when = dateTimePayload(date);
+      const anchor = outgoing && (!editing || boughtOn || sentOn) ? { date: boughtOn || sentOn || date.date, time: "" } : date;
+      const when = dateTimePayload(anchor);
       const originalDate = editing && dateTimeDraft(editing.occurredAt, editing.occurredHasExplicitTime);
-      const occurredAt = editing && originalDate?.date === date.date && originalDate.time === date.time ? editing.occurredAt : when.value;
+      const occurredAt = editing && originalDate?.date === anchor.date && originalDate.time === anchor.time ? editing.occurredAt : when.value;
       const common = { occurredAt, occurredHasExplicitTime: when.hasExplicitTime, note: note.trim() || null };
       let path = editing ? `/api/relations/events/${editing.id}` : "/api/relations/events";
       let body: RelationEventInput | (typeof common & { amountMinor: number });
@@ -229,8 +284,14 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
           ...addedParties.map(party => newTransfer(party.key, newAmounts[party.key] ?? "")),
         ];
         else if (type !== "expense" && type !== "interaction") flows = partyRows.slice(1).map(party => newTransfer(party.key, value));
+        const [occasionId, occasionOn] = occasion.split(":");
         body = validateRelationEvent({
-          ...common, eventType: type, giftDirection: itemizedGift ? direction : null, title: title.trim() || t(...eventLabels[type]), currency: "CNY", isInPerson: inPerson,
+          ...common, eventType: type, giftDirection: itemizedGift ? direction : null,
+          title: title.trim() || (itemizedGift ? gifts[0]?.label.slice(0, 200) : undefined) || (meeting ? t("Meetup", "见面") : t(...eventLabels[type])),
+          currency: "CNY", isInPerson: outgoing ? editing?.isInPerson ?? null : inPerson,
+          ...(outgoing && (!editing || editing.giftTracked || datesChanged || trackExistingGift) ? { giftTracked: true, giftPurchasedOn: boughtOn || null, giftSentOn: sentOn || null, giftDayId: occasionId ? Number(occasionId) : null, giftOccasionOn: occasionOn || null } : {}),
+          ...(meeting && sentGifts ? { sentGiftIds: sentGifts } : {}),
+          ...(meeting && (sentGifts || (editing && originalDate?.date !== date.date)) ? { meetingOn: date.date } : {}),
           totalAmountMinor: savedExpense?.totalMinor ?? null, parties: savedExpense?.parties ?? partyRows,
           items: savedExpense ? parseItems() : gifts, flows,
         });
@@ -246,12 +307,19 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
     }
   }
 
-  const personLabel = t("People", "参与人");
-  const giftPersonLabel = multiGift ? t("Recipients", "收礼人") : t("Other person", "对方");
+  const personLabel = meeting ? t("Who was there?", "和谁见面") : t("People", "参与人");
+  const giftPersonLabel = direction === "out" ? (multiGift ? t("Recipients", "收礼人") : t("Recipient", "收礼人")) : t("From", "赠送人");
   const directions = type === "favor" ? [t("I helped", "我帮对方"), t("They helped", "对方帮我")]
     : type === "repayment" ? [t("I repaid", "我还款"), t("They repaid", "对方还款")]
-      : [t("I gave", "我送出"), t("I received", "我收到")];
-  function changeDirection(event: ChangeEvent<HTMLSelectElement>) { setDirection(event.target.value === "in" ? "in" : "out"); }
+      : [t("Outgoing", "送礼"), t("Received", "收礼")];
+  function changeDirection(event: ChangeEvent<HTMLSelectElement>) { setDirection(event.target.value === "in" ? "in" : "out"); if (event.target.value === "in") setOccasion(""); }
+  function changeType(next: RelationEventType) {
+    if (next === "gift" && giftPerson === undefined && selectedPeople.length === 1) setGiftPerson(selectedPeople[0]);
+    setType(next);
+    setAdvanceId(undefined);
+    setError("");
+  }
+  const rareType = moreEventTypes.find(option => option === type);
   const directionChoice = <ChoiceSelect aria-label={t("Direction", "方向")} value={direction} onChange={changeDirection}><option value="out">{directions[0]}</option><option value="in">{directions[1]}</option></ChoiceSelect>;
   const mixedSplit = expense && new Set(expense.parties.map(party => party.shareAmountMinor)).size > 1;
   const shareTotal = expense?.parties.reduce((sum, row) => sum + row.shareAmountMinor, 0) ?? 0;
@@ -259,13 +327,15 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
 
   return <form className={`${styles.form} relation-editor field-focus-surface`} onSubmit={submit}>
     {previewOnly && <FormPreviewNotice/>}
-    <DateTimeField label={t("Date", "日期")} value={date} onChange={setDate}/>
-    <ChoiceSelect aria-label={t("Exchange type", "往来类型")} disabled={linkedEdit || Boolean(editing?.giftDirection)} value={type} onChange={event => {
-      if (event.target.value === "gift" && giftPerson === undefined && selectedPeople.length === 1) setGiftPerson(selectedPeople[0]);
-      setType(event.target.value as RelationEventType);
-      setAdvanceId(undefined);
-      setError("");
-    }}>{Object.entries(eventLabels).map(([key, labels]) => <option key={key} value={key}>{t(...labels)}</option>)}</ChoiceSelect>
+    {linkedEdit || Boolean(editing?.giftDirection) ? <div className={styles.fixedKind}><span>{t("Exchange type", "往来类型")}</span><strong>{t(...eventLabels[type])}</strong></div> : <div className={`${styles.kindPicker} choice-capsules`} role="group" aria-label={t("Exchange type", "往来类型")}>
+      {commonEventTypes.map(option => <button type="button" key={option} data-form-change aria-pressed={type === option} onClick={() => changeType(option)}>{t(...eventLabels[option])}</button>)}
+      <div className={styles.moreKinds} data-selected={Boolean(rareType)}>
+        <SearchableSelect label={rareType ? `${t("More exchange types", "更多往来类型")} · ${t(...eventLabels[rareType])}` : t("More exchange types", "更多往来类型")}
+          placeholder={t("More", "更多")} value={rareType ?? ""} options={moreEventTypes.map(option => ({ value: option, label: t(...eventLabels[option]) }))}
+          onValueChange={value => { const option = moreEventTypes.find(candidate => candidate === value); if (option) changeType(option); }} searchable={false} verbatimLabels presentation="dropdown"/>
+      </div>
+    </div>}
+    {!outgoing && <DateTimeField label={t("Date", "日期")} value={date} onChange={setDate}/>}
     {itemizedGift && directionChoice}
     {itemizedGift ? <>
       <div className="field">
@@ -274,25 +344,71 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
           {direction === "out" && <button className={styles.recipientSwitch} type="button" data-form-change aria-expanded={multiGift} onClick={() => {
             if (multiGift && giftRecipients.length === 1) setGiftPerson(giftRecipients[0]);
             if (!multiGift && !giftRecipients.length && giftPerson !== undefined) setGiftRecipients([giftPerson]);
+            setOccasion("");
             setGiftMulti(!multiGift);
             setError("");
           }}>{multiGift ? t("Choose one person", "改为单人") : t("Send to multiple people", "送给多人")}</button>}
         </div>
-        {multiGift ? <SearchableMultiSelect label={giftPersonLabel} value={giftRecipients.map(String)} options={personOptions}
-          onValueChange={values => setGiftRecipients(values.map(Number))} required alwaysSearch/>
+        {multiGift ? <RelationPeoplePicker label={t("Choose recipients", "选择收礼人")} value={giftRecipients.map(String)} options={personOptions}
+          onValueChange={values => { setGiftRecipients(values.map(Number)); setOccasion(""); }}/>
           : <SearchableSelect label={giftPersonLabel} value={giftPerson === undefined ? "" : String(giftPerson)} options={personOptions}
-            onValueChange={value => setGiftPerson(value ? Number(value) : undefined)} required/>}
+            onValueChange={value => { setGiftPerson(value ? Number(value) : undefined); setOccasion(""); }} required presentation="dropdown"/>}
       </div>
-      <label className="field"><span>{t("Occasion", "送礼缘由")} <small>{t("Optional", "可选")}</small></span>
-        <input placeholder={t("e.g. Housewarming", "例如：乔迁祝贺")} maxLength={200} value={title} onChange={event => setTitle(event.target.value)}/>
-      </label>
       <RelationGiftItems rows={giftRows} onChange={setGiftRows} recipientCount={multiGift ? giftRecipients.length : undefined}/>
-    </> : <div className="field">
-      <span>{personLabel}</span>
-      {linkedEdit ? <div className={styles.summary}>{partyRows.slice(1).map(party => name(party.key)).join(t(", ", "、"))}</div>
-        : <SearchableMultiSelect label={personLabel} value={selected.map(String)} options={personOptions}
-          onValueChange={values => changePeople(values.map(Number))} required alwaysSearch/>}
-    </div>}
+      {outgoing && <div className={styles.giftDates}>
+        <label className="field"><span>{t("Purchased", "购买日期")}</span>
+          <DateTimeInput type="date" shortcuts value={boughtOn} onChange={event => { setBoughtOn(event.target.value); setDatesChanged(true); }}/>
+        </label>
+        {editing?.giftMeetingId ? <div className="field"><span>{t("Sent", "送出日期")}</span><output className={styles.meetingDate}>{sentOn}<small>{t("From meetup", "随见面记录")}</small></output></div> :
+          <label className="field"><span>{t("Sent", "送出日期")}</span>
+            <DateTimeInput type="date" shortcuts value={sentOn} onChange={event => { setSentOn(event.target.value); setDatesChanged(true); }}/>
+          </label>}
+      </div>}
+      {outgoing && editing && !editing.giftTracked && !sentOn && !datesChanged && <button type="button" className={styles.lookup} data-form-change aria-pressed={trackExistingGift} onClick={() => setTrackExistingGift(value => !value)}>
+        {trackExistingGift ? t("Pending after saving · Undo", "保存后标为待送 · 撤销") : t("Mark as pending", "标为待送")}
+      </button>}
+      <div className={styles.giftOccasion}>
+        <label className="field"><span>{t("Title", "标题")} <small>{t("Optional", "可选")}</small></span>
+          <input placeholder={t("e.g. Birthday or housewarming", "例如：生日或乔迁祝贺")} maxLength={200} value={title} onChange={event => setTitle(event.target.value)}/>
+        </label>
+        {outgoing && Boolean(birthdayId || occasion) && <div className="field">
+          <span>{t("Birthday in Days", "关联 Days 生日")}</span>
+          {birthdayBusy && <small role="status">{t("Loading birthday dates…", "正在读取生日…")}</small>}
+          {birthday?.id !== birthdayId && !birthdayBusy && birthdayId && <button type="button" className={styles.lookup} onClick={() => void loadBirthday()}>
+            {birthdayFailed ? t("Retry birthdays", "重试读取生日") : t("Show birthday dates", "查看可选生日")}
+          </button>}
+          {Boolean(occurrences.length || occasion) && <SearchableSelect label={t("Birthday in Days", "关联 Days 生日")} value={occasion}
+            options={occasion && !occurrences.some(option => option.value === occasion) ? [{ value: occasion, label: occasion.split(":")[1] }, ...occurrences] : occurrences}
+            searchable={false} verbatimLabels presentation="dropdown" clearable
+            onValueChange={value => { setOccasion(value); setDatesChanged(true); }}/>}
+        </div>}
+      </div>
+    </> : <>
+      {type === "interaction" && <div className="field"><span>{t("Met in person", "是否见面")}</span>
+        <ChoiceSelect aria-label={t("Met in person", "是否见面")} value={inPerson === null ? "" : String(inPerson)} onChange={event => setInPerson(event.target.value === "" ? null : event.target.value === "true")}>
+          <option value="">{t("Not specified", "未指定")}</option><option value="true">{t("Met", "见面")}</option><option value="false">{t("Didn't meet", "未见面")}</option>
+        </ChoiceSelect>
+      </div>}
+      {linkedEdit ? <div className="field"><span>{personLabel}</span><div className={styles.summary}>{partyRows.slice(1).map(party => name(party.key)).join(t(", ", "、"))}</div></div>
+        : <RelationPeoplePicker label={personLabel} value={selected.map(String)} options={personOptions} onValueChange={values => changePeople(values.map(Number))}/>}
+      {meeting && selectedPeople.length > 0 && <Disclosure className={styles.optionalPanel} title={t("Gifts sent at this meetup", "这次见面送出的礼物")}
+        trailing={meetingGifts.length || undefined}
+        onOpenChange={open => { if (open && !giftChoices) void loadMeetingGifts(); }}>
+        {giftBusy && <small role="status">{t("Loading gifts…", "正在读取礼物…")}</small>}
+        {giftError && <button type="button" className={styles.lookup} onClick={() => void loadMeetingGifts()}>{t("Retry loading gifts", "重试读取礼物")}</button>}
+        {!giftBusy && !giftError && giftChoices && !eligibleGifts.length && <small className={styles.pickerEmpty}>{t("No gifts marked as pending for the people selected. You can mark an older gift as pending in its record.", "所选的人里没有标为待送的礼物。旧礼物可在原记录里标为待送。")}</small>}
+        <div className={styles.meetingGifts}>
+          {eligibleGifts.map(gift => {
+            const checked = meetingGifts.includes(gift.id);
+            return <button type="button" role="checkbox" aria-checked={checked} key={gift.id} data-form-change className={styles.peopleOption}
+              onClick={() => setSentGifts(checked ? meetingGifts.filter(id => id !== gift.id) : [...meetingGifts, gift.id])}>
+              <Gift size={17} weight="Outline" aria-hidden="true"/><span className="user-content">{gift.items.map(item => item.label).join(t(", ", "、")) || gift.title}<small>{gift.parties.filter(party => party.personId !== null).map(party => name(personKey(party.personId))).join(t(", ", "、"))}</small></span>
+              <span className={styles.peopleCheck} aria-hidden="true">{checked && <Icon name="check"/>}</span>
+            </button>;
+          })}
+        </div>
+      </Disclosure>}
+    </>}
     {type === "expense" && <>
       {decimalInput(t("Total · ¥", "总额 · ¥"), total, setTotal)}
       <ChoiceSelect aria-label={t("Split method", "分摊方式")} value={mode} onChange={event => setMode(event.target.value as ExpenseMode)}>
@@ -338,13 +454,13 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
       <span>{t("Repayment source", "还款来源")}</span>
       {!candidateAdvances ? <button type="button" className={styles.lookup} disabled={loadingAdvances} onClick={() => void loadAdvances(advancePersonId)}>
         {loadingAdvances ? t("Loading…", "正在读取…") : t("Find an outstanding advance", "查找未结清代付")}
-      </button> : candidateAdvances.length ? <select aria-label={t("Repayment source", "还款来源")} value={advanceId ?? ""} onChange={event => {
+      </button> : candidateAdvances.length ? <ChoiceSelect presentation="dropdown" aria-label={t("Repayment source", "还款来源")} value={advanceId ?? ""} onChange={event => {
         const id = Number(event.target.value);
         setAdvanceId(id || undefined);
         setValue(money(candidateAdvances.find(item => item.flow.id === id)?.outstanding ?? null));
       }}><option value="">{t("Standalone repayment", "独立还款")}</option>
         {candidateAdvances.map(({ flow, event, outstanding }) => <option key={flow.id} value={flow.id}>{event.title} · ¥{money(outstanding)}</option>)}
-      </select> : <small>{t("No outstanding advance. Record a standalone repayment below.", "暂无未结清代付，可在下方独立记录还款。")}</small>}
+      </ChoiceSelect> : <small>{t("No outstanding advance. Record a standalone repayment below.", "暂无未结清代付，可在下方独立记录还款。")}</small>}
       {advanceError && <ErrorNotice>{advanceError}</ErrorNotice>}
     </div>}
     {selectedAdvance && <div className={styles.summary}>
@@ -365,7 +481,7 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
     {!itemizedGift && !selectedAdvance && <label className="field"><span>{t("Title", "标题")} <small>{t("Optional", "可选")}</small></span>
       <input placeholder={t(...eventLabels[type])} value={title} onChange={event => setTitle(event.target.value)}/>
     </label>}
-    {!selectedAdvance && <div className="field"><span>{t("Met in person", "是否见面")} <small>{t("Optional", "可选")}</small></span>
+    {!selectedAdvance && type !== "interaction" && !outgoing && <div className="field"><span>{t("Met in person", "是否见面")} <small>{t("Optional", "可选")}</small></span>
       <ChoiceSelect aria-label={t("Met in person", "是否见面")} value={inPerson === null ? "" : String(inPerson)} onChange={event => setInPerson(event.target.value === "" ? null : event.target.value === "true")}>
         <option value=""/><option value="true">{t("Met", "见面")}</option><option value="false">{t("Didn't meet", "未见面")}</option>
       </ChoiceSelect>

@@ -1,4 +1,5 @@
 "use client";
+import { DateTimeInput } from "@/components/date-time-input";
 import {NoteTextarea} from "@/components/note-textarea";
 import type {Dispatch,SetStateAction} from "react";
 import {ChoiceSelect} from "@/components/choice-select";
@@ -27,7 +28,7 @@ export function TaskEditor({draft,setDraft,tags=[]}:{draft:TaskDraft;setDraft:Di
 
   return <>
       <label className="field"><span>{english ? "Task" : "任务内容"}</span><input required maxLength={160} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} placeholder={english ? "What needs to be done?" : "需要做什么？"} /></label>
-      {draft.completedOn !== undefined && <label className="field"><span>{english ? "Completion date" : "完成日期"}</span><input type="date" required max={dateInEvaOrbit()} value={draft.completedOn} onChange={event => setDraft({ ...draft, completedOn: event.target.value })} /></label>}
+      {draft.completedOn !== undefined && <label className="field"><span>{english ? "Completion date" : "完成日期"}</span><DateTimeInput type="date" required max={dateInEvaOrbit()} value={draft.completedOn} onChange={event => setDraft({ ...draft, completedOn: event.target.value })} /></label>}
 
       <div className={styles.schedule}>
         <DateTimeField label={english ? "Due date" : "截止日期"} timeLabel={english ? "Due time" : "截止时间"} optionalDate value={{ date: draft.dueDate, time: draft.dueTime }} onChange={setDue} />
@@ -51,8 +52,8 @@ export function TaskEditor({draft,setDraft,tags=[]}:{draft:TaskDraft;setDraft:Di
           </ChoiceSelect>
         </div>
         {draft.reminderMode === "custom" && <div className={styles.reminderDateTime}>
-          <label className="field"><span>{english ? "Reminder date" : "提醒日期"}</span><input type="date" required value={draft.reminderDate} onChange={event => setDraft({ ...draft, reminderDate: event.target.value })} /></label>
-          <label className="field"><span>{english ? "Reminder time" : "提醒时间"}</span><input type="time" required step={draft.reminderTime && Number(draft.reminderTime.slice(3, 5)) % 5 !== 0 ? 60 : 300} value={draft.reminderTime} onChange={event => setDraft({ ...draft, reminderTime: event.target.value })} /></label>
+          <label className="field"><span>{english ? "Reminder date" : "提醒日期"}</span><DateTimeInput type="date" required value={draft.reminderDate} onChange={event => setDraft({ ...draft, reminderDate: event.target.value })} /></label>
+          <label className="field"><span>{english ? "Reminder time" : "提醒时间"}</span><DateTimeInput type="time" required step={draft.reminderTime && Number(draft.reminderTime.slice(3, 5)) % 5 !== 0 ? 60 : 300} value={draft.reminderTime} onChange={event => setDraft({ ...draft, reminderTime: event.target.value })} /></label>
         </div>}
         {draft.reminderMode !== "none" && draft.dueDate && <label className={`field ${styles.repeat}`}><input role="switch" className="toggle-switch" type="checkbox" checked={draft.repeatWhileOverdue} onChange={event => setDraft({ ...draft, repeatWhileOverdue: event.target.checked })} /><span>{english ? "Repeat daily while overdue" : "逾期后每日重复提醒"}</span></label>}
       </div>

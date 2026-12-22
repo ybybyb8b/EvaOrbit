@@ -84,6 +84,17 @@ test("shows relation companions and the user's AA share instead of the full bill
   assert.deepEqual(event.metadata.personNames,["小林"]);
 });
 
+test("does not invent a gift date or duplicate gift delivery at a meetup",()=>{
+  const gift={...relationExpense,eventType:"gift" as const,giftTracked:true,totalAmountMinor:null};
+  assert.deepEqual(buildRelationTimelineEvents([gift]),[]);
+  assert.deepEqual(buildRelationTimelineEvents([{...gift,giftMeetingId:55,giftSentOn:"2026-12-20"}]),[]);
+  const [bought]=buildRelationTimelineEvents([{...gift,giftPurchasedOn:"2026-12-19",giftMeetingId:55,giftSentOn:"2026-12-20"}]);
+  assert.match(bought.occurredAt,/^2026-12-19/);
+  assert.equal(bought.hasExplicitTime,false);
+  const [sent]=buildRelationTimelineEvents([{...gift,giftSentOn:"2026-12-20"}]);
+  assert.match(sent.occurredAt,/^2026-12-20/);
+});
+
 test("maps every weight sample into the Health timeline without daily deduplication",()=>{
   const events=buildTimelineEvents([],[],[],[],[],[weightRecord,{...weightRecord,id:30,weightKg:64.4}]);
   assert.deepEqual(events.map(item=>item.id),["weight:30","weight:29"]);

@@ -1,5 +1,5 @@
 "use client";
-import { useConfirmDeletion } from "@/components/use-confirm-deletion";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import { Disclosure } from "@/components/disclosure";
 import {useWorkspaceData} from "@/components/workspace-data-context";
 import {useFormPreview,FormPreviewNotice} from "@/components/form-preview";
@@ -37,7 +37,7 @@ function dueLabel(task: Task, english: boolean) {
 }
 
 export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
-  const confirmDeletion = useConfirmDeletion();
+
   const {read}=useWorkspaceData(),preview=useFormPreview();
   const { english } = useLocale();
   const undo = useUndoToast(english);
@@ -159,7 +159,8 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
 
   async function remove(task: Task) {
     if (saving) return;
-    if (preview || !confirmDeletion(task.title)) return;
+    const prompt = english ? `Delete “${task.title}”? This cannot be undone.` : `删除“${task.title}”？此操作无法撤销。`;
+    if (!(await confirmDestructive(prompt))) return;
     setSaving(true); setError("");
     try {
       const response = await read(`/api/tasks/${task.id}`, { method: "DELETE" });

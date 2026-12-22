@@ -5,8 +5,9 @@ import {derivePersonBalance,derivePersonRecency} from "../relations";
 import {detectAvatarImage} from "../avatar";
 import {readRelationPhoto} from "./relation-photo";
 import {validateRelationsSnapshot} from "../relations-readonly";
+import {relationBirthdayDate} from "../relation-birthday-days";
 
-export async function getRelationsReadonlySnapshot(accountId:string){return withRelationsReadOnlyRepository(async()=>{
+export async function getRelationsReadonlySnapshot(accountId:string,{giftProgress=false}:{giftProgress?:boolean}={}){return withRelationsReadOnlyRepository(async()=>{
   const repo=await getRepository(),people=await repo.listRelationPeople({includeArchived:true});
   if(people.length>100)throw new Error("Relations exceeds the 100-person download limit; previous cache preserved");
   let bytes=0;
@@ -23,9 +24,13 @@ export async function getRelationsReadonlySnapshot(accountId:string){return with
       }
     }
   }
-  const events=await allPages(beforeId=>repo.listRelationEvents({beforeId,limit:250}));
+  const ledger=await allPages(beforeId=>repo.listRelationEvents({beforeId,limit:250}));
+  // Older bundles treat the first ledger row as the last contact. Never expose
+  // newly tracked gifts to those validators as though they were meetings.
+  const events=giftProgress?ledger:ledger.filter(event=>!event.giftTracked);
   events.sort((a,b)=>b.occurredAt.localeCompare(a.occurredAt)||b.id-a.id);
   const details=[],summaries=[];
+  const days=giftProgress&&people.some(person=>person.birthdayDayId)?await repo.listImportantDates():[];
   for(const original of people){
     const person={...original};
     if(person.photoPath){
@@ -44,7 +49,8 @@ export async function getRelationsReadonlySnapshot(accountId:string){return with
     const memoryNotes=await allPages(beforeId=>repo.listPersonMemoryNotes(person.id,{beforeId,limit:250}));
     memoryNotes.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id-a.id);
     summaries.push({...person,balance,...recency});
-    details.push({person,balance,...recency,events:related,memoryNotes});
+    details.push({person,balance,...recency,events:related,memoryNotes,
+      ...(giftProgress&&person.birthdayDayId?{birthdayDate:relationBirthdayDate(days,person.birthdayDayId)}:{})});
   }
   return validateRelationsSnapshot({format:"eo-relations-readonly-v1",accountId,capturedAt:new Date().toISOString(),people:summaries,details},accountId);
 });}

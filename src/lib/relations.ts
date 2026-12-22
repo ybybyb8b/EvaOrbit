@@ -6,6 +6,13 @@ export type RelationFlowInput = { fromKey: string; toKey: string; flowType: Rela
 export type RelationEventInput = {
   eventType: RelationEventType; title: string; note: string | null; occurredAt: string; occurredHasExplicitTime: boolean;
   giftDirection?: RelationGiftDirection | null;
+  giftTracked?: boolean;
+  giftPurchasedOn?: string | null;
+  giftSentOn?: string | null;
+  giftDayId?: number | null;
+  giftOccasionOn?: string | null;
+  sentGiftIds?: number[];
+  meetingOn?: string;
   currency: "CNY"; totalAmountMinor: number | null; isInPerson: boolean | null;
   parties: RelationPartyInput[]; items: RelationItemInput[]; flows: RelationFlowInput[];
 };
@@ -22,6 +29,12 @@ function assertMinor(value: number | null, field: string, allowZero = true) {
   if (value === null || !Number.isSafeInteger(value) || value < (allowZero ? 0 : 1)) throw new RelationRuleError(`${field}必须是${allowZero ? "非负" : "正"}整数分`);
 }
 
+function validCalendarDate(value: string) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = new Date(value + "T00:00:00Z");
+  return !Number.isNaN(time.getTime()) && time.toISOString().slice(0, 10) === value;
+}
+
 export function validateRelationEvent(input: RelationEventInput) {
   if (!input.title.trim()) throw new RelationRuleError("事件标题不能为空");
   if (input.currency !== "CNY") throw new RelationRuleError("Phase 1 仅支持 CNY");
@@ -33,6 +46,18 @@ export function validateRelationEvent(input: RelationEventInput) {
   const personIds = input.parties.filter((party) => party.partyType === "person").map((party) => party.personId);
   if (personIds.some((id) => id === null || !Number.isSafeInteger(id) || id! <= 0) || new Set(personIds).size !== personIds.length) throw new RelationRuleError("人物参与者必须有效且不能重复");
 
+  const isMeeting = input.eventType === "interaction" && input.isInPerson === true;
+  if (input.giftTracked !== undefined || input.giftPurchasedOn !== undefined || input.giftSentOn !== undefined || input.giftDayId !== undefined || input.giftOccasionOn !== undefined) {
+    if (input.eventType !== "gift" || input.giftDirection !== "out" || typeof (input.giftTracked ?? true) !== "boolean") throw new RelationRuleError("只有送出的礼物可记录准备和送出进度");
+    if (input.giftTracked && input.isInPerson === true) throw new RelationRuleError("请单独记录见面");
+    for (const v of [input.giftPurchasedOn, input.giftSentOn, input.giftOccasionOn]) if (v != null && !validCalendarDate(v)) throw new RelationRuleError("礼物日期无效");
+    if (input.giftPurchasedOn && input.giftSentOn && input.giftPurchasedOn > input.giftSentOn) throw new RelationRuleError("送出日期不能早于购买日期");
+    if (input.giftDayId != null && (!Number.isSafeInteger(input.giftDayId) || input.giftDayId <= 0)) throw new RelationRuleError("Days 日期无效");
+  }
+  if (input.sentGiftIds !== undefined && (!isMeeting || !Array.isArray(input.sentGiftIds) || input.sentGiftIds.length > 100 ||
+      input.sentGiftIds.some(id => !Number.isSafeInteger(id) || id <= 0) || new Set(input.sentGiftIds).size !== input.sentGiftIds.length)) throw new RelationRuleError("只有见面可以关联不重复的已送礼物");
+  if (input.meetingOn !== undefined && (!isMeeting || !validCalendarDate(input.meetingOn) ||
+      Math.abs(Date.parse(input.occurredAt) - Date.parse(input.meetingOn + "T12:00:00Z")) > 26 * 60 * 60 * 1000)) throw new RelationRuleError("见面日期与记录时间不符");
   const itemizedGift = input.giftDirection != null;
   if (itemizedGift && (input.eventType !== "gift" || !["out", "in"].includes(input.giftDirection!) || !input.items.length)) {
     throw new RelationRuleError("礼物明细需要一个方向和至少一件礼物");
@@ -115,8 +140,9 @@ export function personOpenAdvances(events: RelationEvent[], personId: number) {
 }
 
 export function derivePersonRecency(events: RelationEvent[]) {
-  const latestEvent = events[0] ?? null;
-  const lastMet = events.find((event) => event.isInPerson === true) ?? null;
+  const contactEvents = events.filter(event => !event.giftTracked);
+  const latestEvent = contactEvents[0] ?? null;
+  const lastMet = contactEvents.find((event) => event.isInPerson === true) ?? null;
   return {
     latestEvent,
     lastMetAt: lastMet?.occurredAt ?? null,

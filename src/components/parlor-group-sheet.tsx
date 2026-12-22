@@ -1,4 +1,5 @@
 "use client";
+import { ChoiceSelect } from "@/components/choice-select";
 import {useState} from "react";
 import {evaCall,evaIsBusy,type EvaGroup,type EvaState} from "@/lib/native-eva";
 import {useNativeEva} from "./native-eva-context";
@@ -16,8 +17,8 @@ export function ParlorGroupSheet({accountId,state,group,english,onClose,onSaved,
   return <FormSheet title={group?t("Group members","群聊成员"):t("New group","创建群聊")} onClose={onClose} dirty={false}><form className={styles.groupForm} data-parlor-group-form data-parlor-settings onSubmit={async event=>{event.preventDefault();if(busy)return;setBusy(true);setError("");try{await evaCall(accountId,"ai.saveGroup",{conversationId:id,title,personaIds:ids,...(discussionSupported?{mode,maxRounds}:{})});onSaved(id);}catch(reason){setError(reason instanceof Error?reason.message:String(reason));}finally{setBusy(false);}}}>
     {error&&<ParlorErrorNotice inline error={error}/>}
     <label className="field"><span>{t("Group name","群聊名称")}</span><input required maxLength={80} value={title} disabled={locked} onChange={e=>setTitle(e.target.value)}/></label>
-    <label className="field"><span>{t("Mode","模式")}</span><select aria-label={t("Mode","模式")} value={mode} disabled={locked} onChange={e=>setMode(e.target.value as "parallel"|"discussion")}><option value="parallel">Parallel</option><option value="discussion" disabled={!discussionSupported}>Discussion</option></select></label>
-    {mode==="discussion"&&<label className="field"><span>{t("Maximum rounds","最多讨论轮数")}</span><select aria-label={t("Maximum rounds","最多讨论轮数")} value={maxRounds} disabled={locked} onChange={e=>setMaxRounds(Number(e.target.value))}>{[1,2,3,4,5].map(n=><option value={n} key={n}>{n}</option>)}</select></label>}
+    <label className="field"><span>{t("Mode","模式")}</span><ChoiceSelect presentation="dropdown" aria-label={t("Mode","模式")} value={mode} disabled={locked} onChange={e=>setMode(e.target.value as "parallel"|"discussion")}><option value="parallel">Parallel</option><option value="discussion" disabled={!discussionSupported}>Discussion</option></ChoiceSelect></label>
+    {mode==="discussion"&&<label className="field"><span>{t("Maximum rounds","最多讨论轮数")}</span><ChoiceSelect presentation="dropdown" aria-label={t("Maximum rounds","最多讨论轮数")} value={maxRounds} disabled={locked} onChange={e=>setMaxRounds(Number(e.target.value))}>{[1,2,3,4,5].map(n=><option value={n} key={n}>{n}</option>)}</ChoiceSelect></label>}
     <div className={styles.groupHeading}><strong>{t("Participants","参与人格")}</strong><small>{ids.length}/8 · {mode==="discussion"?"Discussion":"Parallel"}</small></div>
     <fieldset className={styles.groupParticipants} disabled={locked}>{personas.map(persona=>{
       const provider=state.providers.find(p=>p.id===persona.providerId),model=provider?.models.find(m=>m.id===persona.modelId),ready=Boolean(provider?.enabled&&model&&(provider.connectionType==="subscription"||provider.hasKey));

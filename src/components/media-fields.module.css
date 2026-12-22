@@ -20,7 +20,7 @@
   font-size: 12px;
 }
 
-.completion input[type="date"] {
+.completion :global([data-date-time-input="date"]) {
   width: 100%;
   min-width: 0;
 }

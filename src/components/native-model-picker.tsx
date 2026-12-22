@@ -1,4 +1,5 @@
 "use client";
+import { ChoiceSelect } from "@/components/choice-select";
 import {useDeferredValue,useId,useMemo,useState} from "react";
 import type {EvaModel,EvaModelCatalog} from "@/lib/native-eva";
 import {findCatalogModels,clearModelPrices,type CatalogSort} from "@/lib/native-model-catalog";
@@ -20,8 +21,8 @@ export function NativeModelPicker({catalog,models,english,onApply,onClose}:{cata
     <form id={formId} className={styles.catalog} data-model-catalog onSubmit={event=>{event.preventDefault();event.stopPropagation();onApply(selected);}}>
       <label className="field"><input type="search" aria-label={t("Search models","搜索模型")} placeholder={t("Search name, ID or developer","搜索名称、ID 或厂商")} value={query} onChange={event=>{setQuery(event.target.value);setLimit(50);}} onKeyDown={event=>{if(event.key==="Enter"&&!event.nativeEvent.isComposing)event.preventDefault();}}/></label>
       <div className={styles.catalogFilters}>
-        <label className="field"><select aria-label={t("Model developer","模型厂商")} value={family} onChange={e=>{setFamily(e.target.value);setLimit(50);}}><option value="">{t("All developers","全部厂商")}</option>{families.map(value=><option key={value}>{value}</option>)}</select></label>
-        <label className="field"><select aria-label={t("Model ordering","模型排序")} value={sort} onChange={e=>{setSort(e.target.value as CatalogSort);setLimit(50);}}><option value="name">{t("Name / match","名称 / 匹配度")}</option><option value="input">{t("Input price: low first","输入价格从低到高")}</option><option value="output">{t("Output price: low first","输出价格从低到高")}</option><option value="context">{t("Context: large first","上下文从大到小")}</option></select></label>
+        <label className="field"><ChoiceSelect presentation="dropdown" aria-label={t("Model developer","模型厂商")} value={family} onChange={e=>{setFamily(e.target.value);setLimit(50);}}><option value="">{t("All developers","全部厂商")}</option>{families.map(value=><option key={value}>{value}</option>)}</ChoiceSelect></label>
+        <label className="field"><ChoiceSelect presentation="dropdown" aria-label={t("Model ordering","模型排序")} value={sort} onChange={e=>{setSort(e.target.value as CatalogSort);setLimit(50);}}><option value="name">{t("Name / match","名称 / 匹配度")}</option><option value="input">{t("Input price: low first","输入价格从低到高")}</option><option value="output">{t("Output price: low first","输出价格从低到高")}</option><option value="context">{t("Context: large first","上下文从大到小")}</option></ChoiceSelect></label>
       </div>
       <div className={styles.catalogFilters}>
         <label className={styles.toggle}><input type="checkbox" checked={selectedOnly} onChange={e=>{setSelectedOnly(e.target.checked);setLimit(50);}}/>{t("Selected only","只看已选")}</label>

@@ -1,12 +1,66 @@
 "use client";
-import { useCallback } from "react";
-import type { TrainingLog } from "@/lib/types";
-import { trainingWidgetSummary } from "@/lib/personal-widget-data";
+import { ChoiceSelect } from "@/components/choice-select";
+import { useCallback, useState, useSyncExternalStore } from "react";
+import type { TrainingLog, TrainingPlan } from "@/lib/types";
+import { trainingWidgetSummary, trainingWidgetToday } from "@/lib/personal-widget-data";
+import { dateInEvaOrbit } from "@/lib/time";
 import { useLocale } from "../locale-controller";
 import { useWidgetEnvironment, useWidgetResource, WidgetLink, WidgetStatus, widgetDate } from "./widget-context";
 import type { WidgetCardProps, WidgetConfigProps } from "./widget-types";
 import styles from "../personal-widget-stack.module.css";
-export function TrainingWidget({ widget }: WidgetCardProps) {
+const trainingHref = "/health?view=training";
+const planPath = "/api/health/training/plan";
+const restChanged = "evaorbit:training-rest-changed";
+function listenRest(update: () => void) {
+  window.addEventListener("storage", update);
+  window.addEventListener(restChanged, update);
+  return () => { window.removeEventListener("storage", update); window.removeEventListener(restChanged, update); };
+}
+const serverRest = () => false;
+
+export function TrainingWidget(props: WidgetCardProps) {
+  return props.widget.type === "training" && props.widget.view === "today" ? <TodayTrainingWidget /> : <TrainingSummaryWidget {...props} />;
+}
+
+function TodayTrainingWidget() {
+  const { english } = useLocale(), { cacheScope, json, cachedJson } = useWidgetEnvironment();
+  const today = dateInEvaOrbit(), logPath = `/api/health/training?date=${today}`;
+  const [error, setError] = useState("");
+  const key = `eo:training-rest:${cacheScope}`;
+  const resting = useSyncExternalStore(listenRest, useCallback(() => {
+    try { return localStorage.getItem(key) === today; } catch { return false; }
+  }, [key, today]), serverRest);
+  const updateRest = () => {
+    try {
+      if (resting) localStorage.removeItem(key); else localStorage.setItem(key, today);
+      setError("");
+      window.dispatchEvent(new Event(restChanged));
+    } catch { setError(english ? "Could not save on this device" : "未能保存在这台设备"); }
+  };
+  const plan = useWidgetResource(useCallback(() => json<TrainingPlan | null>(planPath), [json]), useCallback(() => cachedJson<TrainingPlan | null>(planPath), [cachedJson]));
+  const records = useWidgetResource(useCallback(() => json<TrainingLog[]>(logPath), [json, logPath]), useCallback(() => cachedJson<TrainingLog[]>(logPath), [cachedJson, logPath]));
+  const status = trainingWidgetToday(plan.data, records.data ?? [], today);
+  const completed = Boolean(status.completed);
+  const headline = completed ? (english ? "Workout complete" : "今日已完成") : resting ? (english ? "Rest day" : "今日休息") : status.next?.name || (english ? "No workout planned" : "暂无训练计划");
+  const detail = completed || resting
+    ? status.next && `${english ? "Next" : "下次"} · ${status.next.name}`
+    : [status.index >= 0 && `Day ${status.index + 1}`, status.next?.durationMinutes && (english ? `About ${status.next.durationMinutes} min` : `约 ${status.next.durationMinutes} 分钟`)].filter(Boolean).join(" · ");
+  const unavailable = !completed && !resting && !status.next && Boolean(plan.error || records.error);
+  const loading = !resting && (records.loading || (!completed && plan.loading));
+  return <>
+    <WidgetLink href={trainingHref} name={english ? "Open training" : "打开训练"} />
+    <div className={styles.widgetCopy}>
+      <h3>{english ? "Today’s Training" : "今日训练"}</h3>
+      {unavailable || loading ? <WidgetStatus error={unavailable ? (english ? "Training unavailable" : "暂时读不到训练") : undefined} loading={loading} /> : <>
+        <p className={styles.primaryInfo} role="status">{headline}</p>
+        {(error || detail) && <p className={`${styles.detail} user-content`} title={error || detail || undefined}>{error || detail}</p>}
+      </>}
+    </div>
+    {!completed && (!unavailable && !loading || resting) && <button type="button" className={`button secondary ${styles.action}`} onClick={updateRest}>{resting ? (english ? "Undo" : "撤销") : (english ? "Rest today" : "今日休息")}</button>}
+  </>;
+}
+
+function TrainingSummaryWidget({ widget }: WidgetCardProps) {
   const { english } = useLocale(), { json, cachedJson, Link } = useWidgetEnvironment();
   const resource = useWidgetResource(useCallback(() => json<TrainingLog[]>("/api/health/training"),[json]),useCallback(() => cachedJson<TrainingLog[]>("/api/health/training"),[cachedJson]));
   if (widget.type !== "training") return null;
@@ -16,5 +70,6 @@ export function TrainingWidget({ widget }: WidgetCardProps) {
 }
 export function TrainingWidgetConfig({ id, initial, onSave }: WidgetConfigProps) {
   const { english } = useLocale();
-  return <form id="personal-widget-config" onSubmit={event => {event.preventDefault();onSave({id,type:"training",period:new FormData(event.currentTarget).get("period") === "month" ? "month" : "week"});}}><label className="field"><span>{english ? "Summary period" : "汇总范围"}</span><select name="period" aria-label={english ? "Summary period" : "汇总范围"} defaultValue={initial?.type === "training" ? initial.period : "week"}><option value="week">{english ? "This week" : "本周"}</option><option value="month">{english ? "This month" : "本月"}</option></select></label></form>;
+  const label = english ? "Display" : "显示内容";
+  return <form id="personal-widget-config" onSubmit={event => {event.preventDefault();const value=new FormData(event.currentTarget).get("period");onSave({id,type:"training",period:value === "month" ? "month" : "week",...(value === "today" ? {view:"today"} : {})});}}><label className="field"><span>{label}</span><ChoiceSelect presentation="dropdown" name="period" aria-label={label} defaultValue={initial?.type === "training" ? initial.view ?? initial.period : "today"}><option value="today">{english ? "Today’s Training" : "今日训练"}</option><option value="week">{english ? "This week" : "本周"}</option><option value="month">{english ? "This month" : "本月"}</option></ChoiceSelect></label></form>;
 }

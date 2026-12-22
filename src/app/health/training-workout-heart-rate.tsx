@@ -27,7 +27,7 @@ function zoneRange(zone: Zone) {
 function HeartRateChart({points, duration, label}: {points: Point[]; duration: number; label: string}) {
   const min = Math.min(...points.map(p=>p.bpm)), max = Math.max(...points.map(p=>p.bpm));
   const lower = Math.floor(min / 10) * 10 - 5, upper = Math.ceil(max / 10) * 10 + 5;
-  const x = (seconds: number) => 4 + 292 * Math.max(0, Math.min(1, seconds / duration));
+  const x = (seconds: number) => 4 + 292 * Math.max(0, Math.min(1, seconds / Math.max(1, duration)));
   const y = (value: number) => 64 - 59 * (value - lower) / (upper - lower);
   const path = points.map((p,i) => {
     const prev = points[i-1];
@@ -49,7 +49,7 @@ export function TrainingWorkoutHeartRate({trainingId}: {trainingId: number}) {
 
 function HeartRateEntry({trainingId}: {trainingId: number}) {
   const {english} = useLocale();
-  const [supported,setSupported] = useState(false);
+  const [supported,setSupported] = useState<boolean | null>(null);
   const [state,setState] = useState<"idle"|"loading"|"error"|WorkoutHeartRateDetails>("idle");
   useEffect(()=>{
     let active=true;
@@ -57,7 +57,8 @@ function HeartRateEntry({trainingId}: {trainingId: number}) {
     void getNativeHostInfo().then(info=>{if(active)setSupported(hostSupports(info,method));});
     return ()=>{active=false;};
   },[]);
-  if (!supported) return null;
+  if (supported === null) return null;
+  if (!supported) return <p className={styles.unavailable}>{english ? "View heart rate in the iPhone app." : "心率可在 iPhone App 中查看。"}</p>;
   const t = (en: string, zh: string) => english ? en : zh;
   const details = typeof state === "object" && state.status === "available" ? state : null;
   const unavailable = typeof state === "object" && state.status === "unavailable";
@@ -74,7 +75,7 @@ function HeartRateEntry({trainingId}: {trainingId: number}) {
   const zones = details?.zones;
   return <div className={styles.panel} aria-label={t("Heart rate details","心率详情")}>
     {!details && <button type="button" className="text-button" disabled={pending} onClick={()=>void load()}>
-      {pending?t("Reading heart rate…","正在读心率…"):state==="idle"?t("View heart rate","查看心率"):t("Try again","再试一次")}
+      {pending?t("Reading heart rate…","正在读心率…"):state==="idle"?t("Read heart rate","读取心率"):t("Try again","再试一次")}
     </button>}
     <div aria-live="polite">
       {unavailable && <p>{t("No readable heart rate for this workout. Check Heart Rate access in Health, or whether the workout recorded heart rate.","这场没有可读取的心率。可到「健康」检查心率权限，或确认这一场是否记录了心率。")}</p>}

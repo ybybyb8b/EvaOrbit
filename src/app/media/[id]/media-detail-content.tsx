@@ -1,5 +1,6 @@
 "use client";
-import { useConfirmDeletion } from "@/components/use-confirm-deletion";
+import { DateTimeInput } from "@/components/date-time-input";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import { ErrorNotice } from "@/components/error-notice";
 import { responseError } from "@/lib/response-error";
 import { useServerDataState } from "@/components/use-data-refresh";
@@ -31,7 +32,7 @@ function viewingLabel(viewing: MediaViewing) {
 }
 
 export function MediaDetailContent({ initial, initialSeries,navigate }: { initial: MediaDetail; initialSeries:MediaSeries[];navigate:(path:string)=>void }) {
-  const confirmDeletion = useConfirmDeletion();
+
   const {read}=useMediaData(),preview=useFormPreview();
   const {english}=useLocale();
   const undo = useUndoToast(english);
@@ -140,7 +141,7 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
   async function removeViewing(viewing: MediaViewing) {
     if (preview||busy||viewing.viewingNumber === 1) return;
     undo.cancel();
-    if (!confirmDeletion(english ? `${viewingLabel(viewing)} · ${viewing.watchedDate}` : `${viewing.watchedDate} 的观看记录`)) return;
+    if (!(await confirmDestructive(english ? `Delete ${viewingLabel(viewing).toLowerCase()} on ${viewing.watchedDate}?` : `删除 ${viewing.watchedDate} 的观看记录？`))) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const response = await read(`/api/media/${detail.id}/viewings/${viewing.id}`, { method: "DELETE" });
@@ -155,7 +156,7 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
   async function removeMedia() {
     if(preview||busy)return;
     undo.cancel();
-    if (!confirmDeletion(getMediaDisplayTitle(detail).primary)) return;
+    if (!(await confirmDestructive(english ? `Delete “${getMediaDisplayTitle(detail).primary}”? This cannot be undone.` : `删除「${getMediaDisplayTitle(detail).primary}」？`))) return;
     setBusy(true); setError("");
     try {
       const response = await read(`/api/media/${detail.id}`, { method: "DELETE" });
@@ -199,7 +200,7 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
         <div className={styles.dateRow}>
           <label className="field">
             <span>{t("Viewing date", "观看日期")}</span>
-            <input required type="date" value={viewingEditor.date} onChange={event => setViewingDate(event.target.value)}/>
+            <DateTimeInput required type="date" value={viewingEditor.date} onChange={event => setViewingDate(event.target.value)}/>
           </label>
           <MediaQuickDates value={viewingEditor.date} onChange={setViewingDate}/>
         </div>

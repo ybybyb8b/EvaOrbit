@@ -1,4 +1,5 @@
 "use client";
+import { ChoiceSelect } from "@/components/choice-select";
 import {PageTitle,PageNavigationActions} from "@/components/page-navigation-heading";
 
 import { useEffect, useMemo, useState } from "react";
@@ -228,10 +229,10 @@ export function MemoryGraphView({ initial, initialFactId, offline, onRefresh }: 
     <div className={styles.filters} role="group" aria-label={tr("Filter entities by type", "按实体类型筛选")}>
       <button type="button" aria-pressed={!type} onClick={() => filter("")}>{tr("All", "全部")}</button>
       {primaryTypes.map(kind => <button type="button" key={kind} aria-pressed={type === kind} onClick={() => filter(kind)}>{typeName(kind, english)}</button>)}
-      {types.length > 0 && <label><select aria-label={tr("Entity type", "实体类型")} data-active={Boolean(type)} value={type} onChange={event => filter(event.target.value)}>
+      {types.length > 0 && <label><ChoiceSelect presentation="dropdown" aria-label={tr("Entity type", "实体类型")} data-active={Boolean(type)} value={type} onChange={event => filter(event.target.value)}>
         <option value="">{tr("Type", "类型")}</option>
         {types.map(kind => <option key={kind} value={kind}>{typeName(kind, english)}</option>)}
-      </select><Icon name="chevronDown"/></label>}
+      </ChoiceSelect></label>}
     </div>
 
     {loadFailure?.initial === initial && <ErrorNotice inline role="alert">

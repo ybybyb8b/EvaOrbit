@@ -1,4 +1,5 @@
 "use client";
+import { ChoiceSelect } from "@/components/choice-select";
 import { ImageUploadField } from "./image-upload-field";
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -118,7 +119,7 @@ export function ParlorAppearanceControls({appearance,english}:{appearance:Return
   }
 
   return <div className={styles.appearanceList}>
-      <label className="field"><span>{t("Bubble style","气泡样式")}</span><select value={appearance.bubbleStyle} disabled={!appearance.ready||busy} onChange={event=>{setActiveImage(undefined);setError("");try{appearance.saveBubbleStyle(event.target.value);}catch{setError(t("Could not save this setting","无法保存此设置"));}}}><option value="vintage">Vintage</option><option value="frosted">{t("Frosted glass","磨砂玻璃")}</option></select></label>
+      <label className="field"><span>{t("Bubble style","气泡样式")}</span><ChoiceSelect presentation="dropdown" value={appearance.bubbleStyle} disabled={!appearance.ready||busy} onChange={event=>{setActiveImage(undefined);setError("");try{appearance.saveBubbleStyle(event.target.value);}catch{setError(t("Could not save this setting","无法保存此设置"));}}}><option value="vintage">Vintage</option><option value="frosted">{t("Frosted glass","磨砂玻璃")}</option></ChoiceSelect></label>
       <label className={styles.appearanceToggle}>
         <span>
           <strong id={segmentId}>{t("Split replies into bubbles", "自动分段气泡")}</strong>
@@ -131,7 +132,7 @@ export function ParlorAppearanceControls({appearance,english}:{appearance:Return
             catch { setError(t("Could not save this setting on this device.", "无法在当前设备保存此设置。")); }
           }} />
       </label>
-      <label className="field"><span>{t("Single-chat avatar position","单聊头像位置")}</span><select value={appearance.avatarPlacement} disabled={!appearance.ready||busy} onChange={event=>{setActiveImage(undefined);setError("");try{appearance.saveAvatarPlacement(event.target.value);}catch{setError(t("Could not save this setting","无法保存此设置"));}}}><option value="first">{t("First bubble","首个气泡")}</option><option value="last">{t("Last bubble","末个气泡")}</option><option value="all">{t("Every bubble","每个气泡")}</option></select></label>
+      <label className="field"><span>{t("Single-chat avatar position","单聊头像位置")}</span><ChoiceSelect presentation="dropdown" value={appearance.avatarPlacement} disabled={!appearance.ready||busy} onChange={event=>{setActiveImage(undefined);setError("");try{appearance.saveAvatarPlacement(event.target.value);}catch{setError(t("Could not save this setting","无法保存此设置"));}}}><option value="first">{t("First bubble","首个气泡")}</option><option value="last">{t("Last bubble","末个气泡")}</option><option value="all">{t("Every bubble","每个气泡")}</option></ChoiceSelect></label>
       {parlorAppearanceImages.map(kind => {
         const url = appearance.images[kind];
         return <ImageUploadField key={kind} title={labels[kind]} source={url} shape={kind === "wallpaper" ? "landscape" : "round"}

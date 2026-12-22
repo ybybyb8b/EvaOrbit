@@ -88,6 +88,9 @@ final class TrackerLocalController: NSObject, URLSessionTaskDelegate {
             request.setValue(HTTPCookie.requestHeaderFields(with: cookies.cookies(for: baseURL) ?? [])["Cookie"], forHTTPHeaderField: "Cookie")
         }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if path == "relations-readonly" {
+            request.setValue("gift-progress-v1", forHTTPHeaderField: "X-EvaOrbit-Relations-Format")
+        }
         if let body { request.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let networkResult: (Data, URLResponse)
         do { networkResult = try await session.data(for: request) }

@@ -16,7 +16,8 @@ import { FoodDeleteAction } from "./food-delete-action";
 import { FoodNameInput } from "./food-name-input";
 import type { FoodCatalogItem } from "@/lib/food-catalog";
 import { consumptionFromItem, FoodConsumptionFields } from "./food-consumption-fields";
-import { calculateFoodKcal, foodCalculatedTotal } from "@/lib/food-calculation";
+import { Icon } from "@/components/icons";
+import { calculateDrinkKcal, calculateFoodKcal, foodCalculatedTotal, foodNutritionReference } from "@/lib/food-calculation";
 import type { FoodConsumption } from "@/lib/types";
 import { FoodLinkPicker } from "./food-link-picker";
 import { FormSheet } from "@/components/form-sheet";
@@ -25,6 +26,7 @@ import type { ApiError, EstimateConfidence, FoodLog, FoodPlace, FoodScene, MealT
 import { reconcileNativeNotifications } from "@/lib/native-bridge";
 import { usualMeal } from "@/lib/meal-calendar";
 import styles from "./food-record-editor.module.css";
+import rowStyles from "./food-consumption-fields.module.css";
 
 import {meals,scenes,tasteLabels} from "@/lib/food-record-labels";
 type SelectedDish = { id: number; name: string; foodLibraryId?: number | null; foodPlaceId?:number };
@@ -71,6 +73,24 @@ export function FoodRecordEditor({ date, record, initialMealType, onClose, onSav
   }
   const [places, setPlaces] = useState<FoodPlace[]>([]);
   const [chosen,setChosen]=useState<FoodCatalogItem>();
+  const [sceneChosen,setSceneChosen]=useState(Boolean(record));
+  const [freeFood,setFreeFood]=useState(false);
+  const automaticScene=!freeFood&&!draft.foodDishIds.length&&consumptions.length>0&&consumptions.every(food=>food.packaged===true)?"packaged_food":"";
+  const sceneValue=sceneChosen?draft.scene:automaticScene;
+  const scene:FoodScene=sceneValue||"other";
+  const [drinkOpen,setDrinkOpen]=useState(false);
+  const [drinkPicked,setDrinkPicked]=useState(false);
+  const [drinkDetails,setDrinkDetails]=useState(false);
+  const [drinkName,setDrinkName]=useState("");
+  const [drinkLink,setDrinkLink]=useState<FoodCatalogItem>();
+  const [drinkVolume,setDrinkVolume]=useState("");
+  const [drinkManualKcal,setDrinkManualKcal]=useState("");
+  const drinkReference=drinkLink?.library?foodNutritionReference(drinkLink.library):null;
+  const drinkAmount=drinkVolume===""?null:Number(drinkVolume);
+  const drinkMode=drinkAmount===null?"serving":"auto";
+  const drinkCalculated=calculateDrinkKcal(drinkReference,drinkAmount,drinkMode);
+  const drinkEnergy=drinkManualKcal!==""?Number(drinkManualKcal):drinkCalculated;
+  function clearDrink(){setDrinkOpen(false);setDrinkPicked(false);setDrinkDetails(false);setDrinkName("");setDrinkLink(undefined);setDrinkVolume("");setDrinkManualKcal("");}
   const [sourceOptions,setSourceOptions]=useState<{id:number;name:string}[]>(record?.foodPlaces??[]);
   const [browseQuery,setBrowseQuery]=useState(()=>consumptions.length||draft.foodDishIds.length?"":draft.title);
   const hasSelectedFoods=consumptions.length>0||draft.foodDishIds.length>0;
@@ -106,6 +126,7 @@ export function FoodRecordEditor({ date, record, initialMealType, onClose, onSav
   function recordFreeName(name:string){
     if(!name)return;
     automaticTitle.current=null;
+    setFreeFood(true);
     setDraft(current=>({...current,title:hasSelectedFoods&&current.title.trim()?`${current.title} + ${name}`.slice(0,200):name}));
     setBrowseQuery("");
   }
@@ -159,13 +180,16 @@ export function FoodRecordEditor({ date, record, initialMealType, onClose, onSav
   }
 
   async function submit(event: FormEvent) {
-    event.preventDefault(); if (previewOnly || saving) return; setSaving(true); setError("");
+    event.preventDefault(); if (previewOnly || saving) return;
+    if (!record&&drinkOpen&&!drinkName.trim()) {setError(english?"Choose or enter a drink, or remove it.":"请选择或填写饮品，或者移除这杯饮品。");return;}
+    setSaving(true); setError("");
     try {
       const occurred = compactDateTimePayload(draft.occurredAt);
       const unchangedTime = record && draft.occurredAt === compactDateTimeValue(record.occurredAt, record.occurredHasExplicitTime ?? true);
-      const body = { ...draft, title:draft.title.trim()||(!hasSelectedFoods?browseQuery.trim():""), rating: canRate(draft.scene) && draft.rating ? draft.rating : null, occurredAt: unchangedTime ? record.originalOccurredAt ?? record.occurredAt : occurred.value, occurredHasExplicitTime: unchangedTime ? record.originalHasExplicitTime ?? record.occurredHasExplicitTime ?? true : occurred.hasExplicitTime, estimatedKcal: draft.estimatedKcal ? Number(draft.estimatedKcal) : null, kcalMin: draft.kcalMin ? Number(draft.kcalMin) : null, kcalMax: draft.kcalMax ? Number(draft.kcalMax) : null, foodLibraryId:draft.foodLibraryId?Number(draft.foodLibraryId):null,foodPlaceId: draft.foodPlaceId ? Number(draft.foodPlaceId) : null, foodDishIds: draft.foodDishIds, imageUrl: record?.imageUrl ?? null, attachmentId: record?.attachmentId ?? null };
+      const body = { ...draft, title:draft.title.trim()||(!hasSelectedFoods?browseQuery.trim():""), scene, rating: canRate(scene) && draft.rating ? draft.rating : null, occurredAt: unchangedTime ? record.originalOccurredAt ?? record.occurredAt : occurred.value, occurredHasExplicitTime: unchangedTime ? record.originalHasExplicitTime ?? record.occurredHasExplicitTime ?? true : occurred.hasExplicitTime, estimatedKcal: draft.estimatedKcal ? Number(draft.estimatedKcal) : null, kcalMin: draft.kcalMin ? Number(draft.kcalMin) : null, kcalMax: draft.kcalMax ? Number(draft.kcalMax) : null, foodLibraryId:draft.foodLibraryId?Number(draft.foodLibraryId):null,foodPlaceId: draft.foodPlaceId ? Number(draft.foodPlaceId) : null, foodDishIds: draft.foodDishIds, imageUrl: record?.imageUrl ?? null, attachmentId: record?.attachmentId ?? null };
       const payload = { ...body, ...(caloriesChanged?{kcalMin:null,kcalMax:null}:{}), consumedWeightG: consumedWeight === "" ? null : Number(consumedWeight), separateMealWeight: true, foodLibraryId: consumptions[0]?.foodLibraryId ?? null, foodLibraryItems: consumptions.map(({ foodLibraryId, quantity, unit }) => ({ foodLibraryId, quantity, unit })), foodKcalMode: consumptions.length ? kcalMode : "manual", estimatedKcal: estimatedKcal ? Number(estimatedKcal) : null };
-      const response = await businessFetch(record ? `/api/food/logs/${record.id}` : "/api/food/logs", { method: record ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const mealDrink=!record&&drinkOpen?{name:drinkName.trim(),drinkType:drinkLink?.library?.drinkType??drinkLink?.menu?.drinkType??"other",foodLibraryId:drinkLink?.library?.id??null,foodPlaceId:drinkLink?.placeId??null,drinkMenuId:drinkLink?.menu?.id??null,consumedVolumeMl:drinkAmount,drinkKcalMode:drinkManualKcal!==""?"manual":drinkMode,estimatedKcal:drinkManualKcal!==""?Number(drinkManualKcal):null}:undefined;
+      const response = await businessFetch(record ? `/api/food/logs/${record.id}` : "/api/food/logs", { method: record ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({...payload,...(mealDrink?{mealDrink}:{})}) });
       if (!response.ok) { setError(((await response.json()) as ApiError).error); return; }
       await onSaved(); showActionToast("饮食记录已保存"); try { await reconcileNativeNotifications(); } catch { /* Web Push remains the fallback. */ } onClose();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "无法保存饮食记录"); } finally { setSaving(false); }
@@ -209,9 +233,28 @@ export function FoodRecordEditor({ date, record, initialMealType, onClose, onSav
       </div>}
       </div>
       <div className="field"><span>餐次</span><SearchableSelect label="餐次" searchable={false} value={draft.mealType} options={meals} onValueChange={value=>{mealChosen.current=true;setDraft({...draft,mealType:value as MealType});}}/></div>
-      <div className="field"><span>场景</span><SearchableSelect label="场景" searchable={false} value={draft.scene} options={scenes} onValueChange={value=>{const scene=value as FoodScene;setDraft({...draft,scene,rating:canRate(scene)?draft.rating:""});}}/></div>
-      {draft.foodPlaceId && !canRate(draft.scene) && <p className="muted">外卖或外食可补充本次口味评价。</p>}
-      {canRate(draft.scene) && <div className="field"><span>评价</span><SearchableSelect label="评价" searchable={false} clearable value={draft.rating} options={TASTE_RATINGS.map(value=>({value,label:tasteLabels[value]}))} onValueChange={value=>setDraft({...draft,rating:value as TasteRating|""})}/></div>}
+      {!record&&!drinkOpen&&<button type="button" className={styles.addDrink} aria-label={english?"Add a drink":"加杯饮品"} onClick={()=>setDrinkOpen(true)}><span>{english?"Drink with this meal":"随餐饮品"}</span><Icon name="plus"/></button>}
+      {!record&&drinkOpen&&(!drinkPicked?<div className={styles.drinkSearch}>
+        <FoodNameInput kind="drink" label="喝了什么" value={drinkName} onValueChange={value=>{setDrinkName(value);setDrinkLink(undefined);setDrinkManualKcal("");}}
+          onSelect={item=>{setDrinkLink(item);setDrinkName(item.name);setDrinkManualKcal("");setDrinkPicked(true);}}
+          onRecord={name=>{setDrinkLink(undefined);setDrinkName(name);setDrinkPicked(true);setDrinkDetails(true);}}/>
+        <button type="button" className={rowStyles.remove} onClick={clearDrink} aria-label={english?"Remove drink":"移除饮品"}><Icon name="close"/></button>
+      </div>:<div className={styles.foodGroup}>
+        <ul className={styles.selectedFoods} aria-label={english?"Drink with this meal":"随餐饮品"}><li className={rowStyles.row}>
+          <div className={rowStyles.identity}><button type="button" className={rowStyles.name} aria-expanded={drinkDetails} onClick={()=>setDrinkDetails(!drinkDetails)}><strong className="user-content">{drinkName}</strong><Icon name="chevronDown"/></button></div>
+          <div className={`field ${rowStyles.amount}`}><input aria-label={english?"Amount (mL)":"饮用量（毫升）"} type="number" inputMode="decimal" min="0" max="10000" step="0.01" value={drinkVolume} placeholder="—" onChange={event=>{setDrinkVolume(event.target.value);setDrinkManualKcal("");}}/><small>mL</small></div>
+          <output className={rowStyles.result} data-calculated={drinkEnergy!==null} aria-live="polite">{drinkEnergy!==null?displayCalories(drinkEnergy):english?"Not estimated":"未估算"}</output>
+          <button type="button" className={rowStyles.remove} onClick={clearDrink} aria-label={english?"Remove drink":"移除饮品"}><Icon name="close"/></button>
+          {drinkDetails&&<div className={rowStyles.details}>
+            <button type="button" className="text-button" onClick={()=>{setDrinkPicked(false);setDrinkDetails(false);setDrinkName("");setDrinkLink(undefined);setDrinkVolume("");setDrinkManualKcal("");}}>{english?"Change drink":"更换饮品"}</button>
+            {drinkCalculated===null&&<label className="field"><span>{english?"Calories (optional)":"热量（可选）"}</span><input type="number" inputMode="decimal" min="0" step="any" value={drinkManualKcal} onChange={event=>setDrinkManualKcal(event.target.value)}/></label>}
+          </div>}
+        </li></ul>
+      </div>)}
+      {record?.mealDrink&&<p className="muted"><span>{english?"Drink with this meal":"随餐饮品"}：</span><span className="user-content">{record.mealDrink.name}</span>{record.mealDrink.consumedVolumeMl!==null?` · ${record.mealDrink.consumedVolumeMl} mL`:""}{record.mealDrink.estimatedKcal!==null?` · ${displayCalories(record.mealDrink.estimatedKcal)}`:""}</p>}
+      <div className="field"><span>{english?"Scene (optional)":"场景（可选）"}</span><SearchableSelect label={english?"Context":"场景"} presentation="dropdown" searchable={false} value={sceneValue} options={scenes} onValueChange={value=>{const scene=value as FoodScene;setSceneChosen(true);setDraft({...draft,scene,rating:canRate(scene)?draft.rating:""});}}/></div>
+      {draft.foodPlaceId && !canRate(scene) && <p className="muted">外卖或外食可补充本次口味评价。</p>}
+      {canRate(scene) && <div className="field"><span>评价</span><SearchableSelect label="评价" searchable={false} clearable value={draft.rating} options={TASTE_RATINGS.map(value=>({value,label:tasteLabels[value]}))} onValueChange={value=>setDraft({...draft,rating:value as TasteRating|""})}/></div>}
       <div className={styles.browser}><FoodLinkPicker label="用餐地点（可选）" options={placeOptions} selected={draft.foodPlaceId?[Number(draft.foodPlaceId)]:[]} loading={placeLoading} error={placeError} onRetry={()=>setPlaceAttempt(value=>value+1)} onSearch={setPlaceQuery} onChange={ids=>{setBrowseQuery("");setDraft({...draft,foodPlaceId:ids[0]?.toString()??""});}}/>
       </div>
       <label className="field"><span>明细 / 备注</span><NoteTextarea maxLength={8000} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>

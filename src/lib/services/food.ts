@@ -5,7 +5,8 @@ import { validateLibraryLink } from "./food-library-link";
 import { foodCalculatedTotal, snapshotFoodConsumptions } from "../food-calculation";
 import { canonicalPlace, mergePlaceAddress, placeSupports } from "../place-menu";
 import { getRepository } from "../repositories";
-import type { FoodDishSearchOptions, FoodLibrarySearchOptions, FoodPlaceSearchOptions, NewFoodDish, NewFoodLibraryItem, NewFoodLog, NewFoodPlace } from "../repositories/types";
+import { prepareDrinkLog } from "./drink";
+import type { NewDrinkLog,FoodDishSearchOptions, FoodLibrarySearchOptions, FoodPlaceSearchOptions, NewFoodDish, NewFoodLibraryItem, NewFoodLog, NewFoodPlace } from "../repositories/types";
 import type { FoodConsumption, FoodLibraryItem, FoodLog, FoodPlaceDetail } from "../types";
 import { ValidationError } from "../validation";
 import { dateInEvaOrbit, dateRange } from "../time";
@@ -62,7 +63,7 @@ async function applyCatalogFoodLinks(repository:Awaited<ReturnType<typeof getRep
   const placeId=Object.hasOwn(input,"foodPlaceId")?input.foodPlaceId as number|null:menus[0]?.foodPlaceId??library?.foodPlaceId??existing?.foodPlaceId??null;
   return {...input,foodPlaceId:placeId,...(consumptions?{foodLibraryItems:consumptions,foodLibraryId:libraryId,foodKcalMode:input.foodKcalMode??(!inferred && input.estimatedKcal!=null?"manual":"auto")}:{})};
 }
-export async function createFoodLog(input: NewFoodLog & { separateMealWeight?: boolean }) { const repository=await getRepository();input={...input,...await applyCatalogFoodLinks(repository,input)} as NewFoodLog;const ids=input.foodDishIds??(input.foodDishId?[input.foodDishId]:[]);await validateFoodLinks(repository,input.foodPlaceId??null,ids);await validateLibraryLink(repository,input.foodLibraryId);const calculation=await prepareFoodCalculation(repository,input);const saved=await repository.createFoodLog({...input,...calculation,foodDishIds:ids,foodDishId:ids[0]??null} as NewFoodLog);return (await withMealTimes(repository,[saved]))[0]; }
+export async function createFoodLog(input: NewFoodLog & { separateMealWeight?: boolean }, drink?: NewDrinkLog) { const repository=await getRepository();input={...input,...await applyCatalogFoodLinks(repository,input)} as NewFoodLog;const ids=input.foodDishIds??(input.foodDishId?[input.foodDishId]:[]);await validateFoodLinks(repository,input.foodPlaceId??null,ids);await validateLibraryLink(repository,input.foodLibraryId);const calculation=await prepareFoodCalculation(repository,input);const companion=drink?await prepareDrinkLog(repository,{...drink,occurredAt:input.occurredAt,occurredHasExplicitTime:input.occurredHasExplicitTime??true}):undefined;if(companion&&!companion.name.trim())throw new ValidationError("请输入饮品名称");if(companion?.drinkType==="water")throw new ValidationError("水分类已停用");const saved=await repository.createFoodLog({...input,...calculation,foodDishIds:ids,foodDishId:ids[0]??null} as NewFoodLog,companion);return companion?saved:(await withMealTimes(repository,[saved]))[0]; }
 export async function updateFoodLog(id: number, input: Record<string, unknown>) {
   const repository = await getRepository(); const existing = await repository.getFoodLog(id); if (!existing) return null;
   const [effective] = await withMealTimes(repository, [existing]);

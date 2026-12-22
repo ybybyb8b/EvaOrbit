@@ -1,3 +1,4 @@
+import { ChoiceSelect } from "@/components/choice-select";
 import { useRef, useState, type FormEvent } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { Icon } from "@/components/icons";
@@ -183,11 +184,11 @@ function Correction({ fact, entityById, english, onProposed }:
       <Icon name="chevronDown"/>
     </button>
     {editing && <GraphEditor english={english} submitLabel={tr("Send for review", "提交审核")} submit={submit}>
-      <label>{tr("Object", "宾语")}<select aria-label={tr("Object", "宾语")} value={objectId} onChange={event => setObjectId(event.target.value)}>
+      <label>{tr("Object", "宾语")}<ChoiceSelect presentation="dropdown" aria-label={tr("Object", "宾语")} value={objectId} onChange={event => setObjectId(event.target.value)}>
         <option value="">{tr("JSON value", "JSON 值")}</option>
         {[...entityById.values()].filter(entity => entity.status === "active").map(entity =>
           <option key={entity.id} value={entity.id}>{entity.canonicalName}</option>)}
-      </select></label>
+      </ChoiceSelect></label>
       {!objectId && <label>{tr("Object value", "宾语值")}<textarea name="value" required defaultValue={fact.objectValue == null ? "" : JSON.stringify(fact.objectValue)}/></label>}
       <label>{tr("Evidence link", "证据链接")}<input name="sourceUrl" type="url" inputMode="url" required maxLength={2000}/></label>
       <label>{tr("Evidence excerpt", "证据摘录")}<textarea name="evidence" required maxLength={10000}/></label>

@@ -67,6 +67,19 @@ test("catalog search resolves same names by stable source and fills links/calori
       const raw=await food.upsertFoodLibraryItem(parseFoodLibraryItem({name:'通用茶',category:'drink',referenceType:'per_100ml',referenceKcal:40}));
       assert.equal(catalogServingKcal(raw),null);
       const common=(await drink.createDrinkLog(parseNewDrinkLog({foodLibraryId:raw.id}))).drink;assert.equal(common.foodPlaceId,null);assert.equal(common.estimatedKcal,null);
+      const breakfast=await food.createFoodLog(parseNewFoodLog({title:'Breakfast',occurredAt:'2026-12-17',occurredHasExplicitTime:false,estimatedKcal:150}),
+        parseNewDrinkLog({name:'Milk',foodLibraryId:raw.id,consumedVolumeMl:250,drinkKcalMode:'auto'}));
+      assert.deepEqual(breakfast.mealDrink,{id:breakfast.mealDrink.id,name:'Milk',consumedVolumeMl:250,estimatedKcal:100});
+      assert.equal(breakfast.estimatedKcal,150);
+      const linkedDrink=await drink.getDrinkLog(breakfast.mealDrink.id);
+      assert.equal(linkedDrink.occurredAt,breakfast.occurredAt);assert.equal(linkedDrink.occurredHasExplicitTime,false);
+      assert.equal((await food.getFoodLog(breakfast.id)).mealDrink.id,linkedDrink.id);
+      const beforeFailedPair=(await drink.listDrinkLogs()).length;
+      await assert.rejects(()=>food.createFoodLog(parseNewFoodLog({title:'Invalid'}),parseNewDrinkLog({foodLibraryId:99999})),/食品库|Food Library/);
+      assert.throws(()=>db.createFoodWithDrink({...parseNewFoodLog({title:'Invalid SQL'}),title:null},parseNewDrinkLog({name:'Rollback'})),/NOT NULL/i);
+      assert.equal((await drink.listDrinkLogs()).length,beforeFailedPair);
+      await drink.deleteDrinkLog(linkedDrink.id);
+      assert.equal((await food.getFoodLog(breakfast.id)).mealDrink,null);
       const foodRef=await food.upsertFoodLibraryItem(parseFoodLibraryItem({name:'A店蛋糕',category:'snack',foodPlaceId:a.id,servingKcal:250}));
       const dish=await food.createFoodDish(parseFoodDish({name:'蛋糕',foodPlaceId:a.id,foodLibraryId:foodRef.id}));
       const meal=await food.createFoodLog(parseNewFoodLog({title:'蛋糕',foodDishIds:[dish.id]}));

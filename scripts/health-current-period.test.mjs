@@ -21,7 +21,7 @@ function fixture(remotePeriods = null, doseTime = '') {
     useFormPreview:()=>false,FormPreviewNotice:empty,ErrorNotice:empty,
     useBusinessRequest:()=>async(url,init)=>{writes.push({url,body:JSON.parse(init.body)});return {ok:true,json:async()=>({id:99})};},
     useLocale:()=>({english:true}),useDataRefresh:()=>{},useServerDataState:hooks.useState,
-    currentLocalDate:()=>today,DateTimeField:empty,compactDateTimeValue:value=>value,
+    currentLocalDate:()=>today,DateTimeField:empty,DateTimeInput:empty,compactDateTimeValue:value=>value,
     compactDateTimePayload:value=>({value,hasExplicitTime:value.includes('T')}),
     FormSheet:props=>React.createElement('div',null,props.children),Icon:empty,
     Disclosure:props=>React.createElement('section',null,props.title,props.children),

@@ -1,4 +1,5 @@
 "use client";
+import { ChoiceSelect } from "@/components/choice-select";
 import { useId, useState } from "react";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
@@ -10,7 +11,7 @@ import styles from "./food-consumption-fields.module.css";
 
 export function consumptionFromItem(item: FoodLibraryItem): FoodConsumption {
   const nutritionReference = foodNutritionReference(item);
-  return { foodLibraryId: item.id, item: { id: item.id, name: item.name, brand: item.brand, foodPlaceId:item.foodPlaceId??null }, quantity: null,
+  return { foodLibraryId: item.id, packaged:item.dataSource==="package_label"&&item.category!=="dish"&&item.category!=="drink", item: { id: item.id, name: item.name, brand: item.brand, foodPlaceId:item.foodPlaceId??null }, quantity: null,
     unit: defaultFoodUnit(nutritionReference), nutritionReference, calculatedKcal: null };
 }
 
@@ -54,9 +55,9 @@ export function FoodConsumptionFields({ name, source, value, placeId, dish, shar
     </div>
     {value && <div className={`field ${styles.amount}`}>
       <input aria-label={`${name} ${t("本次食用量")}`} type="number" inputMode="decimal" min="0" max="1000000" step={value.unit === "g" ? "0.01" : "any"} value={value.quantity ?? ""} placeholder="—" onChange={event => change(event.target.value === "" ? null : Number(event.target.value), value.unit)} />
-      {units.size > 1 ? <select aria-label={`${name} ${t("单位")}`} value={value.unit} onChange={event => changeUnit(event.target.value as FoodQuantityUnit)}>
+      {units.size > 1 ? <ChoiceSelect presentation="dropdown" aria-label={`${name} ${t("单位")}`} value={value.unit} onChange={event => changeUnit(event.target.value as FoodQuantityUnit)}>
         {[...units].map(unit => unit && <option key={unit} value={unit}>{unitLabel(unit)}</option>)}
-      </select> : <small>{unitLabel(value.unit)}</small>}
+      </ChoiceSelect> : <small>{unitLabel(value.unit)}</small>}
     </div>}
     <output className={styles.result} aria-label={`${name} ${t("计算热量")}`} data-calculated={value?.calculatedKcal != null}>
       {value?.calculatedKcal != null ? `${value.calculatedKcal.toLocaleString(english ? "en" : "zh-CN", { maximumFractionDigits: 2 })} kcal` : status}

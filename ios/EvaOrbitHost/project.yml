@@ -10,7 +10,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "5.1.0"
     CURRENT_PROJECT_VERSION: "1"
 
 targets:
@@ -36,6 +36,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: $(EVAORBIT_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         EvaOrbitBaseURL: https://eva-orbit.vercel.app
         EvaOrbitLocalTrackersEnabled: $(EVAORBIT_LOCAL_TRACKERS)
         EvaOrbitSubscriptionPoCEnabled: $(EVAORBIT_SUBSCRIPTION_POC)
@@ -52,6 +54,13 @@ targets:
         NSCalendarsUsageDescription: EvaOrbit syncs events only with calendars you select.
         NSRemindersUsageDescription: EvaOrbit syncs tasks and alarms only with reminder lists you select.
         NSLocationWhenInUseUsageDescription: EvaOrbit uses your location to show local weather when you open Home or refresh weather. Your location is not tracked in the background.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneClassName: UIWindowScene
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
         UILaunchScreen:
           UIColorName: LoadingBackground
         UIRequiresFullScreen: true

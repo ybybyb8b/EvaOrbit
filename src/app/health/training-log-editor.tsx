@@ -1,4 +1,5 @@
 "use client";
+import { confirmDestructive } from "@/components/destructive-confirmation";
 import {NoteTextarea} from "@/components/note-textarea";
 import {useFormPreview,FormPreviewNotice} from "@/components/form-preview";
 import {useHealthData} from "@/components/health-data-context";
@@ -21,6 +22,7 @@ import { TrainingWorkoutSummary } from "./training-workout-summary";
 import { TrainingExercises } from "./training-exercises";
 import { useTrainingSuggestions } from "./use-training-suggestions";
 import { trainingDayDraft } from "@/lib/training-plan";
+import type { OptionalTrainingDraft } from "@/lib/training-period";
 
 import { TrainingLibraryPicker } from "./training-library";
 import { TrainingVideoQuickAdd } from "./training-video-picker";
@@ -39,7 +41,7 @@ function emptyDraft(initialDate?: string): Draft { return { occurredAt: initialD
 function draftFromLog(log: TrainingLog): Draft { return { occurredAt: compactDateTimeValue(log.occurredAt, log.occurredHasExplicitTime), trainingType: log.trainingType, bodyParts: log.bodyParts, teacher: log.teacher, course: log.course, durationMinutes: log.durationMinutes === null ? "" : String(log.durationMinutes), notes: log.notes, trainingContent: log.trainingContent ?? "", sessionDetails: structuredClone(log.sessionDetails ?? { plan: null, exercises: [], videos: [] }) }; }
 function getError(result: unknown, fallback: string) { return result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : fallback; }
 
-export function TrainingLogEditor({ compact = false, record, sourceWorkout, initialDate, initialWorkouts = noWorkouts, suggestions: initialSuggestions, onSuggestionsChanged, planCompletion, onClose, onSaved, onDeleted }: { compact?: boolean; record?: TrainingLog; sourceWorkout?: TrainingLog; initialDate?: string; initialWorkouts?: TrainingLog[]; suggestions: TrainingInputSuggestions; onSuggestionsChanged?: (data: TrainingInputSuggestions) => void; planCompletion?: { plan: TrainingPlan; requestKey: string; short?:boolean }; onClose: () => void; onSaved: (plan?: TrainingPlan) => Promise<void> | void; onDeleted?: () => Promise<void> | void }) {
+export function TrainingLogEditor({ compact = false, record, sourceWorkout, initialDate, initialWorkouts = noWorkouts, suggestions: initialSuggestions, onSuggestionsChanged, planCompletion, optionalDraft, onClose, onSaved, onDeleted }: { compact?: boolean; record?: TrainingLog; sourceWorkout?: TrainingLog; initialDate?: string; initialWorkouts?: TrainingLog[]; suggestions: TrainingInputSuggestions; onSuggestionsChanged?: (data: TrainingInputSuggestions) => void; planCompletion?: { plan: TrainingPlan; requestKey: string; short?:boolean }; optionalDraft?: OptionalTrainingDraft; onClose: () => void; onSaved: (plan?: TrainingPlan, record?: TrainingLog) => Promise<void> | void; onDeleted?: () => Promise<void> | void }) {
   const preview=useFormPreview();
 
   const {read}=useHealthData();
@@ -54,7 +56,11 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
       return { ...source, sessionDetails: { ...source.sessionDetails, plan:null } };
     }
     const empty = emptyDraft(initialDate);
-    if (!planCompletion) return empty;
+    if (!planCompletion) return optionalDraft ? {
+      ...empty, course: optionalDraft.course, trainingType: optionalDraft.trainingType, bodyParts: [...optionalDraft.bodyParts],
+      teacher: optionalDraft.video?.teacher ?? "",
+      sessionDetails: { ...empty.sessionDetails, videos: optionalDraft.video ? [{ ...optionalDraft.video, completed: true }] : [] },
+    } : empty;
     const { plan, short } = planCompletion;
     const fields = trainingDayDraft(plan,short);
     const videoCycle=Boolean(plan.days.find(day=>day.id===plan.currentDayId)?.shortVersion);
@@ -67,7 +73,7 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
   const [initialDraft] = useState(draft);
   const savingRef = useRef(false);
   const appliedCourse = useRef<AppliedCourse>(undefined);
-  const explicitType = useRef(Boolean(record || planCompletion));
+  const explicitType = useRef(Boolean(record || planCompletion || optionalDraft));
 
   const [saving, setSaving] = useState(false);
   const [selectedWorkouts, setSelectedWorkouts] = useState<TrainingLog[]>(() => sourceWorkout ? [sourceWorkout] : []);
@@ -156,10 +162,10 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
       const payload = planCompletion ? { expectedVersion: planCompletion.plan.version, dayId: planCompletion.plan.currentDayId, requestKey: planCompletion.requestKey, log } : log;
       const response = await read(planCompletion ? "/api/health/training/plan/complete" : record ? `/api/health/training/${record.id}` : "/api/health/training", { method: planCompletion || !record ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const result = await response.json().catch(() => null); if (!response.ok) { setError(getError(result, "Could not save training")); return; }
-      invalidateCachedJson("/api/health/training/suggestions"); invalidateCachedJson("/api/health/training?pendingDetails=true"); await onSaved(planCompletion ? result.plan : undefined); onClose();
+      invalidateCachedJson("/api/health/training/suggestions"); invalidateCachedJson("/api/health/training?pendingDetails=true"); await onSaved(planCompletion ? result.plan : undefined, (planCompletion ? result?.log : result) ?? undefined); onClose();
     } catch { setError("Could not save training"); } finally { savingRef.current = false; setSaving(false); }
   }
-  async function remove() { if(preview)return; if (!record || !onDeleted || !confirm("Delete this training log?")) return; setSaving(true); setError(""); try { const response = await read(`/api/health/training/${record.id}`, { method: "DELETE" }); if (!response.ok) { setError("Could not delete training"); return; } invalidateCachedJson("/api/health/training/suggestions"); if (record.sessionDetails?.workoutLogIds?.length) invalidateCachedJson("/api/health/training?pendingDetails=true"); await onDeleted(); showActionToast(english ? "Training log deleted" : "训练记录已删除", "deleted"); onClose(); } catch { setError("Could not delete training"); } finally { setSaving(false); } }
+  async function remove() { if(preview)return; if (!record || !onDeleted || !(await confirmDestructive("Delete this training log?"))) return; setSaving(true); setError(""); try { const response = await read(`/api/health/training/${record.id}`, { method: "DELETE" }); if (!response.ok) { setError("Could not delete training"); return; } invalidateCachedJson("/api/health/training/suggestions"); if (record.sessionDetails?.workoutLogIds?.length) invalidateCachedJson("/api/health/training?pendingDetails=true"); await onDeleted(); showActionToast(english ? "Training log deleted" : "训练记录已删除", "deleted"); onClose(); } catch { setError("Could not delete training"); } finally { setSaving(false); } }
   const dateField = (<DateTimeField label={english ? "Date" : "日期"} value={{ date: draft.occurredAt.slice(0, 10), time: draft.occurredAt.length > 10 ? draft.occurredAt.slice(11, 16) : "" }} onChange={(value) => setDraft({ ...draft, occurredAt: value.date + (value.time ? `T${value.time}` : "") })} />);
   const typeField = (<div className="field" ref={typeControl}><span>{english ? "Training type" : "训练类型"}</span><ChoiceSelect value={typeNeedsChoice?"":draft.trainingType} onChange={(event) => { if (!event.target.value) return; explicitType.current=true; setTypeNeedsChoice(false); setDraft({ ...draft, trainingType: event.target.value as TrainingType }); }}>{typeNeedsChoice&&<option value="">{t("Choose type","选择类型")}</option>}{Object.keys(trainingTypeLabels).map((value) => <option value={value} key={value}>{typeLabel(value as TrainingType)}</option>)}</ChoiceSelect></div>);
   const durationField = (<label className="field"><span>{english ? "Duration (min)" : "时长（分钟）"} <small>{english ? "Optional" : "可选"}</small></span><input type="number" min="1" max="1440" step="1" placeholder={compact ? t("e.g. 30", "\u5982 30") : undefined} value={draft.durationMinutes} onChange={(event) => setDraft({ ...draft, durationMinutes: event.target.value })} /></label>);
@@ -209,7 +215,7 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
     </div>
   </div>;
 
-  if (compact) return <FormSheet className={styles.temporarySheet} title={t("Log temporary training","记录临时训练")} onClose={onClose} formId="training-log-form" submitLabel={t("Save training","保存训练")} busy={saving} dirty={dirty} submitDisabled={preview}>
+  if (compact) return <FormSheet className={styles.temporarySheet} title={sourceWorkout ? t("Add training details","补充训练") : t("Log temporary training","记录临时训练")} onClose={onClose} formId="training-log-form" submitLabel={t("Save training","保存训练")} busy={saving} dirty={dirty} submitDisabled={preview}>
     <form id="training-log-form" className={`training-form vintage-recessed-fields ${styles.compact}`} onSubmit={event => void submit(event)}>
       {preview&&<FormPreviewNotice/>}
       {workoutPicker}
@@ -233,7 +239,7 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
       {record?.workout && <TrainingWorkoutSummary record={record} />}
       {savedWorkoutIds && savedWorkoutIds.length > 0 && <>
         <p className="training-plan-hint">{draft.occurredAt.replace("T", " · ")}{draft.durationMinutes ? ` · ${draft.durationMinutes} ${t("min", "分钟")}` : ""}</p>
-        <TrainingWorkoutLinks ids={savedWorkoutIds} initialLogs={initialWorkouts} />
+        <TrainingWorkoutLinks ids={savedWorkoutIds} />
       </>}
       {planCompletion ? workoutDetails : !hasSource && <>{dateField}{typeField}{durationField}</>}
       {planCompletion ? <div className="training-session-metadata-fields">{bodyFields}{templateFields}</div> : <Disclosure className="training-session-metadata" defaultOpen title={t("Training details","训练信息")} description={[typeLabel(workoutFacts?.trainingType ?? draft.trainingType), draft.bodyParts.map(bodyPartLabel).join(" · "), draft.teacher, draft.course].filter(Boolean).join(" · ")}><div className="training-session-metadata-fields">{bodyFields}{templateFields}</div></Disclosure>}

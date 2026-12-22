@@ -78,21 +78,12 @@
 .media-page.media-exhibit-page .media-filter-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .media-page.media-exhibit-page .media-filter-trigger .icon { width: 22px; height: 22px; }
 .media-page.media-exhibit-page .media-filter-dot { position: absolute; top: 8px; right: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--green); }
-/* Native top-layer popover keeps light dismiss and keyboard focus behavior. */
-.media-filter-popover { position: fixed; inset: auto; margin: 0; padding: 0; overflow: visible; border: 0; border-radius: 16px; background: var(--surface-card); color: var(--ink); box-shadow: 0 10px 30px rgb(var(--shadow-rgb) / .2); font-family: inherit; opacity: 0; transform: translateY(-4px) scale(.97); transform-origin: var(--media-filter-anchor-x) -8px; transition: opacity 120ms cubic-bezier(.23,1,.32,1), transform 120ms cubic-bezier(.23,1,.32,1), display 120ms allow-discrete, overlay 120ms allow-discrete; }
-.media-filter-popover[data-placement="above"] { transform-origin: var(--media-filter-anchor-x) calc(100% + 8px); }
-.media-filter-popover:popover-open { opacity: 1; transform: none; transition-duration: 180ms; }
-@starting-style { .media-filter-popover:popover-open { opacity: 0; transform: translateY(-4px) scale(.97); } }
+/* Shared popup handles safe bounds and offers inline fallback on older browsers. */
+.eo-select-dropdown.media-filter-popover { padding: 0; border: 0; border-radius: 16px; background: var(--surface-card); box-shadow: 0 10px 30px rgb(var(--shadow-rgb) / .2); }
+.eo-select-dropdown.media-filter-popover[data-inline-fallback] { width: min(320px,100%); margin: 6px 0 12px auto; }
 .media-filter-popover-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 14px; }
 .media-filter-popover-heading h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .media-filter-popover-heading .text-button { min-height: 44px; }
 .media-filter-popover .media-secondary-filters { padding: 0; margin: 0; background: transparent; gap: 18px 14px; }
-@media (prefers-reduced-motion: reduce) {
-  .media-filter-popover,.media-filter-popover:popover-open { transform: none; transition: opacity 100ms linear,display 100ms allow-discrete,overlay 100ms allow-discrete; }
-  @starting-style { .media-filter-popover:popover-open { transform: none; } }
-}
-
 .media-page.media-exhibit-page .media-filter-trigger[aria-expanded="true"] { background: var(--surface-card); color: var(--green); box-shadow: 0 4px 12px rgb(var(--shadow-rgb) / .1); }
-.media-filter-popover::before { content: ""; position: absolute; left: calc(var(--media-filter-anchor-x) - 10px); top: -9px; width: 20px; height: 10px; background: var(--surface-card); clip-path: polygon(50% 0,100% 100%,0 100%); pointer-events: none; }
-.media-filter-popover[data-placement="above"]::before { top: auto; bottom: -9px; transform: rotate(180deg); }
-.media-filter-popover-content { padding: 16px; max-height: var(--media-filter-max-height); overflow: auto; border-radius: inherit; }
+.media-filter-popover-content { min-height: 0; padding: 16px; overflow: auto; border-radius: inherit; overscroll-behavior: contain; }
