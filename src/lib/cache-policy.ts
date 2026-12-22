@@ -29,6 +29,7 @@ export function affectsData(path: string, domains: string[]) {
 
 export function cacheReadPolicy(path: string): { ttl: number } | null {
   const pathname = path.split("?")[0];
+  if(pathname==="/api/journal"&&/^\/api\/journal\?widget=1&preview=[01]$/.test(path))return {ttl:60_000};
   // Never cache auth, native/device state, exports, credentials, or streaming replies.
   if (!/^\/api\/(important-dates(?:\/|$)|food(?:\/|$)|food-drink\/home|drinks(?:\/|$)|trackers(?:\/|$)|tasks(?:\/|$)|inbox(?:\/|$)|cats(?:\/|$)|health(?:\/|$)|nutrition(?:\/|$)|projects(?:\/|$)|project-items(?:\/|$)|relations(?:\/|$)|media(?:\/|$)|subscriptions(?:\/|$)|memos(?:\/|$)|memories(?:\/|$)|memory-graph(?:\/|$)|chronicle(?:\/|$)|daily-journal(?:\/|$)|notifications$|reminders(?:\/|$)|ai\/sessions(?:\/|$))/.test(pathname)) return null;
   if (/\/(avatar|photo|cover|icon)$/.test(pathname) || pathname === "/api/notifications") return null;

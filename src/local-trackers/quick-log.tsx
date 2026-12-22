@@ -1,13 +1,14 @@
 import {TRACKER_OFFLINE_WRITES} from "./tracker-write-mode";
 import {OnlineForms,useOnlineReader,useCanWriteOnline} from "./online-business";
 import {useBusinessRequest} from "@/components/business-request-context";
-import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,type ComponentProps} from "react";
+import {useCallback,useContext,useEffect,useMemo,useRef,useState,useSyncExternalStore,type ComponentProps} from "react";
 import {InboxCaptureForm} from "@/app/inbox/inbox-capture-form";
 import {CatRecordEditor} from "@/app/cats/cat-record-editor";
 import {getHealthQuickLog} from "@/app/health/health-quick-log";
 import {useBottomLog} from "@/components/bottom-log-core";
+import {LocalRouteContext} from "./routes";
 import {QuickLogPicker,QuickLogTrigger} from "@/components/quick-log-picker";
-import {QUICK_LOG_OPTIONS,type QuickEntryKind} from "@/components/quick-log-options";
+import {QUICK_LOG_OPTIONS,HOME_QUICK_LOG_OPTIONS,type QuickEntryKind} from "@/components/quick-log-options";
 import {HealthDataProvider,type HealthRead} from "@/components/health-data-context";
 import {CatsDataProvider,type CatsRead} from "@/components/cats-data-context";
 import {AdditionalQuickLog,isAdditionalQuickLog} from "@/components/additional-quick-log";
@@ -36,7 +37,7 @@ function PreviewLink({children,...props}:ComponentProps<"a">&{href:string}){retu
 export function LocalQuickLog({account,platform}:{account:LocalAccount;platform:TrackerPlatform}){
   const canWrite=useCanWriteOnline();
   const businessRequest=useBusinessRequest();
-  const action=useBottomLog(),{english}=useLocale();
+  const action=useBottomLog(),{english}=useLocale(),{navigate}=useContext(LocalRouteContext);
   const store=useMemo(()=>trackerSession(account,platform),[account,platform]);
   const state=useSyncExternalStore(store.subscribe,store.getSnapshot);
   const [active,setActive]=useState<"picker"|QuickEntryKind|null>(null),[error,setError]=useState("");
@@ -120,14 +121,15 @@ export function LocalQuickLog({account,platform}:{account:LocalAccount;platform:
     if(readOnly||platform.readOnly(account))throw new Error("Read-only mode cannot save");
     await saveLocalTrackerEntry(store,selected,input,undefined,{account,platform});
   }}/>;
-  const options=action?.picker?QUICK_LOG_OPTIONS.filter(option=>option.kind===action.picker):QUICK_LOG_OPTIONS;
+  const compactPicker=!eventId&&!action?.picker;
+  const options=action?.picker?QUICK_LOG_OPTIONS.filter(option=>option.kind===action.picker):eventId?QUICK_LOG_OPTIONS:HOME_QUICK_LOG_OPTIONS;
   return <>
     <QuickLogTrigger label={action?.label} disabled={action?.disabled||loading} onClick={()=>{
       if(action?.disabled||loading)return;if(action?.onClick){action.onClick();return;}
       setDate(action?.selectedDate??dateInEvaOrbit());setError("");setActive("picker");if(action?.picker)void choose(action.picker);
     }}/>
     {error&&<ErrorNotice>{error}</ErrorNotice>}
-    {active==="picker"&&<FormSheet className="home-quick-log-picker-sheet" title={eventId?(english?"Quick Log":"快速记录"):action?.label??(english?"Quick Log":"快速记录")} onClose={close} busy={loading}><QuickLogPicker options={options} disabled={loading} onChoose={kind=>void choose(kind)}/>{loading&&<p role="status">{english?"Loading downloaded data…":"正在读取本机数据…"}</p>}</FormSheet>}
+    {active==="picker"&&<FormSheet className="home-quick-log-picker-sheet" title={eventId?(english?"Quick Log":"快速记录"):action?.label??(english?"Quick Log":"快速记录")} onClose={close} busy={loading}><QuickLogPicker options={options} disabled={loading} onChoose={kind=>void choose(kind)} onWriteJournal={compactPicker?()=>{close();navigate("/journal?write=1");}:undefined}/>{loading&&<p role="status">{english?"Loading downloaded data…":"正在读取本机数据…"}</p>}</FormSheet>}
     {isAdditionalQuickLog(active)&&<RelationsDataProvider read={readRelations} Link={PreviewLink}><OnlineForms><AdditionalQuickLog eventId={eventId} key={`${active}-${date}`} kind={active} initialDate={date} people={relations?.people} onClose={close} onSaved={onlineSaved}/></OnlineForms></RelationsDataProvider>}
     {active==="inbox"&&<OnlineForms><FormSheet title="Inbox" onClose={close} formId="local-inbox-capture" busy={loading} submitLabel={english?"Save":"记下"} submitDisabled={!canWrite}><InboxCaptureForm onSavingChange={setLoading} sheet formId="local-inbox-capture" onSaved={onlineSaved}/></FormSheet></OnlineForms>}
     {(active==="food"||active==="drink")&&<FoodPreviewEditor date={date} editor={{kind:active}} onClose={close}/>}

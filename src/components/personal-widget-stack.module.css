@@ -137,3 +137,14 @@
 :global(html[data-design-theme="spectrum"]) :global(.home-page) .card[data-widget-type="days"] .countdown {display:flex;align-items:flex-end;justify-content:flex-end;min-width:0;gap:5px;}
 :global(html[data-design-theme="spectrum"]) :global(.home-page) .countdown strong {min-width:0;position:relative;font-size:clamp(16px,5vw,23px);}
 :global(html[data-design-theme="spectrum"]) :global(.home-page) .countdown > span {flex:0 0 auto;max-width:5em;font-size:10px;text-align:left;line-height:1.15;}
+
+.card[data-widget-type="journal"]{grid-template-rows:minmax(0,1fr);align-content:stretch;grid-template-columns:minmax(0,1fr) auto;gap:12px}
+.journalWidgetCopy{grid-column:1;grid-row:1;min-width:0;align-self:center;display:grid;gap:5px}
+.card .journalWidgetCopy h3{display:flex;align-items:center;gap:7px;font-size:18px;overflow:hidden;min-width:0}
+.journalWidgetCopy h3 svg{flex:none;color:var(--palette-muted,var(--widget-muted))}
+.journalWidgetCopy h3 small{margin-left:auto;font:400 11px/1.2 var(--font-ui);white-space:nowrap}
+.card .journalWidgetTitle{font-size:14px;font-weight:550;color:var(--palette-text,var(--widget-ink));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .journalWidgetExcerpt{font-size:12px}
+.card[data-widget-type="journal"] .action{grid-row:1;min-height:44px;align-self:center}
+:global(html[data-design-theme="spectrum"]) :global(.home-page) .card[data-widget-type="journal"]{--widget-base:#eee1d8;--widget-light-color:#fff4e9;--widget-light:78% 103%;--widget-ink:#473b37;--widget-muted:#685956}
+:global(html[data-design-theme="spectrum"][data-mode="dark"]) :global(.home-page) .card[data-widget-type="journal"]{--widget-base:#382f2f;--widget-light-color:#52403b;--widget-ink:#f2e8e4;--widget-muted:#d2bcb5}

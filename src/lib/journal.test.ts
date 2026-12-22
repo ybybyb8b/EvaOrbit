@@ -40,3 +40,11 @@ test("mood data preserves Apple classification, labels, kind and independent ene
  assert.throws(()=>parseJournalDraft({date,blocks:[{...manual,moodKind:"dailyMood"}]}));
  assert.equal(parseJournalDraft({date,blocks:[{kind:"mood",label:"Old",associations:"",score:0}]}).blocks.length,1);
 });
+
+test("journal Stack summary keeps dates and can hide private text",async()=>{
+ const {journalWidgetSummary}=await import("./journal.ts");
+ const entry={id:7,date:"2026-12-22",endDate:null,time:null,title:"Today",blocks:[{kind:"text" as const,markdown:"**Nice** day [link](https://example.com)"}],createdAt:"",updatedAt:""};
+ assert.equal(journalWidgetSummary(entry,true)?.excerpt,"Nice day link");
+ assert.deepEqual(journalWidgetSummary(entry,false),{id:7,date:"2026-12-22",endDate:null,title:"",excerpt:"",kind:null});
+ assert.equal(journalWidgetSummary(null,true),null);
+});

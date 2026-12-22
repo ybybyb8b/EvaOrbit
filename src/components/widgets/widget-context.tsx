@@ -32,7 +32,7 @@ export function WidgetProvider({ cacheScope, environment, children }: { cacheSco
     const visible = () => { if (document.visibilityState === "visible") refresh(); };
     const daysUpdated = (event: Event) => {
       const detail = (event as CustomEvent<{ reason?: string; url?: string }>).detail;
-      if (detail?.reason === "update" && ([DAYS_WIDGET_PATH, "/api/cats"].includes(detail.url ?? "") || /^\/api\/health\/training(?:$|[/?])/.test(detail.url ?? ""))) refresh();
+      if (detail?.reason === "update" && ([DAYS_WIDGET_PATH, "/api/cats"].includes(detail.url ?? "") || /^\/api\/journal(?:$|[/?])/.test(detail.url ?? "") || /^\/api\/health\/training(?:$|[/?])/.test(detail.url ?? ""))) refresh();
     };
     window.addEventListener(clientDataChanged, daysUpdated);
     let midnight: ReturnType<typeof setTimeout>;

@@ -22,7 +22,7 @@ export function LocalPersonalWidgetStack({ account, platform }: { account:LocalA
     if((init?.method ?? "GET").toUpperCase() !== "GET")throw new Error("Connect and sign in to complete care.");
     if(path === "/api/cats") {const snapshot=await platform.catsSnapshot(account);if(snapshot)return readCatsSnapshot(snapshot,path,init);}
     if(path.startsWith("/api/health/training")) {const snapshot=await platform.healthSnapshot(account);if(snapshot)return readHealthSnapshot(snapshot,path,init);}
-    if(path === "/api/important-dates")return platform.businessRequest(account,path,{...init,cacheOnly:true});
+    if(path === "/api/important-dates"||/^\/api\/journal\?widget=1&preview=[01]$/.test(path))return platform.businessRequest(account,path,{...init,cacheOnly:true});
     throw new Error(english ? "Connect and open this module to download its data first." : "请先联网打开对应模块，下载数据后再查看组件。");
   },[account,platform,english]);
   const request=useOnlineReader(fallback);

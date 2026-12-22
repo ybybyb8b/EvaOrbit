@@ -4,7 +4,8 @@ export type WidgetInstance =
   | { id: string; type: "tracker"; trackerId: string; showDetails: boolean }
   | { id: string; type: "days"; dateId: number; display: "next" | "elapsed" }
   | { id: string; type: "cat-care"; petId: number; includeHousehold: boolean }
-  | { id: string; type: "training"; period: "week" | "month"; view?: "today" };
+  | { id: string; type: "training"; period: "week" | "month"; view?: "today" }
+  | { id: string; type: "journal"; showPreview: boolean };
 export type WidgetType = WidgetInstance["type"];
 export type WidgetStackConfig = { version: 1; widgets: WidgetInstance[]; activeId: string | null };
 export const emptyWidgetStack = (): WidgetStackConfig => ({ version: 1, widgets: [], activeId: null });
@@ -17,6 +18,7 @@ export function validWidget(value: unknown): value is WidgetInstance {
     case "days": return Number.isSafeInteger(value.dateId) && Number(value.dateId) > 0 && ["next", "elapsed"].includes(String(value.display));
     case "cat-care": return Number.isSafeInteger(value.petId) && Number(value.petId) > 0 && typeof value.includeHousehold === "boolean";
     case "training": return ["week", "month"].includes(String(value.period)) && (value.view === undefined || value.view === "today");
+    case "journal": return typeof value.showPreview === "boolean";
     default: return false;
   }
 }

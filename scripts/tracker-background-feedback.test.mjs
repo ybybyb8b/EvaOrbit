@@ -7,7 +7,7 @@ test("background Tracker initialization reports to sync status; explicit capture
  const previousWindow=globalThis.window,previousDocument=globalThis.document;
  const events=new EventTarget(),documentEvents=new EventTarget(),slots=[],effects=[],updates=[];
  let cursor=0,context;
- const react={useMemo:fn=>fn(),useCallback:fn=>fn,useRef:value=>({current:value}),useSyncExternalStore:(_,get)=>get(),useState:initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return[slots[index],next=>{slots[index]=typeof next==="function"?next(slots[index]):next;}];},useEffect:fn=>{if(!context)effects.push(fn);}};
+ const react={useMemo:fn=>fn(),useCallback:fn=>fn,useContext:()=>({navigate(){}}),useRef:value=>({current:value}),useSyncExternalStore:(_,get)=>get(),useState:initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return[slots[index],next=>{slots[index]=typeof next==="function"?next(slots[index]):next;}];},useEffect:fn=>{if(!context)effects.push(fn);}};
  const store={subscribe:()=>()=>{},getSnapshot:()=>({records:[],outbox:[]}),initialize:async()=>{throw Error("Tracker storage temporarily unavailable");}};
  const platform={readOnly:()=>false};
  const jsx=(type,props)=>({type,props}),api={};

@@ -4,7 +4,7 @@ import {QuickLogPicker,QuickLogTrigger} from "@/components/quick-log-picker";
 import { ErrorNotice } from "@/components/error-notice";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {QUICK_LOG_OPTIONS,type QuickEntryKind} from "@/components/quick-log-options";
+import {QUICK_LOG_OPTIONS,HOME_QUICK_LOG_OPTIONS,type QuickEntryKind} from "@/components/quick-log-options";
 import {AdditionalQuickLog,isAdditionalQuickLog} from "@/components/additional-quick-log";
 import { FormSheet } from "@/components/form-sheet";
 import { showActionToast } from "@/components/action-toast";
@@ -100,12 +100,13 @@ export function HomeQuickLog() {
     } catch { setError(english ? "Could not save this record" : "暂时无法保存记录"); }
     finally { setLoading(false); }
   }
-  const visibleOptions = action?.picker ? QUICK_LOG_OPTIONS.filter(option => option.kind === action.picker) : QUICK_LOG_OPTIONS;
+  const compactPicker=!eventId&&!action?.picker;
+  const visibleOptions = action?.picker ? QUICK_LOG_OPTIONS.filter(option => option.kind === action.picker) : eventId?QUICK_LOG_OPTIONS:HOME_QUICK_LOG_OPTIONS;
   const healthQuickLog = getHealthQuickLog(active);
   const HealthQuickLogEditor = healthQuickLog?.Editor;
   return <>
     <QuickLogTrigger label={action?.label} disabled={action?.disabled||loading} onClick={()=>{ playNativeHaptic("light"); if (action?.onClick) { action.onClick(); return; } setSelectedDate(action?.selectedDate ?? dateInEvaOrbit()); setActive("picker"); if (action?.picker) void choose(action.picker); }}/>
-    {active === "picker" && <FormSheet className="home-quick-log-picker-sheet" title={eventId?(english?"Quick Log":"快速记录"):action?.label ?? (english ? "Quick Log" : "快速记录")} onClose={close} busy={loading}><QuickLogPicker options={visibleOptions} disabled={loading} onChoose={kind=>void choose(kind)}/>{error && <ErrorNotice role="alert">{error}</ErrorNotice>}</FormSheet>}
+    {active === "picker" && <FormSheet className="home-quick-log-picker-sheet" title={eventId?(english?"Quick Log":"快速记录"):action?.label ?? (english ? "Quick Log" : "快速记录")} onClose={close} busy={loading}><QuickLogPicker options={visibleOptions} disabled={loading} onChoose={kind=>void choose(kind)} onWriteJournal={compactPicker?()=>{close();router.push("/journal?write=1");}:undefined}/>{error && <ErrorNotice role="alert">{error}</ErrorNotice>}</FormSheet>}
     {isAdditionalQuickLog(active) && <AdditionalQuickLog eventId={eventId} key={`${active}-${selectedDate}`} kind={active} initialDate={selectedDate} people={people} onClose={close} onSaved={saved}/>}
     {active === "food" && <FoodRecordEditor key={`food-${selectedDate}`} date={selectedDate} onClose={close} onSaved={saved} />}
     {active === "drink" && <DrinkRecordEditor key={`drink-${selectedDate}`} initialDate={selectedDate} onClose={close} onSaved={saved} />}

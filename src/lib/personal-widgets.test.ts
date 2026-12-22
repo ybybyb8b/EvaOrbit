@@ -24,6 +24,8 @@ test("personal stack migrates saved Tracker order including an empty stack; inst
   for(const value of [null,"bad","{}",JSON.stringify({...config,version:2}),JSON.stringify({...config,widgets:[...config.widgets,config.widgets[0]]})]) assert.equal(parseWidgetStack(value),null);
   assert.equal(validWidget({id:"bad",type:"days",dateId:-1,display:"next"}),false);
   assert.equal(validWidget({id:"bad",type:"cat-care",petId:2,includeHousehold:"yes"}),false);
+  const diary={id:"journal-a",type:"journal",showPreview:true} as const;
+  assert.equal(validWidget(diary),true);assert.equal(validWidget({...diary,showPreview:"yes"}),false);assert.deepEqual(parseWidgetStack(JSON.stringify({version:1,widgets:[diary],activeId:diary.id}))?.widgets,[diary]);
 });
 
 test("Cat Care scopes actions to the selected cat, optionally includes household work and retains completed one-time care", () => {

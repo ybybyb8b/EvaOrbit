@@ -69,6 +69,14 @@ export function parseJournalDraft(raw:unknown):JournalDraft{
  if(textLength>64_000||(!title&&!blocks.length))return fail("Write something or insert a card");
  return {date,endDate,time,title,blocks};
 }
+export type JournalWidgetSummary={id:number;date:string;endDate:string|null;title:string;excerpt:string;kind:JournalBlock["kind"]|null};
+export function journalWidgetSummary(entry:JournalEntry|null,showPreview:boolean):JournalWidgetSummary|null{
+ if(!entry)return null;
+ const kind=entry.blocks[0]?.kind??null;
+ const raw=entry.blocks.find((b):b is Extract<JournalBlock,{kind:"text"}>=>b.kind==="text"&&Boolean(b.markdown.trim()))?.markdown??"";
+ const excerpt=raw.replace(/!\[[^\]]*\]\([^)]*\)/g,"").replace(/\[([^\]]+)\]\([^)]*\)/g,"$1").replace(/^[\s#>*\-]+/gm,"").replace(/[*_~`]/g,"").replace(/\s+/g," ").trim().slice(0,110);
+ return {id:entry.id,date:entry.date,endDate:entry.endDate,title:showPreview?entry.title.slice(0,100):"",excerpt:showPreview?excerpt:"",kind:showPreview?kind:null};
+}
 export function journalProjection(draft:JournalDraft){return [draft.title,...draft.blocks.map(b=>b.kind==="text"?b.markdown:b.kind==="photo"?b.caption??"Photo":b.kind==="mood"?[b.label,b.associations].filter(Boolean).join(" "):b.title)].filter(Boolean).join("\n\n").slice(0,10000)||"Journal";}
 export function journalRow(row:Record<string,unknown>):JournalEntry{
  const payload=typeof row.journal_payload==="string"?JSON.parse(row.journal_payload):row.journal_payload;

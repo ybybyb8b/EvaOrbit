@@ -16,3 +16,4 @@ export const QUICK_LOG_OPTIONS:QuickLogOption<QuickEntryKind>[]=[
   {kind:"relation",icon:AddressBook,en:"Exchange",zh:"往来"},
   {kind:"inbox",icon:Inbox,en:"Inbox",zh:"散落"},
 ];
+export const HOME_QUICK_LOG_OPTIONS=QUICK_LOG_OPTIONS.filter(option=>["food","drink","training","weight"].includes(option.kind));

@@ -99,7 +99,7 @@ test("entry allowlist opens only the exact existing path and three required meth
 
 function renderQuickLog(f,offline=false){
  let cursor=0;const state=["tracker","",null,false,"2026-12-03",null,null,null,null];
- const react={useMemo:fn=>fn(),useCallback:fn=>fn,useEffect(){},useRef:value=>({current:value}),useSyncExternalStore:(_subscribe,get)=>get(),
+ const react={useMemo:fn=>fn(),useCallback:fn=>fn,useContext:()=>({navigate(){}}),useEffect(){},useRef:value=>({current:value}),useSyncExternalStore:(_subscribe,get)=>get(),
   useState:initial=>{const slot=cursor++;if(!(slot in state))state[slot]=typeof initial==="function"?initial():initial;return[state[slot],value=>{state[slot]=value;}];}};
  const jsx=(type,props)=>({type,props});
  const imports={
@@ -165,7 +165,7 @@ test("Stack independently reads cached Tracker data and handles online, offline 
   f.entry.payload.occurredAt="2026-12-03T09:00:00+08:00";
   f.entry.payload.values={};f.entry.payload.note="Cached note";
   const before=structuredClone(f.state);
-  const react={useMemo:fn=>fn(),useCallback:fn=>fn,useSyncExternalStore:(_subscribe,get)=>get()};
+  const react={useMemo:fn=>fn(),useCallback:fn=>fn,useContext:()=>({navigate(){}}),useSyncExternalStore:(_subscribe,get)=>get()};
   const jsx=(type,props)=>({type,props});
   const imports={
    react,"react/jsx-runtime":{jsx,jsxs:jsx},

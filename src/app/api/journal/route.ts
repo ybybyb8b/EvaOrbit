@@ -3,7 +3,7 @@ import {apiError} from "@/lib/api";
 import {getRepository} from "@/lib/repositories";
 import {dateInEvaOrbit} from "@/lib/time";
 import {validMemoryDate} from "@/lib/day-memory";
-import {parseJournalDraft,type JournalEntry,type JournalBlock} from "@/lib/journal";
+import {parseJournalDraft,journalWidgetSummary,type JournalEntry,type JournalBlock} from "@/lib/journal";
 import {lookupJournalMusic} from "@/lib/journal-music";
 import {usesSupabase,isAllowedAccountEmail} from "@/lib/config";
 import {configuredR2Store} from "@/lib/r2-store";
@@ -54,6 +54,7 @@ async function savedDraft(raw:unknown){
 export async function GET(request:NextRequest){
  try{
   const repo=await getRepository(),query=request.nextUrl.searchParams;
+  if(query.has("widget")){const row=(await repo.listJournalDocuments({sort:"desc",limit:1}))[0]??null;return NextResponse.json(journalWidgetSummary(row,query.get("preview")!=="0"),{headers:{"Cache-Control":"private, no-store"}});}
   if(query.has("photoStorage"))return NextResponse.json({enabled:Boolean(await account())});
   if(query.has("id")){const entry=(await repo.listJournalDocuments({id:number(query.get("id")),limit:1}))[0];if(!entry)throw new HttpError("Journal entry not found",404);return NextResponse.json(await hydrate(entry,await account(),false));}
   const from=query.get("from")??undefined,to=query.get("to")??undefined;
