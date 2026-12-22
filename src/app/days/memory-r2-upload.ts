@@ -4,7 +4,7 @@ const partSize=2*1024*1024;
 function b64(bytes:Uint8Array){let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary);}
 async function photoAction<T>(request:BusinessRequest,eventId:number,body:Record<string,unknown>,basePath?:string):Promise<T>{
  const response=await request((basePath??"/api/important-dates/"+eventId+"/memories")+"?photo=1",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
- if(!response.ok)throw new Error("Photo upload failed");
+ if(!response.ok)throw new Error("Photo upload failed (HTTP "+response.status+")");
  return response.json() as Promise<T>;
 }
 export async function uploadMemoryOriginal(request:BusinessRequest,eventId:number,file:File,photo:DayPhoto,basePath?:string):Promise<DayPhoto>{

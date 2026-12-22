@@ -49,7 +49,8 @@ export function createR2Store(config:R2Config,transport:typeof fetch=fetch){
  }
  async function putVerified(key:string,bytes:Uint8Array,mime:R2ImageMime){
   if(!r2ImageMime(mime)||!bytes.length||bytes.length>MAX_R2_IMAGE_BYTES)throw new Error("Invalid R2 image");
-  await request(key,"PUT",{headers:{"Content-Type":mime},body:Buffer.from(bytes)});
+  // R2 requires a known length; a signed Request body can otherwise be streamed as chunked.
+  await request(key,"PUT",{headers:{"Content-Type":mime,"Content-Length":String(bytes.byteLength),"X-Amz-Content-Sha256":r2Digest(bytes)},body:Buffer.from(bytes)});
   const stored=await read(key,bytes.length);
   if(!stored||stored.mime!==mime||r2Digest(stored.bytes)!==r2Digest(bytes))throw new Error("R2 verification failed");
  }

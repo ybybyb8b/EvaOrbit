@@ -14,7 +14,7 @@ test("R2 day photos retain original, separate preview, old records remain valid 
  globalThis.fetch=async input=>{
   assert.ok(input instanceof Request);
   const key=new URL(input.url).pathname;
-  if(input.method==="PUT"){objects.set(key,{bytes:new Uint8Array(await input.arrayBuffer()),mime:input.headers.get("content-type")!});return new Response(null);}
+  if(input.method==="PUT"){const bytes=new Uint8Array(await input.arrayBuffer());if(input.headers.get("content-length")!==String(bytes.byteLength))return new Response(null,{status:411});assert.equal(input.headers.get("x-amz-content-sha256"),r2Digest(bytes));objects.set(key,{bytes,mime:input.headers.get("content-type")!});return new Response(null);}
   if(input.method==="DELETE"){objects.delete(key);return new Response(null);}
   const value=objects.get(key);if(!value)return new Response(null,{status:404});
   return new Response(input.method==="HEAD"?null:value.bytes,{headers:{"Content-Type":value.mime,"Content-Length":String(value.bytes.length)}});

@@ -110,3 +110,11 @@
 .formatHeading{font-size:17px;font-weight:650;line-height:1;letter-spacing:-.04em}
 
 .records .relationChoice{gap:12px;align-items:center;min-height:58px;text-align:left}.relationChoice>span{display:grid;gap:4px;min-width:0}.relationChoice strong{font-size:14px;font-weight:650;overflow-wrap:anywhere}.relationChoice small{color:var(--text-secondary);line-height:1.35;overflow-wrap:anywhere}.relationChoice>small{flex:none;text-align:right;font-variant-numeric:tabular-nums}
+
+/* Reading navigation uses the same quiet, equal-size icon targets. */
+.actions:has(.headerIcon){gap:2px}
+.actions .headerIcon{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;flex:none;padding:0;margin:0;border:0;border-radius:12px;background:transparent;box-shadow:none;color:var(--text-secondary);cursor:pointer}
+.actions .headerIcon svg{width:20px;height:20px;flex:none}
+.actions .headerIcon:hover,.actions .headerIcon[aria-expanded=true]{color:var(--text-primary)}
+.actions .headerIcon:active{transform:scale(.94)}
+.actions .headerIcon:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-3px}

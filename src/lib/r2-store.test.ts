@@ -26,7 +26,12 @@ test("verifies bytes and distinguishes absence from service error",async()=>{
  const transport:typeof fetch=async input=>{
   assert.ok(input instanceof Request);
   assert.ok(input.headers.get("authorization"));
-  if(input.method==="PUT"){stored=new Uint8Array(await input.arrayBuffer());return new Response(null,{status:200});}
+  if(input.method==="PUT"){
+   const body=new Uint8Array(await input.arrayBuffer());
+   if(input.headers.get("content-length")!==String(body.byteLength))return new Response(null,{status:411});
+   assert.equal(input.headers.get("x-amz-content-sha256"),r2Digest(body));
+   stored=body;return new Response(null,{status:200});
+  }
   if(!stored)return new Response(null,{status:404});
   return new Response(input.method==="HEAD"?null:stored,{headers:{"content-length":String(stored.length),"content-type":"image/jpeg"}});
  };
