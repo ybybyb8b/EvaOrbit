@@ -23,17 +23,20 @@ import {PageHeading} from "../../src/components/page-heading";
 import {TrainingLibraryManager} from "../../src/app/health/training-library";
 import {TrainingLogEditor} from "../../src/app/health/training-log-editor";
 import {TrainingPlanEditor} from "../../src/app/health/training-plan-editor";
-import {trainingTemplate} from "../../src/lib/training-plan";
+import {TrainingSection} from "../../src/app/health/training-section";
+import {trainingTemplate,videoCycleTemplate} from "../../src/lib/training-plan";
+const trial={...videoCycleTemplate(false),currentDayId:"video-cycle-c",version:24,updatedAt:""};
 const suggestions={teachers:["Anna"],courses:["Pull day"],exercises:["Dumbbell row"],presets:[],exercisePresets:[{name:"平板支撑",sets:3,target:"30 秒"},{name:"肩部热身",sets:2,target:"15 秒",phase:"warmup"},{name:"哑铃划船",sets:3,target:"单侧 · 10 次",phase:"training"}]};
 const history=[{id:71,course:"历史跟练",teacher:"历史教练",occurredAt:"2026-12-08T10:00:00Z",trainingType:"strength",durationMinutes:18,bodyParts:["核心"],trainingContent:"历史课程说明",sessionDetails:{exercises:[{id:"history-a",name:"历史侧撑",sets:3,target:"15 秒",phase:"warmup",completed:true,completedSets:3}],videos:[{url:"https://example.test/history",title:"历史视频",completed:true}]}}];
 function App(){
  const [view,setView]=useState(location.pathname==="/health"?"library":"");
  const close=()=>setView("");
  return <LocaleController localOnly><HealthDataProvider read={fetch} Link={props=><a {...props}/>}><main className="page" style={{padding:16}}>
- <div id="fixture-controls"><button type="button" onClick={()=>setView("library")}>打开训练库</button> <button type="button" onClick={()=>setView("log")}>临时训练</button> <button type="button" onClick={()=>setView("plan")}>查看计划</button> <button type="button" onClick={()=>setView("compact")}>预览动作卡</button></div>
+ <div id="fixture-controls"><button type="button" onClick={()=>setView("cycle")}>预览跟练循环</button><button type="button" onClick={()=>setView("library")}>打开训练库</button> <button type="button" onClick={()=>setView("log")}>临时训练</button> <button type="button" onClick={()=>setView("plan")}>查看计划</button> <button type="button" onClick={()=>setView("compact")}>预览动作卡</button></div>
  {view==="library"&&<div id="library-fixture"><PageHeading eyebrow="Health" title="训练库"/><TrainingLibraryManager suggestions={suggestions} history={history}/></div>}
  {view==="log"&&<TrainingLogEditor suggestions={suggestions} onClose={close} onSaved={()=>{}} initialDate="2026-12-09"/>}
  {view==="compact"&&<TrainingLogEditor compact suggestions={suggestions} onClose={close} onSaved={()=>{}} initialDate="2026-12-09"/>}
+ {view==="cycle"&&<TrainingSection initial={[]} initialRecent={[]} initialSuggestions={suggestions} initialPlan={trial} today="2026-12-09"/>}
  {view==="plan"&&<TrainingPlanEditor plan={{...trainingTemplate(),version:1,updatedAt:""}} suggestions={suggestions} onClose={close} onSaved={()=>{}}/>}
  </main></HealthDataProvider></LocaleController>;
 }
@@ -75,7 +78,7 @@ try {
  const videoTitle="30 分钟站立有氧跟练 · 全身训练、低冲击无跳跃";
  const fixtureVideo={id:804,kind:"course",name:videoTitle,course:{...rows[0].course,teacher:"Eleni Fit",regularTeacher:true,notes:"",exercises:[],bodyParts:["手臂"],videos:[{url:videoUrl,title:"Retired upstream title"}],videoEntry:true,sourceCoverImage:autoCover}};
  const metadataRequests=[];
- let lastLog,lastPlan, writes=0;
+ let lastLog,lastPlan,lastCompletion, writes=0;
  await page.route("**/api/**",async route=>{
    const req=route.request(),url=new URL(req.url()),method=req.method();
    const json=value=>route.fulfill({json:value});
@@ -94,8 +97,9 @@ try {
      if(method==="POST")rows.push(item);else rows[index]=item;
      return json(item);
    }
-   if(url.pathname==="/api/health/training"){lastLog=req.postDataJSON();return json({id:3});}
-   if(url.pathname==="/api/health/training/plan"){lastPlan=req.postDataJSON();return json({...lastPlan,version:2});}
+   if(url.pathname==="/api/health/training"){if(method==="GET")return json([]);lastLog=req.postDataJSON();return json({id:3});}
+   if(url.pathname==="/api/health/training/plan/complete"){lastCompletion=req.postDataJSON();return json({plan:{...lastPlan,currentDayId:"video-cycle-a",version:25}});}
+   if(url.pathname==="/api/health/training/plan"){if(method==="GET")return json(null);lastPlan=req.postDataJSON();return json({...lastPlan,version:2});}
    return route.fulfill({status:404,json:{error:"Fixture only"}});
  });
  await page.goto("http://127.0.0.1:"+port,{waitUntil:"domcontentloaded"});
@@ -130,10 +134,34 @@ try {
  assert.equal(await tabs.locator("button").count(),2);
  const managerTeacher=management.getByRole("combobox",{name:"老师",exact:true});
  assert.equal(await button("视频",tabs).getAttribute("aria-pressed"),"true");
- const video=button(/30 分钟站立有氧跟练/,management);
+ const video=management.getByRole("link",{name:/30 分钟站立有氧跟练/});
+ const videoEdit=button(/编辑 30 分钟站立有氧跟练/,management);
+ assert.equal(await video.getAttribute("href"),videoUrl);
+ assert.equal(await video.getAttribute("target"),"_blank");
+ await context.route(videoUrl,route=>route.fulfill({contentType:"text/html",body:"<title>Video destination</title>"}));
+ const [videoPage]=await Promise.all([page.waitForEvent("popup"),video.click()]);
+ await videoPage.waitForURL(videoUrl);
+ assert.equal(await videoPage.title(),"Video destination");
+ await videoPage.close();
+ assert.equal(await dialog.count(),0);
+ assert.equal(await videoEdit.evaluate(node=>getComputedStyle(node).opacity),"0");
+ const pointer={pointerType:"touch",pointerId:8,isPrimary:true,button:0,clientX:60,clientY:250};
+ await video.dispatchEvent("pointerdown",pointer);
+ await video.dispatchEvent("pointermove",{...pointer,clientY:300});
+ await page.waitForTimeout(550);
+ assert.equal(await dialog.count(),0,"A scroll gesture cannot open the editor");
+ const pagesBefore=context.pages().length;
+ await video.dispatchEvent("pointerdown",pointer);
+ await waitForSheet();
+ await video.dispatchEvent("pointerup",pointer);
+ await video.dispatchEvent("click",{detail:1});
+ assert.equal(context.pages().length,pagesBefore,"A long press cannot also open the video");
+ await page.keyboard.press("Escape");
+ await dialog.waitFor({state:"detached"});
+
  await video.locator("img").waitFor();
  await page.waitForFunction(()=>[...document.images].some(img=>img.naturalWidth>0&&img.src.startsWith("data:image/webp;")));
- const fallback=button(/跟练视频/,management);
+ const fallback=management.getByRole("link",{name:/跟练视频/});
  await fallback.waitFor();
  assert.equal(await fallback.locator("img").count(),0);
  for(const theme of ["vintage","spectrum"])for(const mode of ["light","dark"])for(const width of [320,402]){
@@ -176,7 +204,7 @@ try {
  await managerTeacher.selectOption("*");
  await video.waitFor();
  assert.deepEqual(metadataRequests,[]);
- await video.click();
+ await videoEdit.press("Enter");
  const coverDialog=page.getByRole("dialog");
  const linkInput=coverDialog.locator('input[type="url"]');
  assert.equal(await linkInput.inputValue(),videoUrl);
@@ -196,13 +224,13 @@ try {
  await video.locator('img[src^="data:image/jpeg"]').waitFor();
  assert.match(rows.find(item=>item.id===fixtureVideo.id).course.coverImage,/^data:image\/jpeg;base64,/);
  assert.deepEqual(rows.find(item=>item.id===fixtureVideo.id).course.bodyParts,["手臂","核心"]);
- await video.click();
+ await videoEdit.press("Enter");
  await button("移除自定义封面",coverDialog).click();
  await button("保存模板").click();
  await coverDialog.waitFor({state:"detached"});
  await video.locator('img[src^="data:image/webp"]').waitFor();
  assert.deepEqual(metadataRequests,[]);
- await video.click();
+ await videoEdit.press("Enter");
  await linkInput.fill(changedVideoUrl);
  await coverField.locator('img[src^="data:image/webp"]').waitFor();
  await button("保存模板").click();
@@ -210,7 +238,7 @@ try {
  assert.equal(rows.find(item=>item.id===fixtureVideo.id).course.videos[0].url,changedVideoUrl);
  assert.equal(rows.find(item=>item.id===fixtureVideo.id).course.sourceCoverImage,autoCover);
  assert.deepEqual(metadataRequests,[{link:changedVideoUrl,skipTitle:true}]);
- await video.click();
+ await videoEdit.press("Enter");
  await dismiss();
  assert.deepEqual(metadataRequests,[{link:changedVideoUrl,skipTitle:true}]);
  await button("新增视频",management).click();
@@ -218,7 +246,7 @@ try {
  await coverField.locator('img[src^="data:image/webp"]').waitFor();
  await button("保存模板").click();
  await coverDialog.waitFor({state:"detached"});
- await button(/新视频自动标题/,management).locator('img[src^="data:image/webp"]').waitFor();
+ await management.getByRole("link",{name:/新视频自动标题/}).locator('img[src^="data:image/webp"]').waitFor();
  const addedIndex=rows.findIndex(item=>item.name==="新视频自动标题");
  assert.equal(rows[addedIndex].course.sourceCoverImage,autoCover);
  assert.deepEqual(metadataRequests,[{link:changedVideoUrl,skipTitle:true},{link:addedVideoUrl,skipTitle:false}]);
@@ -512,7 +540,7 @@ try {
 
  rows.splice(rows.findIndex(row=>row.id===901),1);
  await button("打开训练库").click(); await button("视频",management).click();
- await management.getByText("跟练视频",{exact:true}).click();
+ await button("编辑 跟练视频",management).press("Enter");
  await button("保存模板").click(); await dialog.waitFor({state:"detached"});
  const manageTeachers=button("管理老师",management);
  const teacherFilters=managerTeacher;
@@ -521,7 +549,7 @@ try {
  for(const theme of ["vintage","spectrum"])for(const mode of ["light","dark"])for(const width of [320,402]) {
    await page.setViewportSize({width,height:874});
    await page.locator("html").evaluate((node,[theme,mode])=>{node.dataset.designTheme=theme;node.dataset.mode=mode;},[theme,mode]);
-   const tags=await teacherFilters.boundingBox(),icon=await manageTeachers.boundingBox(),first=await videoRows.locator("button").first().boundingBox();
+   const tags=await teacherFilters.boundingBox(),icon=await manageTeachers.boundingBox(),first=await videoRows.getByRole("link").first().boundingBox();
    assert(Math.abs(tags.y+tags.height/2-icon.y-icon.height/2)<1,"teacher tags and management icon share a centerline");
    assert(icon.x>=tags.x+tags.width+7&&icon.width>=44&&icon.height>=44,"fixed management target neither overlaps nor shrinks");
    assert(Math.abs(first.y-icon.y-icon.height-8)<1,"first video has an 8 px gap below the toolbar");
@@ -661,7 +689,7 @@ try {
  assert.equal(rows.filter(row=>row.course?.teacher==="安娜教练"&&row.course.videoEntry).length,2);
  assert.equal(rows.find(row=>row.name==="安娜教练"&&row.course.teacherEntry)?.course.regularTeacher,false);
  assert.equal(rows.find(row=>row.id===1).course.teacher,"Anna","Legacy template stays untouched");
- await management.getByText("另一支跟练",{exact:true}).click();
+ await button("编辑 另一支跟练",management).press("Enter");
  await waitForSheet();
  const removeTemplate=button("删除模板",dialog);
  for(const mode of ['light','dark']) {
@@ -708,11 +736,76 @@ try {
  assert.equal(bookmarkVideo.course.sourceCoverImage,autoCover);
  assert.equal(bookmarkVideo.course.videos[0].title,undefined);
  await page.reload();
- await management.getByText("My workout name",{exact:true}).click();
+ await button("编辑 My workout name",management).press("Enter");
  await waitForSheet();
  await dialog.locator('img[src^="data:image/webp;base64,"]').waitFor();
  assert.equal(bookmarkCoverCalls,1,"Already stored, do not re-fetch when editing");
  assert.equal(metadataRequests.length,metadataBefore);
+ await dismiss();
+ await page.setViewportSize({width:320,height:874});
+ await button("查看计划").click();
+ await button("套用三练视频计划",dialog).click();
+ await dialog.getByText("3 个训练日",{exact:true}).waitFor();
+ assert.notEqual(lastPlan.currentDayId,"video-cycle-a","template only stages a draft");
+ await button("保存计划",dialog).click();
+ await dialog.waitFor({state:"detached"});
+ assert.equal(lastPlan.days.length,3);
+ assert.equal(lastPlan.days[2].shortVersion.videos.length,1);
+ await button("预览跟练循环").click();
+ const cycle=page.getByRole("article",{name:"训练循环"});
+ await button("Day 2",cycle).click();
+ await cycle.getByRole("link",{name:/33 分钟低冲击有氧/}).waitFor();
+ assert.match(await cycle.getByRole("link",{name:/33 分钟低冲击有氧/}).getAttribute("href"),/BV1PeLm6JEFw/);
+ await cycle.getByText(/每周先排 30 分钟/).waitFor();
+ await button("轻量",cycle).click();
+ assert.match(await cycle.getByRole("link",{name:/无跳跃有氧拳击/}).getAttribute("href"),/BV1M64y117Mw/);
+ assert.equal(await cycle.getByRole("button",{name:"Day 3",exact:true}).getAttribute("aria-current"),"step");
+ assert.equal(lastCompletion,undefined);
+ await button("Day 3",cycle).click();
+ for(const theme of ["vintage","spectrum"]) for(const mode of ["light","dark"]) {
+   for(const width of [320,402]) {
+     await page.setViewportSize({width,height:874});
+     await page.locator("html").evaluate((node,[theme,mode])=>{node.dataset.designTheme=theme;node.dataset.mode=mode;},[theme,mode]);
+     await cycle.getByRole("link",{name:/12 分钟侧臀/}).waitFor();
+     assert(await cycle.evaluate(n=>n.scrollWidth<=n.clientWidth+1),"Cycle must not overflow "+theme+" "+mode+" "+width);
+   }
+ }
+ await cycle.getByRole("link",{name:/12 分钟侧臀/}).waitFor();
+ await button("轻量",cycle).click();
+ assert.equal(await cycle.getByRole("link",{name:/12 分钟侧臀/}).count(),1);
+ assert.equal(await cycle.getByRole("link",{name:/10 分钟臀腹/}).count(),0);
+ assert.equal(await cycle.getByRole("button",{name:"Day 3",exact:true}).getAttribute("aria-current"),"step");
+ await button("开始计时",cycle).click(); await button("重置计时",cycle).waitFor();
+ await button("完成本练",cycle).click();
+ assert.equal(await dialog.getByRole("spinbutton",{name:/时长/}).inputValue(),"");
+ const actual=dialog.getByRole("spinbutton",{name:/时长/});
+ await actual.fill("13");
+ await dialog.getByRole("checkbox",{name:"完成死虫式",exact:true}).uncheck();
+ assert.equal(lastCompletion,undefined);
+ await button("完成并记录",dialog).click();
+ await dialog.waitFor({state:"detached"});
+ assert.equal(lastCompletion.dayId,"video-cycle-c");
+ assert.equal(lastCompletion.log.durationMinutes,13);
+ assert.equal(lastCompletion.log.sessionDetails.videos.length,1);
+ assert.equal(lastCompletion.log.sessionDetails.exercises[0].completed,false);
+ assert.equal(await cycle.getByRole("button",{name:"Day 1",exact:true}).getAttribute("aria-current"),"step");
+ await cycle.getByRole("link",{name:/背部＋手臂/}).waitFor();
+ await button("轻量",cycle).click();
+ await cycle.getByRole("link",{name:/22 分钟哑铃手臂/}).waitFor();
+ await page.clock.install();
+ await button("开始计时",cycle).click();
+ await cycle.getByText("左侧",{exact:true}).waitFor();
+ await page.clock.fastForward(45100);
+ await cycle.getByText("换边",{exact:true}).waitFor();
+ await page.clock.fastForward(15000);
+ await cycle.getByText("右侧",{exact:true}).waitFor();
+ await page.clock.fastForward(45000);
+ await cycle.getByText("休息",{exact:true}).waitFor();
+ await page.clock.fastForward(135000);
+ await cycle.getByText("再来一轮",{exact:true}).waitFor();
+ await button("常规",cycle).click();
+ await cycle.getByText("跪姿俯卧撑",{exact:true}).waitFor();
+ assert.equal(await cycle.getByText("站姿单臂划船",{exact:true}).count(),0);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({pass:true,historyImport:true,search:true,temporaryTraining:true,plannedDay:true,copyIsolation:true,batchAcrossSearch:true,replacedCourses:true,videoShareAndBlank:true,zeroSilentType:true,output}));
 } catch(error) {

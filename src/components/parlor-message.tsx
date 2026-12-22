@@ -48,7 +48,7 @@ export function ParlorFailedReply({error,interrupted,avatar,onRetry,onDelete,onS
         <button type="button" className={`text-button ${styles.failureMore}`} aria-label={moreLabel} aria-expanded={menuOpen} aria-controls={menuOpen?menuId:undefined} disabled={disabled} onClick={()=>setMenuOpen(open=>!open)}><Icon name="more"/></button>
         {menuOpen&&<SelectDropdown anchor={menuAnchor} id={menuId} label={moreLabel} onClose={closeMenu} minWidth={138}>
           {needsSettings&&onRetry&&<button type="button" className={styles.failureMenuItem} disabled={disabled} onClick={()=>{closeMenu();onRetry();}}><Refresh weight="Outline" aria-hidden="true"/>{retryLabel}</button>}
-          <button type="button" className={`${styles.failureMenuItem} ${styles.failureDelete}`} disabled={disabled} onClick={()=>{closeMenu();onDelete();}}><Icon name="trash"/>{t("Delete message","删除消息")}</button>
+          <button type="button" className={`${styles.failureMenuItem} ${styles.failureDelete}`} disabled={disabled} onClick={()=>{closeMenu();onDelete();}} data-delete="menu"><Icon name="trash"/>{t("Delete message","删除消息")}</button>
         </SelectDropdown>}
       </div>}
     </div>

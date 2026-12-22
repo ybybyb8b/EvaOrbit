@@ -21,6 +21,10 @@ test("Chronicle snapshot preserves date/source/Markdown and refuses invalid/acco
   const response=readChronicleSnapshot(dated,`/api/chronicle?q=${query}&limit=100`);
   assert.deepEqual((await response.json()).map(item=>item.id),ids);
  }
+ const sameDay={...value,items:[{...entry,id:1,title:"two words"},{...entry,id:2,title:"two words"}]};
+ const page=readChronicleSnapshot(sameDay,"/api/chronicle?q=two+words&limit=51&before="+entry.date+"%3A2");
+ assert.deepEqual((await page.json()).map(row=>row.id),[1]);
+ assert.throws(()=>readChronicleSnapshot(value,"/api/chronicle?q=&limit=51&before=2026-02-30%3A1"));
  assert.equal(readChronicleSnapshot(value,"/api/chronicle/2").status,404);
  for(const method of ["POST","PATCH","PUT","DELETE"])assert.throws(()=>readChronicleSnapshot(value,"/api/chronicle",{method}));
  for(const url of ["https://evil.invalid/api/chronicle","/api/chronicle/../session","/api/chronicle?limit=500","/api/chronicle/1?q=x&limit=100"])assert.throws(()=>readChronicleSnapshot(value,url));
@@ -38,6 +42,9 @@ test("Actual Chronicle service list/detail reads cannot write any business table
    for(const {name} of db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all())for(const op of ['INSERT','UPDATE','DELETE'])db.exec('CREATE TRIGGER "chronicle_no_'+op+'_'+name+'" BEFORE '+op+' ON "'+name+'" BEGIN SELECT RAISE(ABORT,\'Readonly wrote business data\'); END;');
    assert.deepEqual(await listChronicle({limit:100}),[later,other,entry]);assert.deepEqual(await getChronicleEntry(entry.id),entry);
    assert.deepEqual(await listChronicle({query:'2026-10-20',limit:1}),[entry]);
+   assert.deepEqual(await listChronicle({query:'2026-10',before:other}),[entry]);
+   assert.deepEqual(await listChronicle({before:{date:other.date,id:other.id+1},limit:1}),[other]);
+   assert.deepEqual(await listChronicle({before:entry}),[]);
    assert.deepEqual(await listChronicle({query:'2026-10'}),[other,entry]);
    assert.deepEqual(await listChronicle({query:'Untouched',limit:100}),[entry]);db.close();
   `],{encoding:"utf8",env:{...process.env,EVAORBIT_DATA_BACKEND:"sqlite",EVAORBIT_SQLITE_PATH:path.join(directory,"fixture.db"),VERCEL:""}});

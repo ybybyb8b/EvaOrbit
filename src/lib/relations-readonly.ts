@@ -61,6 +61,8 @@ export function validateRelationsSnapshot(value:RelationsReadonlySnapshot,accoun
 
 export function readRelationsSnapshot(value:RelationsReadonlySnapshot,path:string,init?:RequestInit){
   if(init?.method&&init.method!=="GET")throw new Error("Relations read-only adapter refused a write");
+  const event=/^\/api\/relations\/events\/([1-9][0-9]*)$/.exec(path);
+  if(event){const row=value.details.flatMap(detail=>detail.events).find(item=>item.id===Number(event[1]));return new Response(JSON.stringify(row??{error:"Exchange not downloaded"}),{status:row?200:404,headers:{"Content-Type":"application/json"}});}
   const match=/^\/api\/relations\/people(?:\/([1-9][0-9]*)(\/notes)?)?$/.exec(path);
   if(!match)throw new Error("Relations read-only path refused");
   const detail=value.details.find(row=>row.person.id===Number(match[1]));

@@ -11,7 +11,7 @@ import { ToastNotice } from "@/components/action-toast";
 import {MediaLink as Link,useMediaData} from "@/components/media-data-context";
 import {useFormPreview,FormPreviewNotice} from "@/components/form-preview";
 import {MediaFields,emptyMediaDraft as emptyDraft,type MediaDraft,mediaTypes,mediaStatuses,mediaRatings} from "@/components/media-fields";
-import { FormEvent, useCallback, useEffect, useMemo, useState, useRef, useId } from "react";
+import { FormEvent, useCallback, useEffect, useEffectEvent, useMemo, useState, useRef, useId } from "react";
 import { FormSheet } from "@/components/form-sheet";
 import { Icon } from "@/components/icons";
 import { MediaCover } from "@/components/media-cover";
@@ -67,7 +67,6 @@ export function MediaView({initial,initialSeries,defaultSeries}:{initial:MediaLi
   useEffect(()=>{if(!showFilters)return;const close=()=>filterPanel.current?.hidePopover();window.addEventListener("resize",close);window.addEventListener("scroll",close);return()=>{window.removeEventListener("resize",close);window.removeEventListener("scroll",close);};},[showFilters]);
   const {language}=useLocale();
   const request=useRef<AbortController|null>(null);
-  useEffect(()=>()=>request.current?.abort(),[]);
   const[series,setSeries]=useServerDataState(initialSeries),[query,setQuery]=useRememberedState(`MediaView:${defaultSeries?.id??"all"}:query`, "");
   const[mediaType,setMediaType]=useRememberedState<""|MediaType>(`MediaView:${defaultSeries?.id??"all"}:mediaType`, ""),[status,setStatus]=useRememberedState<""|MediaStatus>(`MediaView:${defaultSeries?.id??"all"}:status`, "");
   const[rating,setRating]=useRememberedState<""|MediaRating>(`MediaView:${defaultSeries?.id??"all"}:rating`, "");
@@ -82,9 +81,58 @@ export function MediaView({initial,initialSeries,defaultSeries}:{initial:MediaLi
   const seriesType=initial.find(item=>["tv","anime"].includes(item.mediaType))?.mediaType??initial[0]?.mediaType??"tv";
   const addLabel=defaultSeries&&["tv","anime"].includes(seriesType)?"Add season":"Add media";
 
-  const load=useCallback(async(offset=0)=>{request.current?.abort();const controller=new AbortController();request.current=controller;setLoading(true);const params=new URLSearchParams({limit:"200"});if(offset)params.set("offset",String(offset));if(defaultSeries)params.set("seriesId",String(defaultSeries.id));if(query.trim())params.set("q",query.trim());if(mediaType)params.set("mediaType",mediaType);if(status)params.set("status",status);if(rating)params.set("rating",rating);if(favoriteOnly)params.set("favorite","true");if(rewatchedOnly)params.set("rewatched","true");try{const response=await read(`/api/media?${params}`,{cache:"no-store",signal:controller.signal});if(!response.ok){setError(await responseError(response,"Could not load media."));return;}const next=await response.json() as MediaListItem[];setHasMore(next.length===200);setItems(current=>offset?[...current,...next.filter(item=>!current.some(row=>row.id===item.id))]:next);setError("");}catch{if(!controller.signal.aborted)setError("Could not load media.");}finally{if(request.current===controller)setLoading(false);}},[read,setItems,defaultSeries,favoriteOnly,mediaType,query,rating,rewatchedOnly,status]);
-  useDataRefresh("/media", () => load());
-  useEffect(()=>{const timer=window.setTimeout(()=>void load(),140);return()=>window.clearTimeout(timer);},[load]);
+  const [depth, rememberDepth] = useRememberedState(`MediaView:${defaultSeries?.id??"all"}:depth`, "");
+  const filters = JSON.stringify([query.trim(),mediaType,status,rating,favoriteOnly,rewatchedOnly]);
+  const load = useCallback(async (offset=0, restore=0) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    const params = new URLSearchParams({limit:"200"});
+    if (defaultSeries) params.set("seriesId",String(defaultSeries.id));
+    if (query.trim()) params.set("q",query.trim());
+    if (mediaType) params.set("mediaType",mediaType);
+    if (status) params.set("status",status);
+    if (rating) params.set("rating",rating);
+    if (favoriteOnly) params.set("favorite","true");
+    if (rewatchedOnly) params.set("rewatched","true");
+    try {
+      let start = offset;
+      do {
+        if (start) params.set("offset",String(start));
+        const response = await read(`/api/media?${params}`,{cache:"no-store",signal:controller.signal});
+        if (!response.ok) throw new Error(await responseError(response,"Could not load media."));
+        const page = await response.json() as MediaListItem[];
+        if (controller.signal.aborted) return;
+        const append = start > 0;
+        setItems(current => {
+          if (!append) return page;
+          const seen = new Set(current.map(item=>item.id));
+          return [...current,...page.filter(item=>!seen.has(item.id))];
+        });
+        setHasMore(page.length === 200);
+        setError("");
+        start += page.length;
+        if (page.length < 200) break;
+      } while (start < restore);
+      rememberDepth(start > 200 ? start + ":" + filters : "");
+    } catch (reason) {
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Could not load media.");
+    } finally {
+      if (request.current === controller) setLoading(false);
+    }
+  },[read,setItems,defaultSeries,favoriteOnly,mediaType,query,rating,rewatchedOnly,status,filters,rememberDepth]);
+  // Only recover pages already opened for the same search, never the records themselves.
+  const restoreList = useEffectEvent(() => {
+    const count = Number(depth.split(":",1)[0]);
+    const matching = Number.isSafeInteger(count) && count > 200 && depth === count + ":" + filters;
+    void load(0,matching ? count : 0);
+  });
+  useDataRefresh("/media", () => load(0,items.length));
+  useEffect(()=>{
+    const timer = window.setTimeout(restoreList,140);
+    return () => { window.clearTimeout(timer); request.current?.abort(); };
+  },[load]);
   const filterCount=Number(Boolean(status))+Number(Boolean(rating))+Number(favoriteOnly)+Number(rewatchedOnly);
   const collection=useMemo(()=>!defaultSeries&&!filtered?groupMediaCollection(items,series):(defaultSeries?[...items].sort((a,b)=>(a.seasonNumber??9999)-(b.seasonNumber??9999)||a.id-b.id):items).map(item=>({kind:"item" as const,item})),[items,series,defaultSeries,filtered]);
 

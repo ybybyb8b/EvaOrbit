@@ -55,7 +55,7 @@ export function OnlineBusinessProvider({account,platform,children}:{account:Loca
       if(!alive)throw new Error("Account changed. Reopen the form.");
       const response=await platform.businessRequest(account,path,init);
       if(!alive)throw new Error("Account changed. Check the cloud before submitting again.");
-      if(response.ok&&(init?.method??"GET").toUpperCase()!=="GET"){
+      if(response.ok&&(init?.method??"GET").toUpperCase()!=="GET"&&!((path.startsWith("/api/journal?")||path.includes("/memories?"))&&(path.includes("photo=1")||path.includes("music=1")))){
         const domain=path.split("/")[2];
         clearClientJsonCache();
         const resource=domain==="food"||domain==="drinks"?"food":domain==="project-items"?"projects":domain==="nutrition"||domain==="preferences"?"health":domain;

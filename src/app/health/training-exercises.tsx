@@ -100,7 +100,7 @@ export function TrainingExercises({items,onChange,suggestions=[],suggestionActio
           {item.image && <img className={editor.thumb} src={item.image} alt="" />}
           <strong>{item.name}</strong>{moveAction}
         </div> : <div className="field">{flat?<div className={editor.nameLabel}><span>{t("Exercise name","动作名称")}</span>{moveAction}</div>:<span>{t("Exercise name","动作名称")}</span>}<SuggestedInput suggestionLabel={t(`Exercise ${index+1}`,`动作 ${index+1}`)} value={item.name} maxLength={120} required showClearButton={false} suggestions={suggestions} suggestionActions={suggestionActions} onValueChange={name=>update(item.id,{name,...(name!==item.name?{libraryId:undefined,image:undefined}:{})})}/></div>}
-        <div className={editor.tools}><button type="button" className="icon-button subtle" data-form-change aria-label={t(`Remove exercise ${index+1}`,`删除动作 ${index+1}`)} onClick={()=>onChange(items.filter(exercise=>exercise.id!==item.id))}><Icon name="trash"/></button></div>
+        <div className={editor.tools}><button type="button" className="icon-button subtle" data-form-change aria-label={t(`Remove exercise ${index+1}`,`删除动作 ${index+1}`)} onClick={()=>onChange(items.filter(exercise=>exercise.id!==item.id))} data-delete="icon"><Icon name="trash"/></button></div>
       </div>
       {!libraryOnly && item.image && <img className={editor.thumb} src={item.image} alt={t("Exercise reference","动作参考图")} />}
       {lastVisible&&<div className={editor.reuseLine}><small title={lastText}>{t("Last time","上次")} {lastText}</small>{Object.keys(patch).length>0&&<button type="button" className="text-button" data-form-change onClick={()=>update(item.id,patch)}>{t("Reuse","沿用")}</button>}</div>}

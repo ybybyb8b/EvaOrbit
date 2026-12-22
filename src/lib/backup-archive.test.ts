@@ -77,3 +77,21 @@ test("archive v2 preserves orphan managed files, nested attachments and exact St
   const unsafe=generateBackupArchive(backup,async()=>png,undefined,undefined,{files:[{...files[0],objectPath:"../other/private.zip"}],read:async()=>attachment});await assert.rejects(async()=>{for await(const chunk of unsafe)void chunk;},/Storage object/);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test("R2 Days archive requires associated original and thumbnail and restores both",async()=>{
+ const dir=await fs.mkdtemp(path.join(tmpdir(),"eo-backup-r2-"));
+ try{
+  const {r2Digest}=await import("./r2-store.ts"),{collectDayAssetFiles}=await import("./day-r2-ref.ts");
+  const backup=fixture(),asset="r2-day:"+r2Digest(png)+".png";
+  backup.resources.important_dates[0].background_image=asset;
+  backup.resources.day_memories=[{id:8,payload:{photos:[{image:asset,taken:null}]}}];
+  const refs=collectDayAssetFiles(backup.resources),chunks:Uint8Array[]=[];
+  for await(const chunk of generateBackupArchive(backup,async()=>png,undefined,undefined,{files:refs,read:async()=>png}))chunks.push(chunk);
+  const archive=Buffer.concat(chunks),filename=path.join(dir,"r2.zip");await fs.writeFile(filename,archive);
+  const result=await readBackupArchive(filename,path.join(dir,"unpack"));await verifyBusinessArchive(new Blob([archive]).stream());
+  assert.equal(result.manifest.storedFiles?.length,2);
+  installBackupAssets(result.manifest,path.join(dir,"unpack"),path.join(dir,"restore"));
+  assert.deepEqual(await fs.readFile(path.join(dir,"restore","storage","r2-days",refs[0].objectPath)),png);
+  await assert.rejects(async()=>{for await(const chunk of generateBackupArchive(backup,async()=>png,undefined,undefined,{files:refs.slice(1),read:async()=>png}))void chunk;},/incomplete/);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

@@ -195,3 +195,28 @@
   .toolbar select { max-width: 7rem; }
   .count { font-size: .75rem; }
 }
+
+.archiveSearch:global(.search-box) { padding-inline-end: 2px; gap: 6px; }
+@media (min-width: 960px) {
+  .archiveSearch:global(.search-box) > input { font-size: 14px; }
+}
+.archiveSearch > input::placeholder { color: var(--text-secondary); opacity: 1; }
+.archiveSearch > button { display: grid; place-items: center; width: 38px; height: 44px; margin-inline-end: -6px; }
+.monthPicker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--form-control-radius);
+  color: var(--text-secondary);
+  overflow: hidden;
+}
+.monthPicker:focus-within { background: rgb(var(--accent-rgb) / .12); color: var(--text); }
+.archiveSearch:global(.search-box):has(.monthPicker:focus-within) { box-shadow: none; }
+.monthPicker:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.archiveSearch .monthPicker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.monthPicker input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.loadMore { display: flex; justify-content: center; margin-top: 16px; }
+.loadMore button { min-height: 44px; }

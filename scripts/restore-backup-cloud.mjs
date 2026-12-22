@@ -1,3 +1,4 @@
+import {r2Config,createR2Store,ownedR2Key,r2ImageMime} from "../src/lib/r2-store.ts";
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import {describeBusinessAsset} from '../src/lib/business-assets.ts';
 const [file,targetId,accountId]=process.argv.slice(2);
 if(!file||!targetId||!accountId)throw new Error('Usage: node scripts/restore-backup-cloud.mjs backup.eobak ISOLATED_TARGET_UUID TARGET_ACCOUNT_UUID [--apply] [--remap-account]');
 const stage=fs.mkdtempSync(path.join(os.tmpdir(),'eo-cloud-restore-'));
-let sql,storage,committed=false;const uploaded=[];
+let sql,storage,restoreR2,committed=false;const uploaded=[],uploadedR2=[];
 try{
  let password=await backupPassword();const inspected=await inspectEncryptedBackup(file,password,stage);password='';
  if(!process.argv.includes('--apply')){
@@ -31,6 +32,10 @@ try{
   storage=createClient(storageOrigin,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:remoteMarker,error:markerError}=await storage.from('eo_backup_restore_target').select('target_id,storage_origin,integrations_disabled').eq('singleton',true).single();
   if(markerError||remoteMarker?.target_id!==targetId||remoteMarker?.storage_origin!==storageOrigin||remoteMarker?.integrations_disabled!==true)throw new Error('Supabase API/Storage target does not share the isolated database marker');
+  if((inspected.manifest.storedFiles??[]).some(ref=>ref.bucket==="r2-days")){
+    const config=r2Config({R2_ENDPOINT:process.env.EVAORBIT_RESTORE_R2_ENDPOINT,R2_BUCKET:process.env.EVAORBIT_RESTORE_R2_BUCKET,R2_ACCESS_KEY_ID:process.env.EVAORBIT_RESTORE_R2_ACCESS_KEY_ID,R2_SECRET_ACCESS_KEY:process.env.EVAORBIT_RESTORE_R2_SECRET_ACCESS_KEY});
+    if(!config||config.bucket!=="eo-restore-"+targetId.toLowerCase())throw new Error("Create the separately scoped eo-restore-<targetId> bucket and set isolated R2 restore credentials");restoreR2=createR2Store(config);
+   }
   const report=await sql.begin(async transaction=>{
    const query=async(text,parameters=[])=>({rows:await transaction.unsafe(text,parameters)});
    // A transaction-wide advisory lock prevents two restores into the same marked target.
@@ -44,18 +49,20 @@ try{
    }
    for(const ref of inspected.manifest.storedFiles??[]){
     const name=`${accountId}/${ref.objectPath}`,bytes=fs.readFileSync(path.join(stage,'business',ref.path));
+    if(ref.bucket==="r2-days"){if(!restoreR2||!r2ImageMime(ref.mime)||await restoreR2.head(ownedR2Key(accountId,ref.objectPath)))throw new Error("R2 restore refused; cannot overwrite an existing object");const key=ownedR2Key(accountId,ref.objectPath);uploadedR2.push(key);await restoreR2.putVerified(key,bytes,ref.mime);continue;}
     const {error}=await storage.storage.from(ref.bucket).upload(name,bytes,{contentType:ref.mime,upsert:false});if(error)throw new Error('Storage object restore refused');uploaded.push({bucket:ref.bucket,name});
     const {data:check,error:readError}=await storage.storage.from(ref.bucket).download(name);if(readError||!check||!Buffer.from(await check.arrayBuffer()).equals(bytes))throw new Error('Storage object read-back verification failed');
    }
    return result;
   });
   committed=true;
-  console.log(JSON.stringify({...report,imagesVerified:uploaded.length,integrationsEnabled:false},null,2));
+  console.log(JSON.stringify({...report,imagesVerified:uploaded.length+uploadedR2.length,integrationsEnabled:false},null,2));
  }
 }catch(error){
  // Never delete pre-existing objects. A process crash can leave only new orphan uploads;
  // the operator must clean these in the isolated project before retrying.
  const remaining=[];
+ if(!committed&&restoreR2)for(const key of uploadedR2){try{await restoreR2.remove(key);}catch{remaining.push({bucket:"isolated R2",name:key});}}
  if(!committed&&storage)for(const file of uploaded){try{const {error:removed}=await storage.storage.from(file.bucket).remove([file.name]);if(removed)remaining.push(file);}catch{remaining.push(file);}}
  console.error('Cloud restore refused: '+error.message);if(remaining.length)console.error('New uploads requiring isolated-target cleanup: '+JSON.stringify(remaining));process.exitCode=1;
 }finally{await sql?.end();fs.rmSync(stage,{recursive:true,force:true,maxRetries:5,retryDelay:50});}

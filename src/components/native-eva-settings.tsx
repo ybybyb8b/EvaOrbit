@@ -112,7 +112,7 @@ export function NativeEvaSettings({accountId,onSaved}:{accountId:string;onSaved?
             {model.priceEstimateLimited&&<p className={styles.catalogSummary}>{t("Conditional or extra charges apply; total cost stays unknown.","包含条件或额外计费，总费用保持未知。")}</p>}
             {([['inputPrice',t("Input","输入")],['outputPrice',t("Output","输出")],['cachedInputPrice',t("Cached input","缓存输入")]] as const).map(([field,label])=><label className="field" key={field}><span>{label}</span><input type="number" min={0} max={1000000} step="any" placeholder={t("Unknown","未知")} value={model[field]??""} onChange={e=>modelField(index,{[field]:e.target.value===""?undefined:Number(e.target.value)})}/></label>)}
           </Disclosure>
-          {draft.models.length>1&&<button className="text-button" type="button" onClick={()=>setDraft({...draft,models:draft.models.filter((_,i)=>i!==index)})}>{t("Remove model","移除模型")}</button>}
+          {draft.models.length>1&&<button className="text-button" type="button" onClick={()=>setDraft({...draft,models:draft.models.filter((_,i)=>i!==index)})} data-delete="inline">{t("Remove model","移除模型")}</button>}
         </div>)}
         <button type="button" className="text-button" disabled={draft.models.length>=50} onClick={()=>setDraft({...draft,models:[...draft.models,blankModel()]})}>{t("Add model","添加模型")}</button>
         <label className="field"><span>{t("Price currency","价格币种")}</span><input pattern="[A-Z]{3}" required maxLength={3} value={draft.currency} onChange={e=>{setDraft({...draft,currency:e.target.value.toUpperCase(),models:draft.models.map(clearModelPrices)});setCatalogNotice(t("Currency changed. Enter prices again or reselect models from the directory.","币种已改变，请重新填写价格或从清单选择模型。"));}}/></label>
@@ -120,7 +120,7 @@ export function NativeEvaSettings({accountId,onSaved}:{accountId:string;onSaved?
         {existing&&<button className="text-button" type="button" onClick={async()=>{
           if(!window.confirm(t("Delete this provider and its local Key? Chat history is kept.","删除此服务商及其本机密钥？聊天历史会保留。")))return;
           setBusy(true);try{await evaCall(accountId,"ai.deleteProvider",{providerId:draft.id});await load();select();window.dispatchEvent(new CustomEvent(nativeEvaEvent,{detail:{accountId,eventType:"configuration"}}));}catch(reason){setError(reason instanceof Error?reason.message:String(reason));}finally{setBusy(false);}
-        }}>{t("Delete provider","删除服务商")}</button>}
+        }} data-delete="inline">{t("Delete provider","删除服务商")}</button>}
       </fieldset>
     </form>
     </section>}

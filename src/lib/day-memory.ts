@@ -1,7 +1,7 @@
 import {calendarDayDifference} from "./important-dates.ts";
 
 export const photoTrial = {count:3, edge:1600, targetBytes:250*1024};
-export type DayPhoto = {image:string; taken:string|null};
+export type DayPhoto = {image:string; taken:string|null; asset?:string};
 export type DayMemorySource = {id:number;excerpt:string;passages?:string[]};
 export const maxMemoryPassages=24;
 export type DayMemoryInput = {

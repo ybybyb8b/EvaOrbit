@@ -1,14 +1,13 @@
-import type { Ref } from "react";
 import { Icon } from "@/components/icons";
 import { importantDateBirthdayDates,importantDateDisplay,importantDateDateLabel,importantDateStats,type ImportantDate,type ImportantDateInput } from "@/lib/important-dates";
 import { DateBackground } from "./date-background";
 import styles from "./days.module.css";
 
-export function DateExpandedCard({item,today,english,photo,cardRef}:{item:ImportantDateInput & Pick<ImportantDate,"id"|"backgroundImageVersion">;today:string;english:boolean;photo?:string;cardRef?:Ref<HTMLElement>}){
+export function DateExpandedCard({item,today,english,photo}:{item:ImportantDateInput & Pick<ImportantDate,"id"|"backgroundImageVersion">;today:string;english:boolean;photo?:string}){
   const display=importantDateDisplay(item,today,english),stats=importantDateStats(item,today);
   const birthday=importantDateBirthdayDates(item,today,english);
   const hasPhoto=item.background?.kind==="photo",crop=item.background?.kind==="photo"?item.background.largeCrop:undefined;
-  return <article className={`${styles.themeCard} ${styles.expandedCard}`} data-photo={hasPhoto||undefined} ref={cardRef}>
+  return <article className={`${styles.themeCard} ${styles.expandedCard}`} data-photo={hasPhoto||undefined}>
       {hasPhoto?<div className={styles.fullPhoto}>
         {photo?<div className={styles.fullPhotoFrame} data-large-photo>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={photo} alt={item.title} draggable={false} style={crop?{transform:`scale(${crop.zoom})`,transformOrigin:`${crop.x}% ${crop.y}%`}:undefined}/></div>:<span className={styles.photoPlaceholder}><Icon name="media"/></span>}
       </div>:<DateBackground item={item}/>}

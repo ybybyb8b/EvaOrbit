@@ -1,3 +1,4 @@
+import {managedImageStorage} from "../managed-image-storage";
 import "server-only";
 
 import fs from "node:fs/promises";
@@ -40,10 +41,10 @@ export async function saveTrackerIcon(trackerId: number, file: File) {
   if (usesSupabase()) {
     const { client, userId } = await cloudIdentity();
     const objectPath = `${userId}/${trackerId}.${kind.extension}`;
-    const { error } = await client.storage.from("tracker-icons").upload(objectPath, bytes, { contentType: kind.mime, upsert: true, cacheControl: "300" });
+    const { error } = await managedImageStorage(client,userId,"tracker-icons").upload(objectPath, bytes, { contentType: kind.mime, upsert: true, cacheControl: "300" });
     if (error) throw new Error("上传 Tracker 图片失败");
     if (tracker.iconType === "image" && tracker.iconValue && tracker.iconValue !== kind.extension) {
-      await client.storage.from("tracker-icons").remove([`${userId}/${trackerId}.${tracker.iconValue}`]);
+      await managedImageStorage(client,userId,"tracker-icons").remove([`${userId}/${trackerId}.${tracker.iconValue}`]);
     }
   } else {
     const { directory, target } = localIconPath(trackerId, kind.extension);
@@ -65,7 +66,7 @@ export async function readTrackerIcon(trackerId: number) {
   const mime = tracker.iconValue === "jpg" ? "image/jpeg" : `image/${tracker.iconValue}`;
   if (usesSupabase()) {
     const { client, userId } = await cloudIdentity();
-    const { data, error } = await client.storage.from("tracker-icons").download(`${userId}/${trackerId}.${tracker.iconValue}`);
+    const { data, error } = await managedImageStorage(client,userId,"tracker-icons").download(`${userId}/${trackerId}.${tracker.iconValue}`);
     if (error || !data) return null;
     return { bytes: new Uint8Array(await data.arrayBuffer()), mime };
   }
@@ -83,7 +84,7 @@ export async function resetTrackerIcon(trackerId: number) {
   if (tracker.iconType === "image" && ["jpg", "png", "webp"].includes(tracker.iconValue)) {
     if (usesSupabase()) {
       const { client, userId } = await cloudIdentity();
-      await client.storage.from("tracker-icons").remove([`${userId}/${trackerId}.${tracker.iconValue}`]);
+      await managedImageStorage(client,userId,"tracker-icons").remove([`${userId}/${trackerId}.${tracker.iconValue}`]);
     } else {
       await fs.rm(localIconPath(trackerId, tracker.iconValue).target, { force: true });
     }

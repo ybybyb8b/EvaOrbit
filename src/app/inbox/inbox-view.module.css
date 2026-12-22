@@ -4,8 +4,14 @@
 .page :global(.inbox-toolbar .segmented) { max-width:100%; flex-wrap:wrap; }
 .page :global(.inbox-toolbar .result-count) { flex:none; margin-left:auto; }
 .page :global(.inbox-row > p) { overflow-wrap:anywhere; }
-.page :global(.inbox-row-footer) { min-width:0; flex-wrap:wrap; }
-.page :global(.inbox-meta) { max-width:100%; flex:1 1 140px; overflow-wrap:anywhere; }
+.page :global(.inbox-row-footer) { min-width:0; flex-wrap:wrap; gap:4px 10px; }
+.page :global(.inbox-meta) { max-width:100%; flex:1 1 max-content; overflow-wrap:anywhere; }
 .page :global(.inbox-row .row-actions) { min-width:0; max-width:100%; flex-wrap:wrap; margin-left:auto; }
-.page :global(.inbox-row .row-actions button) { max-width:100%; height:auto; white-space:normal; }
+.page :global(.inbox-row .row-actions button) { max-width:100%; height:auto; white-space:normal; overflow-wrap:anywhere; }
 .page :global(.inbox-capture textarea) { min-width:0; max-width:100%; box-sizing:border-box; }
+
+.page :global(.inbox-row[aria-busy="true"] .row-actions) { opacity:.6; cursor:progress; }
+@media (pointer:coarse) {
+  .page :global(.inbox-row .row-actions button) { min-height:44px; }
+  .page :global(.inbox-row .row-actions .inbox-delete) { width:44px; }
+}

@@ -140,7 +140,7 @@ try {
   }
 
   await page.goto(base+'/health?view=training');
-  const card=page.getByRole('article',{name:'Current training plan'});
+  const card=page.getByRole('article',{name:'Training cycle'});
   const toggle=card.getByRole('button',{name:/^四日循环训练/});
   const dayTab=n=>card.getByRole('button',{name:`Day ${n}`,exact:true});
   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
@@ -318,6 +318,7 @@ try {
     }
   }
   await dialog.getByRole('button',{name:'Pick from training library',exact:true}).click();
+  await dialog.getByRole('button',{name:'Exercises',exact:true}).click();
   const results=dialog.getByRole('region',{name:'Library results'});
   await results.getByText('Test option 0',{exact:true}).waitFor();
   const bounds=await results.evaluate(node=>[node.clientHeight,node.scrollHeight]);
@@ -402,6 +403,7 @@ try {
   assert.equal(await dialog.getByLabel('Duration (min)').count(),0);
   await dialog.getByRole('button',{name:'Pick from training library',exact:true}).click();
   assert.equal(await dialog.getByRole('button',{name:'Legacy courses',exact:true}).count(),0);
+  await dialog.getByRole('button',{name:'Exercises',exact:true}).click();
   await dialog.getByRole('checkbox',{name:/Fixture plank/}).click();
   await dialog.getByRole('checkbox',{name:/Fixture row/}).click();
   await dialog.getByRole('button',{name:'Add selected (2)',exact:true}).click();

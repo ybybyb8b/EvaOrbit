@@ -1,3 +1,4 @@
+import { useWorkspaceScroll } from "./use-workspace-scroll";
 import {TRACKER_OFFLINE_WRITES} from "./tracker-write-mode";
 import {registerLocalRefresh} from "./refresh";
 import {createTrackerWithProperties} from "@/app/trackers/create-tracker";
@@ -56,6 +57,7 @@ export function TrackerWorkspace({ account, platform }: { account: LocalAccount;
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [ready, setReady] = useState(false), [error, setError] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null), [create, setCreate] = useState(false), [capture, setCapture] = useState(false);
+  useWorkspaceScroll(selectedId ?? "list");
   useEffect(()=>{if(!requestedTracker.current&&!requestedLocalTracker.current)return;const row=state.records.find(row=>row.resourceType==="tracker"&&(requestedLocalTracker.current?row.id===requestedLocalTracker.current:row.serverId===requestedTracker.current));if(row){setSelectedId(row.id);requestedTracker.current=null;requestedLocalTracker.current=null;}},[state.records]);
   const [editing, setEditing] = useState<LocalTrackerRecord | undefined>(), [deleting, setDeleting] = useState<LocalTrackerRecord | null>(null);
   useEffect(()=>{
@@ -111,7 +113,11 @@ export function TrackerWorkspace({ account, platform }: { account: LocalAccount;
       showActionToast(TRACKER_OFFLINE_WRITES||isPreviewAccount(account)?"已保存到本机":"已在线保存");
     });
   }
-  const action = <PageLogAction label={selected?(english?"Record Tracker":"新增记录"):(english?"New Tracker":"新增观测")} className="button primary" disabled={!ready || working || Boolean(selected&&!canEditTrackerRecord(selected)) || Boolean(selected?.status) || Boolean(selected?.payload.archivedAt)} onClick={() => selected ? void recordNow(selected) : setCreate(true)}><Icon name="plus" />{selected ? selected.payload.quickCaptureEnabled ? "立即记录" : "新增记录" : "新增观测"}</PageLogAction>;
+  const deleteLocally = TRACKER_OFFLINE_WRITES || isPreviewAccount(account);
+  const actionLabel = !selected ? english ? "New Tracker" : "新增观测"
+    : selected.payload.quickCaptureEnabled ? english ? "Record now" : "立即记录"
+    : english ? "Add record" : "新增记录";
+  const action = <PageLogAction label={actionLabel} className="button primary" disabled={!ready || working || Boolean(selected&&!canEditTrackerRecord(selected)) || Boolean(selected?.status) || Boolean(selected?.payload.archivedAt)} onClick={() => selected ? void recordNow(selected) : setCreate(true)}><Icon name="plus" />{actionLabel}</PageLogAction>;
   return <main ref={swipeRootRef} className={selected ? "page tracker-detail-page local-trackers" : "page tracker-page local-trackers"}>
     <LocalBackAction onBack={selectedId?()=>{setSelectedId(null);setQuery("");setChartFilter(null);}:undefined}/>
     <PageHeading eyebrow={selected ? "" : "生活"} title={selected ? <span className="tracker-title"><LocalTrackerPicture row={selected} state={state} size={44} /><span className="user-content">{String(selected.payload.name)}</span></span> : "Trackers"} description={selected ? String(selected.payload.groupName ?? "") : undefined} action={<span className="page-actions">{!selected&&ready&&visibleTrackers.length>1&&<TrackerSortButton onClick={()=>setShowSort(true)}/>}<TrackerSyncButton account={account} platform={platform} onEditConflict={row=>{const parent=trackers.find(tracker=>belongs(row,tracker));if(!parent){setError("所属 Tracker 已删除，可先导出本地内容");return;}setSelectedId(parent.id);setEditing(row);setCapture(true);}}/>{readOnly?null:selected?.payload.archivedAt?<span className="tracker-archived-label">已归档</span>:action}</span>} />
@@ -154,7 +160,7 @@ export function TrackerWorkspace({ account, platform }: { account: LocalAccount;
       await saveLocalTrackerEntry(store,selected,input,editing,{account,platform});
     }} />}
     {!readOnly && showBasics && selected && <LocalTrackerBasics tracker={selected} groups={trackers.map(row=>String(row.payload.groupName))} onClose={()=>setShowBasics(false)} onSave={async input=>{const parsed=parseNewTracker(input);const body={name:parsed.name,groupName:parsed.groupName,quickCaptureEnabled:parsed.quickCaptureEnabled};if(!TRACKER_OFFLINE_WRITES&&!isPreviewAccount(account))await writeTrackerOnline(store,selected,selected,"PATCH",body,{account,platform},"tracker");else await store.save("tracker",selected.id,body);showActionToast(TRACKER_OFFLINE_WRITES||isPreviewAccount(account)?"已保存到本机":"已在线保存");void sync();}} />}
-    {deleteTrackerOpen&&selected&&<FormSheet title={english?"Delete Tracker permanently":"永久删除 Tracker"} onClose={()=>setDeleteTrackerOpen(false)} formId="local-delete-tracker" submitLabel={english?"Delete permanently":"确认永久删除"} busy={working}><form id="local-delete-tracker" onSubmit={event=>{event.preventDefault();void perform(async()=>{
+    {deleteTrackerOpen&&selected&&<FormSheet title={english?"Delete Tracker permanently":"永久删除 Tracker"} onClose={()=>setDeleteTrackerOpen(false)} deleteSubmit formId="local-delete-tracker" submitLabel={english?"Delete permanently":"确认永久删除"} busy={working}><form id="local-delete-tracker" onSubmit={event=>{event.preventDefault();void perform(async()=>{
       if(!navigator.onLine)throw new Error(english?"Connect before permanently deleting a Tracker.":"请联网后永久删除 Tracker。");
       await synchronizeTrackerSession(account,platform);
       const current=store.getSnapshot();
@@ -165,7 +171,24 @@ export function TrackerWorkspace({ account, platform }: { account: LocalAccount;
       setDeleteTrackerOpen(false);setSelectedId(null);await synchronizeTrackerSession(account,platform);
       showActionToast(english?"Tracker deleted.":"Tracker 已删除","deleted");
     });}}><p>{english?"Permanently deletes this Tracker and all its records online. This cannot be undone. Pending edits must sync first.":"联网永久删除此 Tracker 及全部记录，无法撤销。待提交的修改必须先同步。"}</p></form></FormSheet>}
-    {!readOnly && deleting && <FormSheet title="删除记录" onClose={()=>setDeleting(null)} formId="local-delete-record" submitLabel="确认删除" busy={working}><form id="local-delete-record" onSubmit={event=>{event.preventDefault();void perform(async()=>{if(!TRACKER_OFFLINE_WRITES&&!isPreviewAccount(account)){if(!selected)throw new Error("Tracker 不可用");await writeTrackerOnline(store,selected,deleting,"DELETE",undefined,{account,platform});}else await store.remove(deleting.id);showActionToast("已删除","deleted");setDeleting(null);});}}><p>{TRACKER_OFFLINE_WRITES?"删除这条记录及其备注和属性值？联网后会同步删除。":"联网删除这条记录及其备注和属性值？"}</p></form></FormSheet>}
+    {!readOnly && deleting && <FormSheet title={english ? "Delete record" : "删除记录"} onClose={()=>setDeleting(null)} deleteSubmit formId="local-delete-record" submitLabel={english ? "Confirm deletion" : "确认删除"} busy={working}>
+      <form id="local-delete-record" onSubmit={event=>{
+        event.preventDefault();
+        void perform(async()=>{
+          if (deleteLocally) await store.remove(deleting.id);
+          else {
+            if (!selected) throw new Error(english ? "Tracker unavailable" : "Tracker 不可用");
+            await writeTrackerOnline(store,selected,deleting,"DELETE",undefined,{account,platform});
+          }
+          showActionToast(deleteLocally ? english ? "Deleted from this device" : "已从本机删除" : english ? "Record deleted" : "记录已删除","deleted");
+          setDeleting(null);
+        });
+      }}>
+        <p>{english ? "Delete this record, its notes and property values?" : "删除这条记录及其备注和属性值？"}
+          {deleteLocally && !isPreviewAccount(account) && (english ? " The deletion will sync when online." : "联网后会同步删除。")}
+        </p>
+      </form>
+    </FormSheet>}
   </main>;
 }
 

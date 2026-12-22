@@ -1,3 +1,4 @@
+import { useWorkspaceScroll } from "./use-workspace-scroll";
 import {registerLocalRefresh} from "./refresh";
 import {useLocalInitialPath} from "./routes";
 import {LocalBackAction} from "./navigation-header";
@@ -33,6 +34,7 @@ export function MemoWorkspace({account,platform}:{account:LocalAccount;platform:
     return()=>{stopPullRefresh();alive=false;window.removeEventListener(onlineBusinessChanged,active);window.removeEventListener("online",active);window.removeEventListener("evaorbit:native-active",active);window.removeEventListener("eo:memo-refresh",active);};
   },[account,platform]);
   const read=useOnlineReader(useCallback<MemoRead>(async(path,init)=>{if(!snapshot)throw new Error("Memo is not downloaded");return readMemoSnapshot(snapshot,path,init);},[snapshot]));
+  useWorkspaceScroll(graph ? "graph" : id ? "memo/"+id : library ? "library" : "echo");
   function navigate(path: string) {
     if (path === "/memo" || path === "/memo/memos" || path === "/memo/graph") {
       setLibrary(path === "/memo/memos");
@@ -43,7 +45,6 @@ export function MemoWorkspace({account,platform}:{account:LocalAccount;platform:
       if (!match) { setError("This page is not available in the offline preview"); return; }
       setId(Number(match[1]));
     }
-    window.scrollTo(0, 0);
   }
   const cachedItem=snapshot?.items.find(item=>item.id===id);
   const visited=useVisitedDetail<Memo>(id!==null&&!cachedItem&&!snapshot?.complete&&(snapshot||!busy)?`/api/memos/${id}`:null,snapshot?.capturedAt);

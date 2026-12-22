@@ -14,6 +14,7 @@ import {responseError} from "@/lib/response-error";
 import type {ImportantDate} from "@/lib/important-dates";
 import {photoTrial,splitMemory,type DayMemory,type DayMemoryInput} from "@/lib/day-memory";
 import {prepareMemoryPhoto} from "./memory-photo";
+import {uploadMemoryOriginal} from "./memory-r2-upload";
 import {MemoryChroniclePicker} from "./memory-chronicle-picker";
 import styles from "./memory.module.css";
 
@@ -27,6 +28,7 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
   const [dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [split,setSplit]=useState(false),[confirm,setConfirm]=useState(false);
   const manualDate=useRef(Boolean(entry));
+  const originalFiles=useRef(new WeakMap<DayMemoryInput["photos"][number],File>());
   const dates=[...new Set(draft.photos.map(p=>p.taken).filter((date):date is string=>!!date))].sort();
   const separate=!entry&&split&&dates.length>1;
   function change(patch:Partial<DayMemoryInput>){setDirty(true);setDraft(current=>({...current,...patch}));}
@@ -49,7 +51,7 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
     setBusy(true);setError("");
     try{
       const photos=[...draft.photos];
-      for(const file of files)photos.push(await prepareMemoryPhoto(file));
+      for(const file of files){const photo=await prepareMemoryPhoto(file);originalFiles.current.set(photo,file);photos.push(photo);}
       const first=photos.find(p=>p.taken)?.taken;
       setDirty(true);setDraft(current=>({...current,photos,date:manualDate.current?current.date:first??current.date}));
     }catch{setError(t("Cannot process this photo. Try JPEG.","无法处理这张照片，请尝试 JPEG。"));}
@@ -61,7 +63,9 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
     if(preview||busy||!selected)return;
     setError("");setBusy(true);
     try{
-      const entries=separate?splitMemory(draft):[draft];
+      const savingDraft=confirm?draft:{...draft,photos:await Promise.all(draft.photos.map(photo=>{const file=originalFiles.current.get(photo);return file?uploadMemoryOriginal(request,selected,file,photo):photo;}))};
+      if(!confirm)setDraft(savingDraft);
+      const entries=separate?splitMemory(savingDraft):[savingDraft];
       const response=await request(`/api/important-dates/${selected}/memories${entry?"?id="+entry.id:""}`,{
         method:confirm?"DELETE":entry?"PUT":"POST",headers:{"Content-Type":"application/json"},
         body:confirm?undefined:JSON.stringify(entries)
@@ -83,7 +87,7 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
   return <FormSheet title={confirm?t("Delete memory?","删除回忆？"):entry?t("Edit memory","编辑回忆"):t("Add memory","新增回忆")}
     onClose={onClose} formId={form} dirty={dirty} busy={busy}
     submitDisabled={preview||!selected||(!entry&&!events?.some(item=>item.id===selected))||(!confirm&&!draft.note.trim()&&!draft.source&&!draft.photos.length)}
-    submitLabel={confirm?t("Delete","删除"):separate?t(`Save ${dates.length} memories`,`保存 ${dates.length} 条回忆`):t("Save","保存")}>
+    deleteSubmit={confirm} submitLabel={confirm?t("Delete","删除"):separate?t(`Save ${dates.length} memories`,`保存 ${dates.length} 条回忆`):t("Save","保存")}>
     <form className={styles.editor} lang={language} data-no-translate id={form} onSubmit={save}>
       {preview&&<FormPreviewNotice/>}
       {confirm?<><p>{t("This removes the memory and its photos from EvaOrbit, not the linked album or Chronicle entry.","仅删除 EvaOrbit 里的这条回忆及照片，不影响一刻相册或纪事原文。")}</p>
@@ -133,7 +137,7 @@ export function MemoryEditor({eventId,initialDate,entry,onClose,onSaved}:Props){
         </Disclosure>
         {!preview&&<MemoryChroniclePicker source={draft.source} onChange={source=>change({source})}/>}
       </div>
-      {entry&&<button type="button" className="button danger" onClick={()=>setConfirm(true)}>{t("Delete memory","删除回忆")}</button>}
+      {entry&&<button type="button" className="button danger" onClick={()=>setConfirm(true)} data-delete="action">{t("Delete memory","删除回忆")}</button>}
       </>}
       {error&&<ErrorNotice>{error}</ErrorNotice>}
     </form>

@@ -44,7 +44,12 @@ export function NavigationOrderProvider({ children, request = webRequest, enable
   useLayoutEffect(() => {
     if (!cacheKey) return;
     const cached = readOrder(cacheKey);
-    if (cached) { setOrder(cached); setHasOrder(true); }
+    if (!cached) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) { setOrder(cached); setHasOrder(true); }
+    });
+    return () => { cancelled = true; };
   }, [cacheKey]);
   const refresh = useCallback(() => {
     if (!enabled || saving.current) return Promise.resolve();
@@ -113,13 +118,11 @@ export function NavigationOrderProvider({ children, request = webRequest, enable
 }
 export const useNavigationOrder = () => useContext(NavigationOrder);
 
-// One visible sidebar session keeps its order. Remote changes appear next time it opens.
+// One open drawer session keeps its order. Remote changes appear next time it opens.
 export function useNavigationOrderView(visible: boolean) {
   const { order, hasOrder } = useNavigationOrder();
   const [snapshot, setSnapshot] = useState<string[] | null>(null);
-  useLayoutEffect(() => {
-    if (!visible) setSnapshot(null);
-    else if (hasOrder) setSnapshot(current => current ?? order);
-  }, [visible, hasOrder, order]);
+  if (!visible && snapshot !== null) setSnapshot(null);
+  if (visible && hasOrder && snapshot === null) setSnapshot(order);
   return { order: snapshot ?? order, onSaved: setSnapshot };
 }

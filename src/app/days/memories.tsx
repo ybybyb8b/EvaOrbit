@@ -52,16 +52,14 @@ function useMemories(id:number,latest:boolean){
 export function LatestMemory({item,onOpen}:{item:ImportantDate;onOpen:()=>void}){
   const {english}=useLocale(),{rows:[latest],state,load}=useMemories(item.id,true);
 
-  return <>
-    {state==="failed"?<button type="button" className="text-button" onClick={()=>void load(0)}>{english?"Retry loading memories":"重新加载回忆"}</button>:
-      latest&&<button type="button" className={styles.latest} onClick={onOpen}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {latest.photos.length>0&&<img src={latest.photos[0].image} alt=""/>}
-        <span><small>{english?"Latest memory":"最近回忆"} · {latest.date.replaceAll("-",".")}</small>
-          <span className="user-content">{latest.note||(latest.source?memorySourceSummary(latest.source):null)}</span></span>
-      </button>}
-
-  </>;
+  if(state==="failed")return <button type="button" className={styles.latest} onClick={()=>void load(0)}>{english?"Retry loading memories":"重新加载回忆"}</button>;
+  if(!latest)return state==="busy"?<div className={styles.latest} aria-hidden="true"/>:null;
+  return <button type="button" className={styles.latest} onClick={onOpen}>
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    {latest.photos.length>0&&<img src={latest.photos[0].image} width={34} height={34} alt=""/>}
+    <span><small>{english?"Latest memory":"最近回忆"} · <time dateTime={latest.date}>{latest.date.replaceAll("-",".")}</time></small>
+      <span className="user-content">{latest.note||(latest.source?memorySourceSummary(latest.source):null)}</span></span>
+  </button>;
 }
 
 function MemoryTitle({title}:{title:string}){
@@ -180,7 +178,7 @@ export function Timeline({item,local,onBack}:{item:ImportantDate;local:boolean;o
       title={excerptTitle} dirty={false} onClose={()=>setExcerpt(undefined)}>
       <div className={styles.excerptRead}>{memorySourcePassages(excerpt).map((passage,index)=><p className="user-content" key={index}>{passage}</p>)}</div>
     </FormSheet>}
-    {photo&&<MemoryPhotoViewer entry={photo} entries={viewerPhotos} title={item.title} start={item.date} english={english}
+    {photo&&<MemoryPhotoViewer eventId={item.id} entry={photo} entries={viewerPhotos} title={item.title} start={item.date} english={english}
       onChange={setPhoto} onClose={()=>setPhoto(undefined)} onEditMemory={sourceMemory?()=>{
         setPhoto(undefined);setEditing(sourceMemory);
       }:undefined} onViewMemory={view==="photos"?()=>{

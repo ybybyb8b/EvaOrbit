@@ -155,7 +155,9 @@ try{
  const shot=await native.send("Page.captureScreenshot",{format:"png"});await fs.writeFile(path.join(root,"navigation.png"),Buffer.from(shot.data,"base64"));
  await web.send("Page.bringToFront");
  await web.evaluate('Array.from(document.querySelectorAll(".eo-disclosure-trigger")).find(b=>b.textContent.includes("字体许可与 IPA 原始字体")).click()');
- assert.equal(await web.evaluate(`document.querySelectorAll('.settings-appearance a[href^="/licenses/"]').length`),2);
+ assert.deepEqual(await web.evaluate(`Array.from(document.querySelectorAll('.settings-appearance a[href^="/licenses/"]'),a=>a.getAttribute('href')).sort()`),[
+  "/licenses/chiron-goround-OFL.txt", "/licenses/lxgw-neo-zhisong-IPA.txt", "/licenses/nunito-OFL.txt"
+ ]);
  assert(await web.evaluate('document.querySelector(".settings-appearance").textContent.includes("无需清空记录或偏好")'));
  console.log(JSON.stringify({passed:["short click","mouse long press without navigation","pointer drag and save","Native TS bridge reads Web preference","touch long press","touch drag handle","touch movement cancels hold","Native short tap","keyboard reorder","Web refresh reads Native preference","hidden entry preservation","save failure feedback","Escape cancel","account isolation","402px overflow","appearance license and IPA recovery disclosure"],screenshot:path.join(root,"navigation.png"),desktopScreenshot:path.join(root,"desktop-edit.png"),requests:calls.length}));
 }finally{

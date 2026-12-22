@@ -1,8 +1,8 @@
 import { migrateFoodDrinkRecord } from "./food-drink-record-migration.ts";
 import { assertMemorySourceNoNul } from "./memory-graph-validation.ts";
 import { SUPPLEMENTAL_BACKUP_TABLES } from "./backup-policy.ts";
-export const BACKUP_VERSION = 27 as const;
-export const BACKUP_SCHEMA_VERSION = "202612150002_backup_snapshot";
+export const BACKUP_VERSION = 29 as const;
+export const BACKUP_SCHEMA_VERSION = "202612220003_journal_documents";
 
 /**
  * Dependency-safe import order. This is deliberately an allowlist: adding a new
@@ -144,6 +144,7 @@ function normalizeBackupRow(table: BackupTable, source: BackupRow): BackupRow {
 
 export function sanitizeExportRow(table: BackupTable, source: BackupRow): BackupRow {
   const row = normalizeBackupRow(table, source);
+  if(table==="daily_journal_entries"&&typeof row.journal_payload==="string")row.journal_payload=JSON.parse(row.journal_payload);
   if((table==="training_library"||table==="day_memories")&&typeof row.payload==="string")row.payload=JSON.parse(row.payload);
   if(table==="important_dates"){if(typeof row.lunar_date==="string")row.lunar_date=JSON.parse(row.lunar_date);if(typeof row.background==="string")row.background=JSON.parse(row.background);}
   return row;

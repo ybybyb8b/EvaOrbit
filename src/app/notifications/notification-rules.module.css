@@ -1,0 +1,16 @@
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding-block: 8px;
+}
+.row > div:first-child { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.row > div:last-child { display: flex; align-items: center; gap: 6px; }
+.row > div strong { font-size: 14px; }
+.row > div small { font-size: 12px; line-height: 1.5; }
+.row button:not([role="switch"]) { min-height: 44px; min-width: 44px; }
+@media (max-width: 480px) {
+  .row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .row > :last-child { grid-column: 1 / -1; justify-self: end; }
+}

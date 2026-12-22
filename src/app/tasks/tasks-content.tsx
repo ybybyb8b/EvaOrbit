@@ -1,4 +1,5 @@
 "use client";
+import { useConfirmDeletion } from "@/components/use-confirm-deletion";
 import { Disclosure } from "@/components/disclosure";
 import {useWorkspaceData} from "@/components/workspace-data-context";
 import {useFormPreview,FormPreviewNotice} from "@/components/form-preview";
@@ -10,7 +11,7 @@ import { useDataRefresh } from "@/components/use-data-refresh";
 import { PageLogAction } from "@/components/bottom-log-core";
 import {TaskEditor,emptyTaskDraft,type TaskDraft} from "./task-editor";
 import { parseInputTags } from "@/lib/form-input";
-import { showActionToast } from "@/components/action-toast";
+import { useUndoToast, showActionToast } from "@/components/action-toast";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { currentLocalDate } from "@/components/date-time-field";
@@ -22,7 +23,6 @@ import { PageLoading } from "@/components/page-loading";
 import { playNativeHaptic } from "@/lib/native-haptics";
 import { reconcileNativeNotifications } from "@/lib/native-bridge";
 import { groupTasks, taskCalendarDates, taskCompletionDate, taskDateOffset, taskDisplayDate, type TaskGroup } from "@/lib/task-groups";
-import { dateInEvaOrbit } from "@/lib/time";
 import type { ApiError, Task } from "@/lib/types";
 import styles from "./task-editor.module.css";
 
@@ -37,8 +37,10 @@ function dueLabel(task: Task, english: boolean) {
 }
 
 export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
+  const confirmDeletion = useConfirmDeletion();
   const {read}=useWorkspaceData(),preview=useFormPreview();
   const { english } = useLocale();
+  const undo = useUndoToast(english);
   const taskId = params.get("taskId");
   const openedTask = useRef<string | null>(null);
   const swipeRoot=useRef<HTMLDivElement>(null),swipeNav=useRef<HTMLDivElement>(null);
@@ -75,27 +77,40 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
   }, []);
 
 
-  const load = useCallback(async () => {
-    const response = await read("/api/tasks?status=all");
-    if (!response.ok) throw new Error(english ? "Could not load tasks." : "无法载入任务。");
-    setTasks(await response.json() as Task[]);
-    setLoading(false);
-  }, [english,read]);
+  const readVersion = useRef(0);
+  const [loadError, setLoadError] = useState("");
+  const load = useCallback(async (afterWrite = false, signal?:AbortSignal) => {
+    const version = ++readVersion.current;
+    try {
+      const response = await read("/api/tasks?status=all", {signal});
+      if (!response.ok) throw new Error();
+      const result = await response.json() as Task[];
+      if (signal?.aborted || version !== readVersion.current) return;
+      setTasks(result);
+      setLoadError("");
+      if (taskId && openedTask.current !== taskId) {
+        openedTask.current = taskId;
+        const task = result.find(item => String(item.id) === taskId);
+        if (task) startEdit(task);
+        else setError(english ? "Task not found." : "找不到这条任务。");
+      }
+    } catch {
+      if (!signal?.aborted && version === readVersion.current) setLoadError(afterWrite
+        ? english ? "Changes saved. Could not refresh tasks." : "修改已保存，任务列表刷新失败。"
+        : english ? "Could not load tasks." : "无法载入任务。");
+    } finally {
+      if (!signal?.aborted && version === readVersion.current) setLoading(false);
+    }
+  }, [english, read, taskId, startEdit]);
   useDataRefresh("/tasks", () => load());
 
   useEffect(() => {
-    let cancelled = false;
-    read("/api/tasks?status=all")
-      .then(async (response) => {
-        if (!response.ok) throw new Error();
-        return response.json() as Promise<Task[]>;
-      })
-      .then((result) => { if (!cancelled) { setTasks(result); setLoading(false); if (taskId && openedTask.current !== taskId) { openedTask.current = taskId; const task = result.find(item => String(item.id) === taskId); if (task) startEdit(task); else setError(english ? "Task not found." : "找不到这条任务。"); } } })
-      .catch(() => { if (!cancelled) { setError(english ? "Could not load tasks." : "无法载入任务。"); setLoading(false); } });
-    return () => { cancelled = true; };
-  }, [english, taskId, startEdit,read]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => void load(false, controller.signal), 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [load]);
 
-  function startNew(dueDate = "") { setEditing(null); setDraft({ ...emptyTaskDraft, dueDate, tags: activeTag ?? "" }); setError(""); setShowForm(true); }
+  function startNew(dueDate = "") { undo.cancel(); setEditing(null); setDraft({ ...emptyTaskDraft, dueDate, tags: activeTag ?? "" }); setError(""); setShowForm(true); }
 
   async function refreshNativeNotifications() {
     if(preview)return;
@@ -115,8 +130,8 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
       const result = await response.json().catch(() => null) as ApiError | null;
       if (!response.ok) throw new Error(english ? "Could not save task." : result?.error ?? "无法保存任务。");
       setShowForm(false); setEditing(null); setDraft(emptyTaskDraft);
-      if (!editing) showActionToast(english ? "Task added" : "任务已添加");
-      await load(); await refreshNativeNotifications();
+      showActionToast(editing ? english ? "Task saved" : "任务已保存" : english ? "Task added" : "任务已添加");
+      await Promise.all([load(true), refreshNativeNotifications()]);
       playNativeHaptic("success");
     } catch (reason) {
       playNativeHaptic("error");
@@ -124,14 +139,18 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
     } finally { setSaving(false); }
   }
 
-  async function toggle(task: Task) {
+  async function toggle(task: Task, reversing = false) {
     if (preview||busyTaskId !== null) return;
+    undo.cancel();
     setBusyTaskId(task.id); setError("");
     try {
-      const response = await read(`/api/tasks/${task.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ completed: !task.completed }) });
+      const response = await read(`/api/tasks/${task.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ completed: reversing ? false : !task.completed }) });
       if (!response.ok) throw new Error(english ? "Could not update task." : "无法更新任务。");
-      await load(); await refreshNativeNotifications();
-      playNativeHaptic(task.completed ? "selection" : "success");
+      await Promise.all([load(true), refreshNativeNotifications()]);
+      if (reversing) showActionToast(english ? "Completion undone" : "已撤销完成");
+      else if (task.completed) showActionToast(english ? "Task reopened" : "任务已重新打开");
+      else undo.offer(english ? "Task completed" : "任务已完成", () => void toggle(task,true));
+      playNativeHaptic(task.completed || reversing ? "selection" : "success");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : english ? "Could not update task." : "无法更新任务。");
       playNativeHaptic("error");
@@ -140,14 +159,13 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
 
   async function remove(task: Task) {
     if (saving) return;
-    const prompt = english ? `Delete “${task.title}”? This cannot be undone.` : `删除“${task.title}”？此操作无法撤销。`;
-    if (!window.confirm(prompt)) return;
+    if (preview || !confirmDeletion(task.title)) return;
     setSaving(true); setError("");
     try {
       const response = await read(`/api/tasks/${task.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error(english ? "Could not delete task." : "无法删除任务。");
       setShowForm(false); setEditing(null);
-      await load(); await refreshNativeNotifications();
+      await Promise.all([load(true), refreshNativeNotifications()]);
       showActionToast(english ? "Task deleted" : "任务已删除", "deleted");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : english ? "Could not delete task." : "无法删除任务。");
@@ -195,7 +213,7 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
     const completedOn = taskCompletionDate(task);
     return <article className={`task-row ${task.completed ? "completed" : ""}`} key={task.id}>
       <button type="button" className="task-check" disabled={preview||busyTaskId !== null} aria-pressed={task.completed} aria-busy={busyTaskId === task.id} onClick={() => void toggle(task)} aria-label={task.completed ? (english ? `Reopen ${task.title}` : `重新打开：${task.title}`) : (english ? `Complete ${task.title}` : `完成：${task.title}`)}><Icon name="check" /></button>
-      <button type="button" className="task-body task-open" onClick={() => startEdit(task)} aria-label={english ? `Edit ${task.title}` : `编辑：${task.title}`}>
+      <button type="button" className="task-body task-open" onClick={() => { undo.cancel(); startEdit(task); }} aria-label={english ? `Edit ${task.title}` : `编辑：${task.title}`}>
         <span className="task-title-line"><span className="task-title">{task.title}</span>{task.priority === "high" && <span className="priority-label high">{english ? "High" : "高优先级"}</span>}</span>
         {(completedOn || due || reminder || task.notes || task.tags.length > 0) && <span className="task-meta">{completedOn ? <time dateTime={completedOn}>{english?"Done":"完成"} {completedOn}</time> : due && (task.dueDate !== activeDate || task.dueTime) && <time dateTime={`${task.dueDate}${task.dueTime ? `T${task.dueTime}` : ""}`}>{task.dueDate === activeDate ? task.dueTime : due}</time>}{task.tags.map(tag => <span className="tag" key={tag}>{tag}</span>)}{reminder && <span className="task-reminder-state" title={reminder.triggerType === "absolute" ? `${reminder.absoluteDate} ${reminder.absoluteTime}` : (english ? "At due time" : "截止时提醒")}><Icon name="notifications" variant="stroke" /><span className="sr-only">{english ? "Reminder set" : "已设置提醒"}</span></span>}{task.notes && <span className="task-note-indicator" title={task.notes}><Icon name="memory" variant="stroke" /><span className="sr-only">{english ? "Has notes" : "有备注"}</span></span>}</span>}
       </button>
@@ -203,11 +221,11 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
   }
 
   return <div ref={swipeRoot} className="page tasks-page">
-    <PageHeader eyebrow={english ? "TASKS" : "任务"} title={english ? "Tasks" : "任务"} action={<PageLogAction label="新增待办" className="button primary" onClick={() => startNew(selectedDueDate)}><Icon name="plus" />{english ? "New task" : "新增任务"}</PageLogAction>} />
+    <PageHeader eyebrow={english ? "TASKS" : "任务"} title={english ? "Tasks" : "任务"} action={<PageLogAction label={english ? "New task" : "新增任务"} className="button primary" onClick={() => startNew(selectedDueDate)}><Icon name="plus" />{english ? "New task" : "新增任务"}</PageLogAction>} />
     {showForm && <FormSheet title={editing ? (english ? "Edit task" : "编辑任务") : (english ? "New task" : "新增任务")} onClose={() => setShowForm(false)} formId="task-record-form" submitLabel={editing ? (english ? "Save" : "保存") : (english ? "Add task" : "添加任务")} busy={saving} submitDisabled={preview} busyLabel={english ? "Saving…" : "保存中…"} cancelLabel={english ? "Cancel" : "取消"}><form id="task-record-form" className={`editor-card field-focus-surface ${styles.editor}`} onSubmit={submit}>{preview&&<FormPreviewNotice/>}
       <TaskEditor draft={draft} setDraft={setDraft} tags={tags}/>
       {error && <ErrorNotice role="alert">{error}</ErrorNotice>}
-      {editingTask && <button type="button" className="task-delete-button" disabled={preview||saving} onClick={() => void remove(editingTask)}><Icon name="trash" />{english ? "Delete task" : "删除这条任务"}</button>}
+      {editingTask && <button type="button" className="task-delete-button" disabled={preview||saving} onClick={() => void remove(editingTask)} data-delete="action"><Icon name="trash" />{english ? "Delete task" : "删除这条任务"}</button>}
     </form></FormSheet>}
 
     <div className="task-planner">
@@ -217,7 +235,7 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
       </header>
       {clock && view === "list" && <nav className="task-week-strip" aria-label={english ? "Choose a due date" : "选择截止日期"}>{dates.map(date => {
         const value = new Date(`${date}T12:00:00`), count = calendarTasks.filter(task => taskDisplayDate(task) === date).length;
-        return <button type="button" key={date} aria-pressed={activeDate === date} aria-current={date === today ? "date" : undefined} onClick={() => setDateScope(date)} aria-label={`${value.toLocaleDateString(locale, { month: "long", day: "numeric", weekday: "long" })}${english ? `, ${count} tasks` : `，${count} 项任务`}`}><span>{value.toLocaleDateString(locale, { weekday: "short" })}</span><strong>{value.getDate()}</strong><span className="task-day-count">{count ? (english ? `${count} tasks` : `${count} 项`) : "·"}</span></button>;
+        return <button type="button" key={date} aria-pressed={activeDate === date} aria-current={date === today ? "date" : undefined} onClick={() => setDateScope(date)} aria-label={`${value.toLocaleDateString(locale, { month: "long", day: "numeric", weekday: "long" })}${english ? `, ${count} tasks` : `，${count} 项任务`}`}><span>{value.toLocaleDateString(locale, { weekday: "short" })}</span><strong>{value.getDate()}</strong><span className="task-day-count" aria-hidden="true">{count || "·"}</span></button>;
       })}</nav>}
       <div className="task-filter-bar"><div className="task-date-scopes"><button type="button" aria-pressed={dateScope === "all"} onClick={() => setDateScope("all")}>{english ? "All dates" : "全部日期"}</button><button type="button" aria-pressed={dateScope === "undated"} onClick={() => setDateScope("undated")}>{english ? "No date" : "未设日期"}<span>{taggedTasks.filter(task => !task.dueDate).length}</span></button></div>{tags.length > 0 && <nav className="task-tag-filters" aria-label={english ? "Filter by tag" : "按标签筛选"}><div><button type="button" aria-pressed={!activeTag} onClick={() => setSelectedTag(null)}>{english ? "All tags" : "全部标签"}</button>{tags.map(tag => <button type="button" key={tag} aria-pressed={activeTag === tag} onClick={() => setSelectedTag(activeTag === tag ? null : tag)}><i aria-hidden="true" /><span className="task-tag-name">{tag}</span></button>)}</div></nav>}</div>
       <div className={`task-workspace ${view === "month" ? "task-workspace-month" : ""}`}>
@@ -228,10 +246,12 @@ export function TasksContent({params}:{params:Pick<URLSearchParams,"get">}) {
       <div className="task-agenda">
         <div className="task-agenda-heading"><div><h2>{activeDate === today ? (english ? "Today’s tasks" : "今天的任务") : dayDate ? dayDate.toLocaleDateString(locale, { month: "long", day: "numeric", weekday: "short" }) : dateScope === "undated" ? (english ? "No date yet" : "还未安排日期") : (english ? "All your tasks" : "所有任务")}</h2><p>{!loading && (english ? `${statusCounts.open} to do · ${statusCounts.done} completed` : `${statusCounts.open} 项待办 · ${statusCounts.done} 项已完成`)}{activeDate === today && groups.overdue.length > 0 && (english ? " · includes overdue tasks" : " · 含逾期任务")}</p></div><div className="segmented task-status-tabs">{(["all", "open", "done"] as Status[]).map(item => <button type="button" key={item} className={status === item ? "active" : ""} aria-pressed={status === item} onClick={() => setStatus(item)}>{labels[item]}</button>)}</div></div>
         {error && !showForm && <ErrorNotice role="alert">{error}</ErrorNotice>}
+        {loadError && <><ErrorNotice role="alert">{loadError}</ErrorNotice>
+          <button className="text-button" onClick={() => void load()}>{english ? "Refresh tasks" : "重新读取任务"}</button></>}
         {loading ? <PageLoading title="任务" englishTitle="tasks" inline /> : visibleTasks.length ? <>
           {(["overdue", "today", "upcoming", "unscheduled"] as const).map(group => groups[group].length > 0 && <section className={`task-group task-group-${group}`} key={group} aria-labelledby={`task-group-${group}`}><header className="task-group-heading"><h3 id={`task-group-${group}`}>{activeDate && group === "upcoming" ? (english ? "Due this day" : "当天到期") : groupLabels[group]}<span>{groups[group].length}</span></h3></header><div className="task-list">{groups[group].map(renderTask)}{group !== "overdue" && <button type="button" className="task-inline-add" onClick={() => startNew(group === "today" ? today : group === "upcoming" ? selectedDueDate : "")}><Icon name="plus" />{english ? "Add a task" : "添加任务"}</button>}</div></section>)}
           {groups.completed.length > 0 && (status === "done" ? <section className="task-group"><div className="task-list">{groups.completed.map(renderTask)}</div></section> : <Disclosure className="task-completed" title={groupLabels.completed} trailing={groups.completed.length}><div className="task-list">{groups.completed.map(renderTask)}</div></Disclosure>)}
-        </> : <div className="task-empty"><Icon name="check" /><h3>{activeTag ? (english ? "No tasks match this filter" : "这个筛选下还没有任务") : status === "done" ? (english ? "No completed tasks" : "还没有完成项") : (english ? "A little breathing room" : "留一点空白，也很好")}</h3><p>{activeDate ? (english ? "No tasks due here. Add one when you need it." : "这一天暂时没有任务到期，有想做的事就记下来。") : (english ? "Add your next task here." : "把接下来想做的事，记在这里。")}</p>{activeTag && <button type="button" className="task-inline-add" onClick={() => setSelectedTag(null)}>{english ? "Show all tags" : "查看全部标签"}</button>}{status !== "done" && <button type="button" className="task-inline-add" onClick={() => startNew(selectedDueDate)}><Icon name="plus" />{english ? "Add a task" : "添加任务"}</button>}</div>}
+        </> : loadError ? null : <div className="task-empty"><Icon name="check" /><h3>{activeTag ? (english ? "No tasks match this filter" : "这个筛选下还没有任务") : status === "done" ? (english ? "No completed tasks" : "还没有完成项") : (english ? "A little breathing room" : "留一点空白，也很好")}</h3><p>{activeDate ? (english ? "No tasks due here. Add one when you need it." : "这一天暂时没有任务到期，有想做的事就记下来。") : (english ? "Add your next task here." : "把接下来想做的事，记在这里。")}</p>{activeTag && <button type="button" className="task-inline-add" onClick={() => setSelectedTag(null)}>{english ? "Show all tags" : "查看全部标签"}</button>}{status !== "done" && <button type="button" className="task-inline-add" onClick={() => startNew(activeDate ?? "")}><Icon name="plus" />{english ? "Add a task" : "添加任务"}</button>}</div>}
       </div>
       </div>
     </div>

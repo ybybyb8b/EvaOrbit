@@ -1,3 +1,4 @@
+import { chronicleCursor } from '../src/lib/chronicle.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
@@ -26,6 +27,7 @@ function fixture(route) {
   const handlers = load('../src/app/api/' + route + '/route.ts', name => {
     if (name === 'next/server') return next;
     if (name === '@/lib/api') return api;
+    if (name === '@/lib/chronicle') return { chronicleCursor };
     if (name === '@/lib/validation') return { ValidationError };
     if (name.startsWith('@/lib/services/')) return service;
     throw new Error('Unexpected route dependency: ' + name);
@@ -73,4 +75,14 @@ test('Memo and Health enum filters retain labels and reject unknown or padded va
       if (!response.ok) assert.deepEqual(await response.json(), { error: label + '格式不正确' });
     }
   }
+});
+
+test('Chronicle rejects invalid positions before reading the repository', async () => {
+  const f = fixture('chronicle');
+  for (const before of ['', '2026-02-29:7', '2026-01-01:0', '2026-01-01:9007199254740992', '2026-01-01:2,3']) {
+    assert.equal((await f.get({before})).status, 400);
+  }
+  assert.equal(f.calls.length, 0);
+  const page = await f.get({before:'2024-02-29:42', q:'test', limit:'51'});
+  assert.deepEqual(await page.json(), {before:{date:'2024-02-29',id:42}, query:'test', limit:51});
 });

@@ -1,3 +1,4 @@
+import { useWorkspaceScroll } from "./use-workspace-scroll";
 import {registerLocalRefresh} from "./refresh";
 import {useLocalInitialPath} from "./routes";
 import {createContext,useContext,useCallback,useEffect,useMemo,useState,type ComponentProps} from "react";
@@ -47,7 +48,8 @@ export function ReadOnlyWorkspace({kind,account,platform}:{kind:WorkspaceKind;ac
   const active=(event:Event)=>{const detail=(event as CustomEvent).detail;if(event.type===onlineBusinessChanged&&detail?.accountId!==account.accountId)return;if(event.type===onlineBusinessChanged&&detail?.snapshotUpdated&&detail?.resource===kind){void platform.workspaceSnapshot(account,kind).then(value=>{if(alive&&value){setSnapshot(value);setError("");}}).catch(()=>{});return;}if(alive&&navigator.onLine)void refresh();};window.addEventListener(onlineBusinessChanged,active);window.addEventListener("online",active);window.addEventListener("evaorbit:native-active",active);return()=>{stopPullRefresh();alive=false;window.removeEventListener(onlineBusinessChanged,active);window.removeEventListener("online",active);window.removeEventListener("evaorbit:native-active",active);};
  },[account,platform,kind,attempt]);
  const read=useOnlineReader(useCallback<WorkspaceRead>(async(url,init)=>{if(!snapshot)throw new Error("Workspace not downloaded");return readWorkspaceSnapshot(snapshot,url,init);},[snapshot]));
- function navigate(next:string){const u=new URL(next,"https://offline.invalid"),valid=kind==="tasks"?u.pathname==="/tasks":/^\/projects(?:\/[1-9][0-9]*(?:\/items\/[1-9][0-9]*)?)?$/.test(u.pathname);if(!valid||u.origin!=="https://offline.invalid"){setError("This page is not downloaded");return;}setPath(u.pathname+u.search);window.scrollTo(0,0);}
+  useWorkspaceScroll(path);
+ function navigate(next:string){const u=new URL(next,"https://offline.invalid"),valid=kind==="tasks"?u.pathname==="/tasks":/^\/projects(?:\/[1-9][0-9]*(?:\/items\/[1-9][0-9]*)?)?$/.test(u.pathname);if(!valid||u.origin!=="https://offline.invalid"){setError("This page is not downloaded");return;}setPath(u.pathname+u.search);}
  const pathname=path.split("?")[0];
  const back=pathname===`/${kind}`?undefined:()=>navigate(pathname.includes("/items/")?pathname.split("/items/")[0]:"/projects");
  const title=kind[0].toUpperCase()+kind.slice(1);

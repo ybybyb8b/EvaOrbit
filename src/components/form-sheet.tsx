@@ -16,6 +16,7 @@ type FormSheetProps = {
   children: ReactNode;
   formId?: string;
   submitLabel?: string;
+  deleteSubmit?: boolean;
   busyLabel?: string;
   busy?: boolean;
   cancelLabel?: string;
@@ -47,6 +48,7 @@ export function FormSheet({
   children,
   formId,
   submitLabel,
+  deleteSubmit = false,
   busyLabel = "Saving…",
   busy = false,
   cancelLabel = "Cancel",
@@ -259,7 +261,7 @@ export function FormSheet({
           <button className="button primary" type="button" onClick={() => { dirtyRef.current = false; discardRef.current = false; setDiscardOpen(false); requestClose(); }}>{language === "en" ? "Discard and close" : "放弃并关闭"}</button></div>
         </footer> : submitLabel && <footer className="form-sheet-footer" style={bare ? { background: "transparent", boxShadow: "none", backdropFilter: "none", WebkitBackdropFilter: "none" } : undefined}>
           <button className="button secondary" type="button" onClick={requestClose} disabled={busy}>{copy(cancelLabel)}</button>
-          <button className="button primary" type={formId ? "submit" : "button"} form={formId} onClick={formId ? undefined : () => bodyRef.current?.querySelector("form")?.requestSubmit()} disabled={busy || submitDisabled}>{copy(busy ? busyLabel : submitLabel)}</button>
+          <button className="button primary" data-delete={deleteSubmit ? "confirm" : undefined} type={formId ? "submit" : "button"} form={formId} onClick={formId ? undefined : () => bodyRef.current?.querySelector("form")?.requestSubmit()} disabled={busy || submitDisabled}>{copy(busy ? busyLabel : submitLabel)}</button>
         </footer>}
       </div>
     </div>,

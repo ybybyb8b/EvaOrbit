@@ -81,7 +81,7 @@ export function MemoryView() {
       <span className="result-count">{memories.length} 条</span>
     </div>
     {loading ? <PageLoading title="记忆" englishTitle="Memory" inline /> : memories.length ? <div className="memory-grid">{memories.map((memory) => <article className="memory-card" key={memory.id}>
-      <div className="memory-card-top"><span className="category-chip">{memory.category}</span><div className="row-actions"><button onClick={() => startEdit(memory)} aria-label="编辑记忆"><Icon name="edit" /></button><button className="danger" onClick={() => remove(memory)} aria-label="删除记忆"><Icon name="trash" /></button></div></div>
+      <div className="memory-card-top"><span className="category-chip">{memory.category}</span><div className="row-actions"><button onClick={() => startEdit(memory)} aria-label="编辑记忆"><Icon name="edit" /></button><button className="danger" onClick={() => remove(memory)} aria-label="删除记忆" data-delete="icon"><Icon name="trash" /></button></div></div>
       <h2>{memory.title}</h2><p>{memory.content}</p><time>{new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "short", day: "numeric" }).format(new Date(`${memory.updatedAt}Z`))} 更新</time>
     </article>)}</div> : <div className="empty-state"><span className="empty-icon memory"><Icon name="memory" /></span><h2>{query || category ? "没有匹配记录" : "暂无记录"}</h2>{!query && !category && <button className="button secondary" onClick={startNew}><Icon name="plus" />新增记录</button>}</div>}
   </div>;

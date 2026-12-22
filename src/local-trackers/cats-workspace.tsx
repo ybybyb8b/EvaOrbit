@@ -1,3 +1,4 @@
+import { useWorkspaceScroll } from "./use-workspace-scroll";
 import {registerLocalRefresh} from "./refresh";
 import {useLocalInitialPath} from "./routes";
 import {LocalBackAction} from "./navigation-header";
@@ -29,7 +30,8 @@ export function CatsWorkspace({account,platform}:{account:LocalAccount;platform:
     return()=>{stopPullRefresh();alive=false;window.removeEventListener(onlineBusinessChanged,active);window.removeEventListener("online",active);window.removeEventListener("evaorbit:native-active",active);window.removeEventListener("eo:cats-refresh",active);};
   },[account,platform]);
   const read=useOnlineReader(useCallback<CatsRead>(async(url,init)=>{if(!snapshot)throw new Error("Cats is not downloaded");return readCatsSnapshot(snapshot,url,init);},[snapshot]));
-  function navigate(next:string){if(!/^\/cats(?:\/food(?:\/[1-9][0-9]*)?|\/[1-9][0-9]*)?$/.test(next)){setError("This page is not available in the offline preview");return;}setPath(next);window.scrollTo(0,0);}
+  useWorkspaceScroll(path);
+  function navigate(next:string){if(!/^\/cats(?:\/food(?:\/[1-9][0-9]*)?|\/[1-9][0-9]*)?$/.test(next)){setError("This page is not available in the offline preview");return;}setPath(next);}
   const petId=/^\/cats\/([1-9][0-9]*)$/.exec(path),foodId=/^\/cats\/food\/([1-9][0-9]*)$/.exec(path);
   const detail=snapshot?.details.find(d=>d.pet.id===Number(petId?.[1])),food=snapshot?.foods.find(d=>d.id===Number(foodId?.[1]));
   return <><LocalBackAction onBack={path!=="/cats"?()=>navigate(foodId?"/cats/food":"/cats"):undefined}/><div className="page local-cats-status"><LocalDownloadStatus module="Cats" capturedAt={snapshot?.capturedAt} busy={busy} error={error}  refresh={()=>window.dispatchEvent(new Event("eo:cats-refresh"))}/>{error&&<ErrorNotice>{error}</ErrorNotice>}</div>

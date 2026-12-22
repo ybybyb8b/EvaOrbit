@@ -6,6 +6,7 @@ import * as runtime from 'react/jsx-runtime';
 import {renderToStaticMarkup} from 'react-dom/server';
 import ts from 'typescript';
 import {periodDayForDate} from '../src/lib/timeline.ts';
+import {trainingSessionsForSummary} from '../src/lib/training-workout.ts';
 
 const today='2026-10-23';
 function fixture(remotePeriods = null, doseTime = '') {
@@ -30,7 +31,7 @@ function fixture(remotePeriods = null, doseTime = '') {
     healthPeriodHistoryFrom:()=> '2026-04-23',PERIOD_MEDICATION_REMINDER_SOURCE:'period_medication',
     periodDayForDate,EVAORBIT_TIME_ZONE:'Asia/Shanghai',dateInEvaOrbit:()=>today,
     sleepDisplay:()=>null,homeDurationLabel:String,formatWeightKg:String,normalizeWeightKg:x=>x,
-    trainingTypeLabels:{},
+    trainingTypeLabels:{},trainingSessionsForSummary,
   };
   function load(file) {
     const code=ts.transpileModule(readFileSync(new URL('../src/app/health/'+file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;

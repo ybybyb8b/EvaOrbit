@@ -10,9 +10,9 @@ export const vintageIcons = {
   foodPlaces: MapPoint, foodLibrary: Book2, catFood: Pet, catFoodDry: Bone,
   catFoodWet: FoodTray, catFoodTreat: Cookie, catFoodSupplement: PillJar,
   drink: CupHot, tracker: Chart2, cats: Cat, people: Users, media: Clapperboard,
-  chronicle: Notebook, more: MoreH, notifications: Bell,
+  chronicle: Notebook, journal: Book2, more: MoreH, notifications: Bell,
   calendar: Calendar, health: HeartPulse, subscriptions: WalletMoney,
-} satisfies Record<IconName | "subscriptions", typeof Home>;
+} satisfies Record<IconName | "subscriptions" | "journal", typeof Home>;
 
 export function ReiconGlyph({name,className="icon vintage-reicon"}:{name:keyof typeof vintageIcons;className?:string}) {
   const Glyph=vintageIcons[name];

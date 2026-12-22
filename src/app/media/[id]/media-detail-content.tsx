@@ -1,8 +1,9 @@
 "use client";
+import { useConfirmDeletion } from "@/components/use-confirm-deletion";
 import { ErrorNotice } from "@/components/error-notice";
 import { responseError } from "@/lib/response-error";
 import { useServerDataState } from "@/components/use-data-refresh";
-import { ToastNotice, showActionToast } from "@/components/action-toast";
+import { useUndoToast, ToastNotice, showActionToast } from "@/components/action-toast";
 
 import {MediaLink as Link,useMediaData} from "@/components/media-data-context";
 import {useFormPreview,FormPreviewNotice} from "@/components/form-preview";
@@ -30,8 +31,10 @@ function viewingLabel(viewing: MediaViewing) {
 }
 
 export function MediaDetailContent({ initial, initialSeries,navigate }: { initial: MediaDetail; initialSeries:MediaSeries[];navigate:(path:string)=>void }) {
+  const confirmDeletion = useConfirmDeletion();
   const {read}=useMediaData(),preview=useFormPreview();
   const {english}=useLocale();
+  const undo = useUndoToast(english);
   const t = (en: string, zh: string) => english ? en : zh;
   const [detail, setDetail] = useServerDataState(initial);
   const [editing, setEditing] = useState(false);
@@ -44,7 +47,26 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  async function favorite(value:boolean, reversing=false) {
+    if (preview || busy) return;
+    undo.cancel();
+    setBusy(true);
+    setError("");
+    try {
+      const response = await read(`/api/media/${detail.id}`, {
+        method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({isFavorite:value})
+      });
+      if (!response.ok) throw new Error();
+      setDetail(await response.json() as MediaDetail);
+      if (reversing) showActionToast(t("Change undone","已撤销"));
+      else undo.offer(value ? t("Added to favorites","已收藏") : t("Removed from favorites","已取消收藏"), () => void favorite(!value,true));
+    } catch {
+      setError(t("Could not update favorites. Try again.","收藏更新失败，请重试。"));
+    } finally { setBusy(false); }
+  }
+
   function startEdit() {
+    undo.cancel();
     setDraft(draftFromDetail(detail)); setCoverFile(null); setError(""); setNotice(""); setEditing(true);
   }
 
@@ -71,6 +93,7 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
   }
 
   function openViewingEditor(viewing?: MediaViewing) {
+    undo.cancel();
     setViewingEditor({ date: viewing?.watchedDate ?? currentLocalDate(), viewing });
     setViewingError("");
     setError("");
@@ -116,7 +139,8 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
 
   async function removeViewing(viewing: MediaViewing) {
     if (preview||busy||viewing.viewingNumber === 1) return;
-    if (!window.confirm(`Delete ${viewingLabel(viewing).toLowerCase()} on ${viewing.watchedDate}?`)) return;
+    undo.cancel();
+    if (!confirmDeletion(english ? `${viewingLabel(viewing)} · ${viewing.watchedDate}` : `${viewing.watchedDate} 的观看记录`)) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const response = await read(`/api/media/${detail.id}/viewings/${viewing.id}`, { method: "DELETE" });
@@ -130,7 +154,8 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
 
   async function removeMedia() {
     if(preview||busy)return;
-    if (!window.confirm(`Delete “${getMediaDisplayTitle(detail).primary}”? This cannot be undone.`)) return;
+    undo.cancel();
+    if (!confirmDeletion(getMediaDisplayTitle(detail).primary)) return;
     setBusy(true); setError("");
     try {
       const response = await read(`/api/media/${detail.id}`, { method: "DELETE" });
@@ -186,8 +211,10 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
       <div className="media-detail-summary"><MediaCover item={detail} compact/><div className="media-detail-summary-copy">
         <p>{typeLabel(detail.mediaType)}{displayTitle.seasonLabel?` · ${displayTitle.seasonLabel}`:""}</p>
         <strong>{statusLabel(detail.status)}</strong>
-        <p>{detail.rating??"Not rated"}{detail.isFavorite?" · Favorite":""}</p>
-        <div className="media-detail-actions"><button className="button primary" onClick={() => openViewingEditor()}><Icon name="plus" />{addViewingLabel}</button><button className="button secondary" onClick={startEdit}><Icon name="edit" />Edit</button></div>
+        <p className="media-rating-line"><span>{detail.rating??t("Not rated","未评分")}</span><button type="button" className="text-button media-favorite-toggle" disabled={preview||busy} aria-pressed={detail.isFavorite} onClick={() => void favorite(!detail.isFavorite)}>
+          <span aria-hidden="true">{detail.isFavorite ? "♥" : "♡"}</span> {detail.isFavorite ? t("Favorited","已收藏") : t("Favorite","收藏")}
+        </button></p>
+        <div className="media-detail-actions"><button className="button primary" disabled={busy} onClick={() => openViewingEditor()}><Icon name="plus" />{addViewingLabel}</button><button className="button secondary" disabled={busy} onClick={startEdit}><Icon name="edit" />Edit</button></div>
       </div></div>
       <dl>{visibleOriginal&&<div><dt>Original title</dt><dd>{visibleOriginal}</dd></div>}{visibleTranslated&&<div><dt>Translated title</dt><dd>{visibleTranslated}</dd></div>}{detail.seriesId&&<div><dt>Series / Franchise</dt><dd><Link href={`/media/series/${detail.seriesId}`}>{seriesRepeatsName?"Open series":detail.seriesName}</Link></dd></div>}</dl>
     </section>}
@@ -198,12 +225,12 @@ export function MediaDetailContent({ initial, initialSeries,navigate }: { initia
       <ol className="media-viewings">
         {detail.viewings.map((viewing) => <li key={viewing.id}>
           <div className="media-viewing-copy"><time dateTime={viewing.watchedDate}>{viewing.watchedDate}</time><span>{viewingLabel(viewing)}</span></div>
-          <div className="media-viewing-actions"><button className="text-button" type="button" onClick={() => openViewingEditor(viewing)}>{t("Edit date", "改日期")}</button>{viewing.viewingNumber > 1 && <button className="text-button danger" type="button" onClick={() => void removeViewing(viewing)} disabled={preview||busy}>Delete</button>}</div>
+          <div className="media-viewing-actions"><button className="text-button" type="button" onClick={() => openViewingEditor(viewing)}>{t("Edit date", "改日期")}</button>{viewing.viewingNumber > 1 && <button className="text-button danger" type="button" onClick={() => void removeViewing(viewing)} disabled={preview||busy} data-delete="inline">Delete</button>}</div>
         </li>)}
       </ol>
     </section>}
 
     {!editing && <section className="media-note-section"><h2>Note</h2><p>{detail.note || "No note added."}</p></section>}
-    {!editing&&<div className="media-detail-danger"><button className="text-button danger" onClick={() => void removeMedia()} disabled={preview||busy}><Icon name="trash" />Delete</button></div>}
+    {!editing&&<div className="media-detail-danger"><button className="text-button danger" onClick={() => void removeMedia()} disabled={preview||busy} data-delete="action"><Icon name="trash" />Delete</button></div>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { useWorkspaceScroll } from "./use-workspace-scroll";
 import {registerLocalRefresh} from "./refresh";
 import {useLocalInitialPath} from "./routes";
 import {createContext,useContext,useCallback,useEffect,useMemo,useState,type ComponentProps} from "react";
@@ -26,7 +27,8 @@ export function MediaWorkspace({account,platform}:{account:LocalAccount;platform
     return()=>{stopPullRefresh();alive=false;window.removeEventListener(onlineBusinessChanged,active);window.removeEventListener("online",active);window.removeEventListener("evaorbit:native-active",active);};
   },[account,platform,attempt]);
   const read=useOnlineReader(useCallback<MediaRead>(async(url,init)=>{if(!snapshot)throw new Error("Media is not downloaded");return readMediaSnapshot(snapshot,url,init);},[snapshot]));
-  function navigate(next:string){if(!/^\/media(?:\/(?:series\/)?[1-9][0-9]*)?$/.test(next)){setError("This page is not available in the offline preview");return;}setPath(next);window.scrollTo(0,0);}
+  useWorkspaceScroll(path);
+  function navigate(next:string){if(!/^\/media(?:\/(?:series\/)?[1-9][0-9]*)?$/.test(next)){setError("This page is not available in the offline preview");return;}setPath(next);}
   const detail=snapshot?.items.find(row=>path===`/media/${row.id}`);
   const series=snapshot?.series.find(row=>path===`/media/series/${row.id}`);
   const initial=useMemo(()=>snapshot?mediaListItems(snapshot.items.filter(item=>!series||item.seriesId===series.id)).slice(0,200):[],[snapshot,series]);

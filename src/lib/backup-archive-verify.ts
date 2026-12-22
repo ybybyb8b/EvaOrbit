@@ -1,3 +1,4 @@
+import {validateDayAssetFiles} from "./day-r2-ref.ts";
 import {Unzip,UnzipInflate} from "fflate";
 import {sha256} from "@noble/hashes/sha2.js";
 import {bytesToHex} from "@noble/hashes/utils.js";
@@ -35,6 +36,7 @@ export async function verifyBusinessArchive(input:ReadableStream<Uint8Array>,sig
  const bindings=new Set(collectBusinessAssets(backup.resources,manifest.avatars).map(businessAssetKey)),referenced=new Set(["data.json","manifest.json"]);
  for(const asset of manifest.assets){const description=describeBusinessAsset(asset);if(!bindings.delete(businessAssetKey(asset))||asset.path!==`assets/${asset.sha256}.${description.extension}`||detectAvatarImage(files.get(asset.path)?.header??new Uint8Array())?.mime!==description.mime)throw new Error("Invalid asset binding");verify(asset);referenced.add(asset.path);}
  const storedKeys=new Set<string>();for(const ref of manifest.storedFiles??[]){const key=validateStoredFile(ref);if(storedKeys.has(key)||ref.path!==`files/${ref.sha256}`)throw new Error("Invalid Storage binding");storedKeys.add(key);verify(ref);referenced.add(ref.path);}
+ validateDayAssetFiles(backup.resources,manifest.storedFiles??[]);
  if(bindings.size||referenced.size!==files.size)throw new Error("Missing or unexpected assets");
  return {backup,manifest};
 }

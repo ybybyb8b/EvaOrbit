@@ -1,3 +1,4 @@
+import { useWorkspaceScroll } from "./use-workspace-scroll";
 import {registerLocalRefresh} from "./refresh";
 import {useLocalInitialPath} from "./routes";
 import {LocalBackAction} from "./navigation-header";
@@ -27,7 +28,8 @@ export function ChronicleWorkspace({account,platform}:{account:LocalAccount;plat
     return()=>{stopPullRefresh();alive=false;window.removeEventListener(onlineBusinessChanged,active);window.removeEventListener("online",active);window.removeEventListener("evaorbit:native-active",active);window.removeEventListener("eo:chronicle-refresh",active);};
   },[account,platform]);
   const read=useOnlineReader(useCallback<ChronicleRead>(async(path,init)=>{if(!snapshot)throw new Error("Chronicle is not downloaded");return readChronicleSnapshot(snapshot,path,init);},[snapshot]));
-  function navigate(path:string){const match=/^\/chronicle(?:\/([1-9][0-9]*))?$/.exec(path);if(!match){setError("This page is not available in the offline preview");return;}setId(match[1]?Number(match[1]):null);window.scrollTo(0,0);}
+  useWorkspaceScroll(id ? "chronicle/"+id : "chronicle");
+  function navigate(path:string){const match=/^\/chronicle(?:\/([1-9][0-9]*))?$/.exec(path);if(!match){setError("This page is not available in the offline preview");return;}setId(match[1]?Number(match[1]):null);}
   const cachedItem=snapshot?.items.find(item=>item.id===id);
   const visited=useVisitedDetail<ChronicleEntry>(id!==null&&!cachedItem&&!snapshot?.complete&&(snapshot||!busy)?`/api/chronicle/${id}`:null,snapshot?.capturedAt);
   const item=cachedItem??visited.data;

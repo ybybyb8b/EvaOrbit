@@ -4,6 +4,8 @@ import {FormSheet} from "@/components/form-sheet";
 import {Icon} from "@/components/icons";
 import {memoryDay,type MemoryPhotoEntry} from "@/lib/day-memory";
 import styles from "./memory.module.css";
+import {useBusinessRequest} from "@/components/business-request-context";
+import {viewMemoryOriginal} from "./memory-r2-upload";
 
 const monthName=(month:string,english:boolean,includeYear:boolean)=>new Intl.DateTimeFormat(english?"en-US":"zh-CN",{
   timeZone:"UTC",month:"long",...(includeYear?{year:"numeric"}:{})
@@ -107,11 +109,13 @@ export function MemoryPhotoGallery({photos,start,english,readPosition,savePositi
 }
 
 type ViewerProps={
-  entry:MemoryPhotoEntry;entries:MemoryPhotoEntry[];title:string;start:string;english:boolean;
+  eventId:number;entry:MemoryPhotoEntry;entries:MemoryPhotoEntry[];title:string;start:string;english:boolean;
   onChange:(entry:MemoryPhotoEntry)=>void;onClose:()=>void;onViewMemory?:()=>void;onEditMemory?:()=>void;
 };
-export function MemoryPhotoViewer({entry,entries,title,start,english,onChange,onClose,onViewMemory,onEditMemory}:ViewerProps){
+export function MemoryPhotoViewer({eventId,entry,entries,title,start,english,onChange,onClose,onViewMemory,onEditMemory}:ViewerProps){
   const finger=useRef<{x:number;y:number}|null>(null);
+  const request=useBusinessRequest(),[original,setOriginal]=useState<{asset:string;url:string}|null>(null);
+  useEffect(()=>{const asset=entry.photo.asset;if(!asset)return;let alive=true;void viewMemoryOriginal(request,eventId,entry.memoryId,entry.index).then(url=>{if(alive)setOriginal({asset,url});}).catch(()=>{});return()=>{alive=false;};},[request,eventId,entry.memoryId,entry.index,entry.photo.asset]);
   const index=entries.findIndex(photo=>wallPhotoKey(photo)===wallPhotoKey(entry));
   const prev=index>0?entries[index-1]:undefined;
   const next=index>=0?entries[index+1]:undefined;
@@ -138,7 +142,7 @@ export function MemoryPhotoViewer({entry,entries,title,start,english,onChange,on
       if(target)onChange(target);
     }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img key={wallPhotoKey(entry)} className={styles.full} src={entry.photo.image} alt={title} draggable={false}/>
+      <img key={wallPhotoKey(entry)} className={styles.full} src={original&&original.asset===entry.photo.asset?original.url:entry.photo.image} onError={()=>setOriginal(null)} alt={title} draggable={false}/>
     </div>
     <div className={styles.photoCaption}>
       <span>{entry.photo.taken?(english?"Taken":"拍摄日期"):(english?"Memory date":"回忆日期")} · <time dateTime={entry.date}>{entry.date.replaceAll("-",".")}</time></span>

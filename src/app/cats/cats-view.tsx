@@ -230,7 +230,7 @@ export function CatsView({ initialDashboard, foodSummary }: { initialDashboard: 
             <time>{new Date(item.occurredAt).toLocaleDateString()}</time><Icon name="edit"/>
           </button>
           <button disabled={previewOnly} className="cat-history-delete" aria-label={`Delete ${item.title}`}
-            onClick={() => void removeRecord(item)}><Icon name="trash"/></button>
+            onClick={() => void removeRecord(item)} data-delete="icon"><Icon name="trash"/></button>
         </article>)}</div>
     </Disclosure>}
   </div>;

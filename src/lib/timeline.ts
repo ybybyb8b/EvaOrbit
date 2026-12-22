@@ -153,7 +153,7 @@ export function periodRangesForCalendar(periods: MenstrualPeriod[], flows: Menst
 }
 
 export function timelineEventDate(event: Pick<TimelineEvent, "occurredAt"> & Partial<Pick<TimelineEvent, "sourceType" | "metadata">>) {
-  return event.sourceType === "calendar" && typeof event.metadata?.timelineDate === "string" ? event.metadata.timelineDate : dateInEvaOrbit(new Date(event.occurredAt));
+  return (event.sourceType === "calendar"||event.sourceType==="journal") && typeof event.metadata?.timelineDate === "string" ? event.metadata.timelineDate : dateInEvaOrbit(new Date(event.occurredAt));
 }
 export function compareTimelineEvents(left:Pick<TimelineEvent,"occurredAt"|"hasExplicitTime"|"id"> & Partial<Pick<TimelineEvent,"sourceType"|"metadata">>,right:Pick<TimelineEvent,"occurredAt"|"hasExplicitTime"|"id"> & Partial<Pick<TimelineEvent,"sourceType"|"metadata">>){const leftDay=timelineEventDate(left),rightDay=timelineEventDate(right);if(leftDay!==rightDay)return rightDay.localeCompare(leftDay);if(left.hasExplicitTime!==right.hasExplicitTime)return left.hasExplicitTime?-1:1;if(left.hasExplicitTime&&left.occurredAt!==right.occurredAt)return right.occurredAt.localeCompare(left.occurredAt);return right.id.localeCompare(left.id);}
 export function buildRelationTimelineEvents(events:RelationEvent[],relationPeople:Pick<RelationPerson,"id"|"name"|"nickname">[]=[]):TimelineEvent[]{

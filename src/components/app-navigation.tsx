@@ -23,6 +23,7 @@ const navigationItems: {href:string;label:string;zh?:string;icon:ComponentProps<
   { href: "/relations", label: "Relations", zh: "她们", icon: "people" as const },
   { href: "/subscriptions", label: "Subscriptions", zh: "订阅", icon: "calendar" as const },
   { href: "/chronicle", label: "Chronicle", zh: "纪事", icon: "chronicle" as const },
+  { href: "/journal", label: "Journal", zh: "日记", icon: "journal" as const },
   { href: "/memo", label: "Echo", icon: "memory" as const },
   { href: "/media", label: "Media", zh: "展架", icon: "media" as const },
 ];
@@ -38,7 +39,6 @@ function navigationEntries(pathname:string, english:boolean, aiLabel:string, all
 }
 export function AppSidebar({pathname,LinkComponent:Link,allowedPaths,brandImage,footer,aiLabel="Parlor"}:{brandImage:ReactNode;footer?:ReactNode}&NavigationProps){
  const {english}=useLocale();
- const sidebarOrder = useNavigationOrderView(true);
  return (
       <aside className="sidebar">
         <Link href="/" className="brand" aria-label={english ? "EvaOrbit Home" : "EvaOrbit 首页"}>
@@ -46,7 +46,7 @@ export function AppSidebar({pathname,LinkComponent:Link,allowedPaths,brandImage,
           <span><strong>EvaOrbit</strong><small>{english ? "MY QUIET SPACE" : "我的安静空间"}</small></span>
         </Link>
         <nav className="main-nav" aria-label={english ? "Main navigation" : "主导航"}>
-          <SortableNavigation entries={navigationEntries(pathname,english,aiLabel,allowedPaths)} LinkComponent={Link} visibleOrder={sidebarOrder.order} onSaved={sidebarOrder.onSaved}/>
+          <SortableNavigation entries={navigationEntries(pathname,english,aiLabel,allowedPaths)} LinkComponent={Link}/>
         </nav>
         <div className="sidebar-bottom">
           <Link aria-label={english?"Settings":"设置"} href="/settings" className={pathname.startsWith("/settings") ? "active" : ""}><ReiconGlyph name="settings"/><span>{english ? "Settings" : "设置"}</span></Link>

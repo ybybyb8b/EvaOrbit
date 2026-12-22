@@ -39,7 +39,7 @@ function emptyDraft(initialDate?: string): Draft { return { occurredAt: initialD
 function draftFromLog(log: TrainingLog): Draft { return { occurredAt: compactDateTimeValue(log.occurredAt, log.occurredHasExplicitTime), trainingType: log.trainingType, bodyParts: log.bodyParts, teacher: log.teacher, course: log.course, durationMinutes: log.durationMinutes === null ? "" : String(log.durationMinutes), notes: log.notes, trainingContent: log.trainingContent ?? "", sessionDetails: structuredClone(log.sessionDetails ?? { plan: null, exercises: [], videos: [] }) }; }
 function getError(result: unknown, fallback: string) { return result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : fallback; }
 
-export function TrainingLogEditor({ compact = false, record, sourceWorkout, initialDate, initialWorkouts = noWorkouts, suggestions: initialSuggestions, onSuggestionsChanged, planCompletion, onClose, onSaved, onDeleted }: { compact?: boolean; record?: TrainingLog; sourceWorkout?: TrainingLog; initialDate?: string; initialWorkouts?: TrainingLog[]; suggestions: TrainingInputSuggestions; onSuggestionsChanged?: (data: TrainingInputSuggestions) => void; planCompletion?: { plan: TrainingPlan; requestKey: string }; onClose: () => void; onSaved: (plan?: TrainingPlan) => Promise<void> | void; onDeleted?: () => Promise<void> | void }) {
+export function TrainingLogEditor({ compact = false, record, sourceWorkout, initialDate, initialWorkouts = noWorkouts, suggestions: initialSuggestions, onSuggestionsChanged, planCompletion, onClose, onSaved, onDeleted }: { compact?: boolean; record?: TrainingLog; sourceWorkout?: TrainingLog; initialDate?: string; initialWorkouts?: TrainingLog[]; suggestions: TrainingInputSuggestions; onSuggestionsChanged?: (data: TrainingInputSuggestions) => void; planCompletion?: { plan: TrainingPlan; requestKey: string; short?:boolean }; onClose: () => void; onSaved: (plan?: TrainingPlan) => Promise<void> | void; onDeleted?: () => Promise<void> | void }) {
   const preview=useFormPreview();
 
   const {read}=useHealthData();
@@ -55,8 +55,14 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
     }
     const empty = emptyDraft(initialDate);
     if (!planCompletion) return empty;
-    const fields = trainingDayDraft(planCompletion.plan);
-    return { ...empty, ...fields, durationMinutes: fields.durationMinutes === null ? "" : String(fields.durationMinutes) };
+    const { plan, short } = planCompletion;
+    const fields = trainingDayDraft(plan,short);
+    const videoCycle=Boolean(plan.days.find(day=>day.id===plan.currentDayId)?.shortVersion);
+    const sessionDetails=videoCycle ? { ...fields.sessionDetails,
+      exercises:fields.sessionDetails.exercises.map(item=>({...item,completed:true,completedSets:item.sets??0})),
+      videos:fields.sessionDetails.videos.map(item=>({...item,completed:true})),
+    } : fields.sessionDetails;
+    return { ...empty, ...fields, sessionDetails, durationMinutes: videoCycle || fields.durationMinutes === null ? "" : String(fields.durationMinutes) };
   });
   const [initialDraft] = useState(draft);
   const savingRef = useRef(false);
@@ -239,7 +245,7 @@ export function TrainingLogEditor({ compact = false, record, sourceWorkout, init
 
 
 
-      {error && <ErrorNotice>{error}</ErrorNotice>}{record && !record.workout && onDeleted && <button className="danger-text training-delete" type="button" disabled={preview} onClick={() => void remove()}>{english ? "Delete training log" : "删除训练记录"}</button>}
+      {error && <ErrorNotice>{error}</ErrorNotice>}{record && !record.workout && onDeleted && <button className="danger-text training-delete" type="button" disabled={preview} onClick={() => void remove()} data-delete="action">{english ? "Delete training log" : "删除训练记录"}</button>}
     </form>
   </FormSheet>;
 }

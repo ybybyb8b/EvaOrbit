@@ -5,7 +5,7 @@ import { lunarToSolar, solarToLunar, type LunarDate } from "./lunar-calendar.ts"
 
 export const importantDateInputFields = ["title", "date", "calendar", "lunar", "lunarLeapPolicy", "recurrence", "category", "categoryColor", "note", "pinned", "archived", "reminderTime", "reminderDaysBefore", "background", "countMode", "displayMode", "dualBirthday"] as const;
 
-export function parseImportantDate(value: unknown): ImportantDateInput {
+export function parseImportantDate(value: unknown,photoMaxBytes?:number): ImportantDateInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ValidationError("重要日子格式不正确");
   const body = value as Record<string, unknown>;
   const allowed:readonly string[] = importantDateInputFields;
@@ -52,7 +52,7 @@ export function parseImportantDate(value: unknown): ImportantDateInput {
   if (color !== undefined && color !== null && (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color))) throw new ValidationError("请选择有效的分类颜色");
   if (color && !category) throw new ValidationError("请先填写分类名称");
   if(body.countMode!==undefined&&body.countMode!=="elapsed"&&body.countMode!=="ordinal")throw new ValidationError("计数方式不正确");
-  const background=parseImportantDateBackground(body.background);
+  const background=parseImportantDateBackground(body.background,photoMaxBytes);
   return { ...(body.dualBirthday!==undefined?{dualBirthday:body.dualBirthday as boolean}:{}), ...(body.displayMode!==undefined?{displayMode:body.displayMode as ImportantDateInput["displayMode"]}:{}), ...(body.countMode!==undefined?{countMode:body.countMode}:{}), ...(background!==undefined?{background}:{}), title, date, ...(body.calendar!==undefined?{calendar:body.calendar,lunar,lunarLeapPolicy}:{}), recurrence:recurrence as ImportantDateInput["recurrence"], category, ...(color !== undefined ? {categoryColor: color as string | null} : {}), note: text("note", 2000), pinned: body.pinned === true, archived: body.archived === true, reminderTime, reminderDaysBefore };
 }
 

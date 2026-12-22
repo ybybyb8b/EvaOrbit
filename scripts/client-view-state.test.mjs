@@ -8,6 +8,7 @@ function fixture(file) {
   const slots = [], storage = new Map(), win = new EventTarget();
   win.location = { pathname: "/memo", search: "" };
   const react = {
+    createContext: value => ({value}), useContext: context => context.value,
     useState(initial) { const index = cursor++; if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial; return [slots[index], next => { slots[index] = typeof next === "function" ? next(slots[index]) : next; }]; },
     useCallback(callback) { return callback; },
     useSyncExternalStore(_, read) { return read(); },
@@ -43,4 +44,17 @@ test("server refresh updates records without resetting drafts, and filtered data
   view.data[1]([{ id: 2 }]); const newer = [{ id: 3 }];
   render(newer, false); view = render(newer, false);
   assert.deepEqual(view.data[0], [{ id: 2 }]); assert.equal(view.draft[0], "unsaved");
+});
+
+test("local filters survive detail unmounts only inside their own workspace", () => {
+  const f = fixture("src/components/use-remembered-state.ts");
+  f.account(null);
+  const context = f.exports.WorkspaceViewState;
+  const render = () => f.render(() => f.exports.useRememberedState("filter", ""));
+  context.value = new Map();
+  render()[1]("two words");
+  assert.equal(render()[0], "two words");
+  assert.equal(f.storage.size, 0);
+  context.value = new Map();
+  assert.equal(render()[0], "");
 });

@@ -2,6 +2,7 @@
 import {NoteTextarea} from "@/components/note-textarea";
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useRememberedState } from "@/components/use-remembered-state";
 import { Disclosure } from "@/components/disclosure";
 import { PageLogAction } from "@/components/bottom-log-core";
 import { PageHeader } from "@/components/page-header";
@@ -53,7 +54,7 @@ type DaysNavigation={memoryId:number;previewId:number;open:(id:number)=>void;bac
 export function DaysView({ initial, local = false, cachedRequest,navigation }: { navigation:DaysNavigation;initial?: ImportantDate[]; local?: boolean; cachedRequest?: BusinessRequest }) {
   const { english } = useLocale(), request = useBusinessRequest(), today = useDaysToday();
   const [items, setItems] = useState(initial ?? []), [loaded, setLoaded] = useState(initial !== undefined), [loading, setLoading] = useState(initial === undefined);
-  const [query, setQuery] = useState(""), [category, setCategory] = useState("");
+  const [query, setQuery] = useRememberedState("Days:query",""), [category, setCategory] = useRememberedState("Days:category","");
   const [editing, setEditing] = useState<ImportantDate | "new" | null>(null), [error, setError] = useState("");
   const [opened,setPreview]=useState<{item:ImportantDate;rect:DOMRect}|null>(null);
   const [categoryDefinitions,setCategoryDefinitions]=useState<ImportantDateCategory[]>([]);
@@ -124,7 +125,8 @@ export function DaysView({ initial, local = false, cachedRequest,navigation }: {
   }
   return <div className={`page ${styles.page}`}>
     <PageHeader eyebrow="" title={english ? "Days" : "如期"} action={<PageLogAction label={english ? "Add date" : "添加日子"} onClick={() => setEditing("new")}><Icon name="plus" />{english ? "Add date" : "添加日子"}</PageLogAction>} />
-    {error && <ErrorNotice>{error}</ErrorNotice>}
+    {error && <><ErrorNotice>{error}</ErrorNotice>
+      <button type="button" disabled={loading} className="text-button" onClick={() => { setLoading(true); void reload(); }}>{english ? "Retry" : "重新读取"}</button></>}
     <FeaturedDates items={visible} today={today} onEdit={(item,rect)=>setPreview({item,rect})} />
     <div className={styles.toolbar}>
       <label className={styles.search}><Icon name="search" /><input type="search" aria-label={english ? "Search important dates" : "搜索重要日子"} placeholder={english ? "Find a day…" : "寻找一个日子……"} value={query} onChange={event => setQuery(event.target.value)} /></label>
@@ -133,15 +135,14 @@ export function DaysView({ initial, local = false, cachedRequest,navigation }: {
     <div className={styles.list} aria-busy={loading}>
       {renderItems(visible)}
     </div>
-    {!visible.length && <div className={styles.empty}>
+    {!visible.length && !error && <div className={styles.empty}>
       <Icon name="calendar" /><h2>{!loaded && loading ? english ? "Loading your days…" : "正在读取……" : query || category ? english ? "No matching dates" : "没有匹配的日子" : archivedItems.length ? english ? "No active dates" : "暂无当前日子" : english ? "Keep your first important day" : "记下第一个重要日子"}</h2>
-      <p>{query || category ? english ? "Try another search or category." : "试试其他关键词或分类。" : archivedItems.length ? english ? "Your archived dates are below, with reminders paused." : "归档的日子保留在下方，并已停止提醒。" : english ? "A birthday, an anniversary, or something you look forward to." : "一个生日、一段纪念，或一件正在期待的事。"}</p>
+      {loaded && <p>{query || category ? english ? "Try another search or category." : "试试其他关键词或分类。" : archivedItems.length ? english ? "Your archived dates are below, with reminders paused." : "归档的日子保留在下方，并已停止提醒。" : english ? "A birthday, an anniversary, or something you look forward to." : "一个生日、一段纪念，或一件正在期待的事。"}</p>}
       {!query && !category && loaded && <button type="button" className="button secondary" onClick={() => setEditing("new")}>{english ? "Add a date" : "添加日子"}</button>}
-      {error && <button type="button" className="button secondary" onClick={() => { setLoading(true); void reload(); }}>{english ? "Retry" : "重新读取"}</button>}
     </div>}
-    <Disclosure className={styles.archive} title={english ? "Archived" : "已归档"} trailing={archivedItems.length}>
+    {loaded && <Disclosure className={styles.archive} title={english ? "Archived" : "已归档"} trailing={archivedItems.length}>
       {archivedItems.length ? <div className={styles.list}>{renderItems(archivedItems)}</div> : <p className={styles.archiveEmpty}>{query || category ? english ? "No matching archived dates" : "没有匹配的归档日子" : english ? "No archived dates" : "暂无归档的日子"}</p>}
-    </Disclosure>
+    </Disclosure>}
     {preview&&<DatePreview onMemories={()=>navigation.open(preview.item.id)} item={preview.item} rect={preview.rect} today={today} onClose={closePreview} onEdit={()=>{closePreview();setEditing(preview.item);}}/>}
     {editing && <DateEditor item={editing === "new" ? null : editing} categoryDefinitions={categories.map(name=>({name,color:categoryDefinitions.find(entry=>entry.name===name)?.color??items.find(entry=>entry.category===name)?.categoryColor??null}))} onCategorySaved={entry=>{setCategoryDefinitions(current=>[...current.filter(value=>value.name!==entry.name),entry]);setItems(current=>current.map(item=>item.category===entry.name?{...item,categoryColor:entry.color}:item));invalidateClientData(["important-dates","home"]);}} today={today} onClose={() => setEditing(null)} onSaved={saved} />}
   </div>;
@@ -181,7 +182,7 @@ function DateEditor({ item, categoryDefinitions, onCategorySaved, today, onClose
   }
   return <FormSheet title={confirmDelete ? english ? "Delete this date?" : "删除这个日子？" : item ? english ? "Edit date" : "编辑日子" : english ? "Add date" : "添加日子"} onClose={onClose} dirty={dirty} busy={busy||categoryBusy||photoBusy} formId={confirmDelete ? undefined : id} submitLabel={confirmDelete ? undefined : english ? "Save date" : "保存日子"}>
     {error && <ErrorNotice>{error}</ErrorNotice>}
-    {confirmDelete ? <div className={styles.deleteConfirmation}><p className="user-content">{item?.title}</p><p>{english ? "This permanently deletes the date, its memories and photos, and cancels its reminders. You can archive it to keep it instead." : "这会永久删除日子、关联的回忆和照片，并取消提醒。若想保留记录，可以使用归档。"}</p><button type="button" className="button danger" disabled={busy} onClick={() => void remove()}>{english ? "Delete permanently" : "永久删除"}</button><button type="button" className="button secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>{english ? "Keep date" : "保留日子"}</button></div> : <form id={id} className={`editor-card ${styles.editor}`} onSubmit={save}>
+    {confirmDelete ? <div className={styles.deleteConfirmation}><p className="user-content">{item?.title}</p><p>{english ? "This permanently deletes the date, its memories and photos, and cancels its reminders. You can archive it to keep it instead." : "这会永久删除日子、关联的回忆和照片，并取消提醒。若想保留记录，可以使用归档。"}</p><button type="button" className="button danger" disabled={busy} onClick={() => void remove()} data-delete="confirm">{english ? "Delete permanently" : "永久删除"}</button><button type="button" className="button secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>{english ? "Keep date" : "保留日子"}</button></div> : <form id={id} className={`editor-card ${styles.editor}`} onSubmit={save}>
       <fieldset disabled={busy||categoryBusy||photoBusy}>
         <label className="field"><span>{english ? "Name" : "日子名称"}</span><input required maxLength={120} value={draft.title} placeholder={english ? "What makes this day special?" : "这个日子有什么特别之处？"} onChange={event => change("title", event.target.value)} /></label>
         <DateCalendarFields value={draft} onChange={patch=>setDraft(current=>({...current,...patch}))} />
@@ -197,7 +198,7 @@ function DateEditor({ item, categoryDefinitions, onCategorySaved, today, onClose
         {draft.displayMode!=="countdown"&&<label className="field"><span>{english?"Starting day":"起始日计数"}</span><ChoiceSelect value={draft.countMode??"elapsed"} onChange={event=>change("countMode",event.target.value as "elapsed"|"ordinal")}><option value="elapsed">{english?"Elapsed · start at 0":"已过天数 · 当天算 0 天"}</option><option value="ordinal">{english?"Day N · start at 1":"第几天 · 当天算第 1 天"}</option></ChoiceSelect><small>{english?"Future dates always count down. Day N counts from the original date, including anniversaries.":"未来日期仍显示倒数；「第几天」从原始日期累计，重复事件也不重置。"}</small></label>}
         </>}
         <CategoryField value={draft.category} categories={categoryDefinitions} onChange={name=>change("category",name)} onSaved={onCategorySaved} onEditing={setCategoryEditing} onBusy={setCategoryBusy}/>
-        <Disclosure title={english?"Card background":"卡片背景"} defaultOpen={Boolean(item?.background&&item.background.kind!=="none")}><BackgroundField draft={draft} item={item} today={today} onChange={background=>change("background",background)} onBusy={setPhotoBusy}/></Disclosure>
+        <Disclosure title={english?"Card background":"卡片背景"} defaultOpen={item?.background?.kind==="photo"}><BackgroundField draft={draft} item={item} today={today} onChange={background=>change("background",background)} onBusy={setPhotoBusy}/></Disclosure>
         <Disclosure title={english ? "Note (optional)" : "备注（选填）"} defaultOpen={Boolean(draft.note)}><label className="field"><span>{english ? "Note" : "备注"}</span><NoteTextarea maxLength={2000} value={draft.note} onChange={event => change("note", event.target.value)} /></label></Disclosure>
         <label className={styles.toggle}><span>{english ? "Feature this date" : "置于顶部卡片"}</span><input type="checkbox" checked={draft.pinned} onChange={event => change("pinned", event.target.checked)} /></label>
         <p className={styles.hint}>{english?"Up to three dates appear above. Pinned dates come first; the nearest days fill the remaining places.":"顶部最多展示三个日子，手动置顶优先，其余位置按日期临近补齐。"}</p>
@@ -205,7 +206,7 @@ function DateEditor({ item, categoryDefinitions, onCategorySaved, today, onClose
         {reminderEnabled && !draft.archived && <div className={styles.reminderFields}><label className="field"><span>{english ? "Days before" : "提前天数"}</span><input type="number" aria-label={english?"Days before":"提前天数"} aria-describedby={`${id}-lead-hint`} required min={0} max={draft.recurrence==="weekly"?6:draft.recurrence==="monthly"?27:366} step={1} value={Number.isFinite(draft.reminderDaysBefore)?draft.reminderDaysBefore:""} onChange={event => change("reminderDaysBefore", event.target.value === "" ? NaN : Number(event.target.value))} /><small id={`${id}-lead-hint`}>{english ? `0 = same day${draft.recurrence==="weekly"?" · max 6":draft.recurrence==="monthly"?" · max 27":""}` : `0 表示当天${draft.recurrence==="weekly"?"，最多提前 6 天":draft.recurrence==="monthly"?"，最多提前 27 天":""}`}</small></label><label className="field"><span>{english ? "Time (Shanghai)" : "提醒时间（上海）"}</span><input type="time" required value={draft.reminderTime ?? ""} onChange={event => change("reminderTime", event.target.value || null)} /></label><p className={styles.hint}>{english ? "Uses your configured Bark / Web Push channel. Past alert times are skipped; dates never become overdue tasks." : "通过已配置的 Bark／Web Push 通道发送。已过的提醒时间会跳过，日子不会变成逾期待办。"}</p></div>}
         {item && <label className={styles.toggle}><span>{english ? "Archive · pause reminders" : "归档 · 停止提醒"}</span><input type="checkbox" checked={draft.archived} onChange={event => change("archived", event.target.checked)} /></label>}
         {draft.archived&&<p className={styles.hint}>{english?"Archived dates leave the featured cards and active list. Reminders stay paused until restored.":"归档后移至页面底部，不参与顶部展示。恢复后按所填规则重新安排提醒。"}</p>}
-        {item && <button type="button" className={styles.deleteAction} onClick={() => setConfirmDelete(true)}><Icon name="trash" />{english ? "Delete date" : "删除日子"}</button>}
+        {item && <button type="button" className={styles.deleteAction} onClick={() => setConfirmDelete(true)} data-delete="action"><Icon name="trash" />{english ? "Delete date" : "删除日子"}</button>}
       </fieldset>
     </form>}
   </FormSheet>;

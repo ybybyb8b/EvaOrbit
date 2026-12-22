@@ -11,6 +11,7 @@ import { dateInEvaOrbit } from "@/lib/time";
 import { linkedTrainingWorkoutFacts, trainingRecordsWithoutSources, workoutActivityLabel } from "@/lib/training-workout";
 import { MAX_TRAINING_WORKOUTS, type TrainingLog } from "@/lib/types";
 import { hasTrainingDetails, TrainingRecordDetails } from "./training-record-details";
+import { TrainingWorkoutHeartRate } from "./training-workout-heart-rate";
 import styles from "./training-log-editor.module.css";
 import rowStyles from "./training-section.module.css";
 
@@ -141,6 +142,7 @@ export function TrainingWorkoutLinks({ ids, initialLogs }: { ids: number[]; init
       return <li key={id}>{log?.workout ? <>
         <strong>{workoutActivityLabel(log, english)}</strong>
         <small>{compactDateTimeValue(log.occurredAt, log.occurredHasExplicitTime).replace("T", " · ")}</small>
+        {open && !log.workoutDeleted && <TrainingWorkoutHeartRate trainingId={id}/>}
         {(hasTrainingDetails(log) || log.course || log.teacher) && <Disclosure title={english ? "Original workout details" : "原运动详情"}>
           {(log.course || log.teacher) && <p>{[log.course, log.teacher].filter(Boolean).join(" · ")}</p>}
           <TrainingRecordDetails log={log} english={english} />

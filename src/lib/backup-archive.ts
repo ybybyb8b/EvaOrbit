@@ -1,3 +1,4 @@
+import {validateDayAssetFiles} from "./day-r2-ref.ts";
 import {createHash} from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -42,6 +43,7 @@ export async function* generateBackupArchive(backup:EvaOrbitBackup,readAsset:(re
     if(!written.has(name)){add(name,bytes);written.add(name);while(pending.length)yield pending.shift()!;}
     manifest.storedFiles!.push({...ref,path:name,sha256,bytes:bytes.length});
   }
+  validateDayAssetFiles(backup.resources,manifest.storedFiles??[]);
   await verifyConsistency?.();
   add("manifest.json",Buffer.from(JSON.stringify(manifest)));
   zip.end();while(pending.length)yield pending.shift()!;
@@ -91,6 +93,7 @@ export async function readBackupArchive(filename:string,directory:string){
   }
   const storedKeys=new Set<string>();
   for(const ref of manifest.storedFiles??[]){const key=validateStoredFile(ref);if(storedKeys.has(key)||ref.path!==`files/${ref.sha256}`)throw new Error("Invalid Storage binding");storedKeys.add(key);verify(ref);referenced.add(ref.path);}
+  validateDayAssetFiles(backup.resources,manifest.storedFiles??[]);
   if(expected.size||referenced.size!==files.size)throw new Error("Backup images are missing or unexpected");
   return {backup,manifest,presentTables};
 }

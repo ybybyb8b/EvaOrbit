@@ -1,4 +1,4 @@
-import type { TrainingPlan, TrainingPlanDay } from "./types.ts";
+import type { TrainingExercise, TrainingPlan, TrainingPlanDay, TrainingVideoRef } from "./types.ts";
 import { parseNewTrainingLog, parseTrainingLogPatch, parseTrainingExercises, ValidationError } from "./validation.ts";
 import type { NewTrainingLog } from "./repositories/types";
 
@@ -18,6 +18,44 @@ export function trainingTemplate(): Pick<TrainingPlan, "name" | "days" | "curren
   return { name: "四日循环训练", days, currentDayId: days[0].id };
 }
 
+export function videoCycleTemplate(english: boolean): Pick<TrainingPlan,"name"|"days"|"currentDayId"> {
+  const t = (en: string, zh: string) => english ? en : zh;
+  const video = (id: string, teacher: string, en: string, zh: string): TrainingVideoRef =>
+    ({url: "https://www.bilibili.com/video/" + id + "/", title: t(en, zh), teacher});
+  const fei = video("BV1MLkvzME8o",t("Coach Fei","费教练"),"Back & arms · edited follow-along","背部＋手臂 · 精简跟练");
+  const anna = video("BV1iz421m79N","Anna","22-min dumbbell arms","22 分钟哑铃手臂");
+  const eleni = video("BV1PeLm6JEFw","Eleni","33-min low-impact cardio","33 分钟低冲击有氧");
+  const boxing = video("BV1M64y117Mw","Pamela","15-min no-jump cardio boxing","15 分钟无跳跃有氧拳击");
+  const sideGlutes = video("BV1X5411d71V","Pamela","12-min side glutes","12 分钟侧臀");
+  const glutes = video("BV1oy4y167Ui","Pamela","10-min glutes & abs","10 分钟臀腹二合一");
+  function videos(items: TrainingVideoRef[]) {
+    return {videoUrls: items.map(v=>v.url),videoTitles:Object.fromEntries(items.map(v=>[v.url,v.title!])),videoTeachers:Object.fromEntries(items.map(v=>[v.url,v.teacher!]))};
+  }
+  function exercise(id: string, name: string, target: string, sets: number | null): TrainingExercise {
+    return {id, name, target, sets, phase:"training"};
+  }
+  const days: TrainingPlanDay[] = [
+    {id:"video-cycle-a",name:t("Upper body & back","上肢＋背"),trainingType:"strength",bodyParts:["手臂","背","肩","胸"],durationMinutes:45,
+      content:t("Swap the seated back extensions for knee push-ups. One weight throughout. If the whole session feels easy and steady twice, try +0.5 kg next time.","坐姿山羊挺身换跪姿俯卧撑，全程用同一重量。整节连续两次都轻松且动作稳，下次再试加 0.5 kg。"),
+      ...videos([fei]),exercises:[exercise("video-cycle-knee-pushup",t("Knee push-ups","跪姿俯卧撑"),t("25 sec · repeat if steady","25 秒 · 稳定再做一轮"),null)],
+      shortVersion:{durationMinutes:26,videos:[anna],
+        content:t("Follow Anna, then do slow standing rows. Lower slowly and pause at the top.","跟完 Anna 再做站姿划船。慢放，顶端停一下，不用数次数。"),
+        exercises:[exercise("video-cycle-interval-row",t("Standing single-arm row","站姿单臂划船"),t("45 sec on · 15 sec to switch or rest","45 秒划船＋15 秒换边或休息"),null)]}},
+    {id:"video-cycle-b",name:t("Low-impact cardio","低冲击有氧"),trainingType:"cardio",bodyParts:["全身"],durationMinutes:33,
+      content:t("Plan 30 min of moderate cardio per week. Count time you can talk but not sing, excluding easy warm-up and cool-down. With only two sessions, split the cardio between A and C. If you miss the goal, reserve the time first next week; no catch-up.","每周先排 30 分钟中等有氧，只算能说话但不能唱歌的时间，不把轻松热身和放松算进去。只有两次空就拆到 A、C；没做到，下周先留时间，不补课。"),
+      ...videos([eleni]),
+      shortVersion:{durationMinutes:15,videos:[boxing],
+        content:t("Keep punches in place if turns feel uncomfortable. Use a smaller range for diagonal bends. These minutes count toward the same weekly goal when moderate.","转身不舒服就原地出拳，对角弯腰缩小幅度。达到中等强度的实际分钟数同样计入当周目标。")}},
+    {id:"video-cycle-c",name:t("Core & glutes","核心＋臀"),trainingType:"strength",bodyParts:["核心","腿"],durationMinutes:25,
+      content:t("Bodyweight only. Short kneeling or plank segments are optional if uncomfortable; no need to finish the timer.","下肢不加重量。短跪撑和平板可正常跟，手腕或膝盖不舒服就提早停，不用撑到铃响。"),
+      ...videos([sideGlutes,glutes]),
+      shortVersion:{durationMinutes:15,videos:[sideGlutes],
+        content:t("Follow the side-glute video, then do a slow dead bug. Repeat once if comfortable.","跟完侧臀视频，再慢做一轮死虫式。动作稳、有余力可再做一轮。"),
+        exercises:[exercise("video-cycle-dead-bug",t("Dead bug","死虫式"),"30s",null)]}},
+  ];
+  return {name:t("Training cycle","训练循环"),days,currentDayId:days[0].id};
+}
+
 // Keep the same day through reordering; after deletion prefer its next surviving day.
 export function retainedTrainingDay(previous: TrainingPlanDay[], next: TrainingPlanDay[], current: string | null): string | null {
   if (next.some(day => day.id === current)) return current;
@@ -29,9 +67,19 @@ export function retainedTrainingDay(previous: TrainingPlanDay[], next: TrainingP
   return next[0]?.id ?? null;
 }
 
-export function trainingDayDraft(plan: TrainingPlan) {
+export function trainingPlanDayVariant(day: TrainingPlanDay, short: boolean): TrainingPlanDay {
+  if (!short || !day.shortVersion) return day;
+  const { durationMinutes, videos, content, exercises } = day.shortVersion;
+  return { ...day, durationMinutes, ...(content === undefined ? {} : {content}), ...(exercises === undefined ? {} : {exercises}), videoUrls:videos.map(v=>v.url),
+    videoTitles:Object.fromEntries(videos.flatMap(v=>v.title?[[v.url,v.title]]:[])),
+    videoTeachers:Object.fromEntries(videos.flatMap(v=>v.teacher?[[v.url,v.teacher]]:[])),
+    videoLibraryIds:Object.fromEntries(videos.flatMap(v=>v.libraryId?[[v.url,v.libraryId]]:[])) };
+}
+
+export function trainingDayDraft(plan: TrainingPlan, short = false) {
   const index = plan.days.findIndex(day => day.id === plan.currentDayId);
-  const day = plan.days[index];
+  const source = plan.days[index];
+  const day = source && trainingPlanDayVariant(source, short);
   if (!day) throw new ValidationError("请先添加训练日");
   return { trainingType: day.trainingType, bodyParts: [...day.bodyParts], teacher: day.courseTeacher ?? "", course: day.courseName ?? "", durationMinutes: day.durationMinutes, notes: "", sessionDetails: {
     plan: { name: plan.name, dayName: day.name, dayNumber: index + 1, content: day.content },
@@ -58,6 +106,30 @@ function libraryId(value: unknown): number {
   return value;
 }
 
+function parsePlanExercises(value: unknown): TrainingExercise[] {
+  return parseTrainingExercises(value).map((exercise,index)=>{
+    const {libraryId:linked,image}=object((value as unknown[])[index]);
+    if(image!==undefined && (typeof image!=="string" || image.length>120000 || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image))) throw new ValidationError("动作参考图格式不正确或过大");
+    return {...exercise,...(linked===undefined?{}:{libraryId:libraryId(linked)}),...(typeof image==="string"?{image}:{})};
+  });
+}
+
+function parseShortVersion(value: unknown): NonNullable<TrainingPlanDay["shortVersion"]> {
+  const input = object(value);
+  const minutes = input.durationMinutes;
+  if (minutes !== null && (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440)) throw new ValidationError("轻量跟练时长须为 1–1440 分钟");
+  if (!Array.isArray(input.videos) || !input.videos.length || input.videos.length > 8) throw new ValidationError("轻量跟练须有 1–8 个视频");
+  const videos: TrainingVideoRef[] = input.videos.map(value => {
+    const v = object(value);
+    const url = text(v.url,250);
+    try { if (!["http:","https:"].includes(new URL(url).protocol)) throw new Error(); }
+    catch { throw new ValidationError("视频链接必须为完整的 http 或 https 地址"); }
+    return {url,...(v.title?{title:text(v.title,300)}:{}),...(v.teacher?{teacher:text(v.teacher,120)}:{}),...(v.libraryId!==undefined?{libraryId:libraryId(v.libraryId)}:{})};
+  });
+  if (new Set(videos.map(v=>v.url)).size !== videos.length) throw new ValidationError("轻量跟练视频不可重复");
+  return { durationMinutes:minutes, videos, ...(input.content === undefined ? {} : {content:text(input.content, 2500, false)}), ...(input.exercises === undefined ? {} : {exercises:parsePlanExercises(input.exercises)}) };
+}
+
 export function parseTrainingPlanWrite(value: unknown): TrainingPlanWrite {
   const input = object(value);
   if (!Array.isArray(input.days) || input.days.length > 30) throw new ValidationError("训练日最多 30 个");
@@ -80,12 +152,8 @@ export function parseTrainingPlanWrite(value: unknown): TrainingPlanWrite {
     const videoTeachers = teachers && Object.fromEntries(videoUrls.filter(url=>teachers[url]!==undefined).map(url=>[url,text(teachers[url],120)]));
     const libraryIds = day.videoLibraryIds === undefined ? undefined : object(day.videoLibraryIds);
     const videoLibraryIds = libraryIds && Object.fromEntries(videoUrls.filter(url=>libraryIds[url]!==undefined).map(url=>[url,libraryId(libraryIds[url])]));
-    const exercises = day.exercises === undefined ? undefined : parseTrainingExercises(day.exercises).map((exercise,index)=>{
-      const {libraryId:linked,image}=object((day.exercises as unknown[])[index]);
-      if(image!==undefined && (typeof image!=="string" || image.length>120000 || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image))) throw new ValidationError("动作参考图格式不正确或过大");
-      return {...exercise,...(linked===undefined?{}:{libraryId:libraryId(linked)}),...(typeof image==="string"?{image}:{})};
-    });
-    return { id, name: text(day.name, 120), trainingType: fields.trainingType, bodyParts: fields.bodyParts, durationMinutes: fields.durationMinutes, content: text(day.content, 2500, false), videoUrls, ...(day.courseName === undefined ? {} : { courseName: text(day.courseName, 120, false) }), ...(day.courseTeacher === undefined ? {} : { courseTeacher: text(day.courseTeacher, 120, false) }), ...(videoTitles ? { videoTitles } : {}), ...(videoTeachers ? { videoTeachers } : {}), ...(exercises ? { exercises } : {}), ...(videoLibraryIds && Object.keys(videoLibraryIds).length ? {videoLibraryIds} : {}) };
+    const exercises = day.exercises === undefined ? undefined : parsePlanExercises(day.exercises);
+    return { id, name: text(day.name, 120), trainingType: fields.trainingType, bodyParts: fields.bodyParts, durationMinutes: fields.durationMinutes, content: text(day.content, 2500, false), videoUrls, ...(day.courseName === undefined ? {} : { courseName: text(day.courseName, 120, false) }), ...(day.courseTeacher === undefined ? {} : { courseTeacher: text(day.courseTeacher, 120, false) }), ...(videoTitles ? { videoTitles } : {}), ...(videoTeachers ? { videoTeachers } : {}), ...(exercises ? { exercises } : {}), ...(day.shortVersion === undefined ? {} : {shortVersion:parseShortVersion(day.shortVersion)}), ...(videoLibraryIds && Object.keys(videoLibraryIds).length ? {videoLibraryIds} : {}) };
   });
   if (new Set(days.map(day => day.id)).size !== days.length) throw new ValidationError("训练日 ID 不能重复");
   const currentDayId = input.currentDayId === null ? null : text(input.currentDayId, 64);

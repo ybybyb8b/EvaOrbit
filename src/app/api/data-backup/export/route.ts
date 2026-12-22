@@ -1,3 +1,6 @@
+import {collectDayAssetFiles} from "@/lib/day-r2-ref";
+import {configuredR2Store,ownedR2Key} from "@/lib/r2-store";
+import {managedImageStorage} from "@/lib/managed-image-storage";
 import { allowedEmail, usesSupabase } from "@/lib/config";
 import { BACKUP_SCHEMA_VERSION, BACKUP_TABLES, BACKUP_VERSION, emptyBackupResources, sanitizeExportRow, type BackupRow } from "@/lib/data-backup";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -57,17 +60,18 @@ export async function GET(request: Request) {
       if(!file.name.startsWith(`${userId}/`))throw new Error("Storage account mismatch");
       const ref={bucket:file.bucket,objectPath:file.name.slice(userId.length+1),mime:file.metadata?.mimetype??"application/octet-stream"};validateStoredFile(ref);return ref;
     });
+    unbound.push(...collectDayAssetFiles(resources));
     const iterator = generateBackupArchive(backup, async ref => {
       request.signal.throwIfAborted();
       const asset = describeBusinessAsset(ref);
-      const { data: file, error } = await client.storage.from(asset.bucket).download(`${userId}/${asset.objectPath}`);
+      const { data: file, error } = await managedImageStorage(client,userId,asset.bucket).download(`${userId}/${asset.objectPath}`);
       if (error || !file) throw new Error(`无法读取备份图片：${ref.kind}/${ref.id}`);
       return new Uint8Array(await file.arrayBuffer());
     }, avatars, async () => {
       const current = await snapshot();
       const claims = await client.auth.getClaims();
       if (claims.error || claims.data?.claims?.sub !== userId || fingerprint(current) !== originalHash) throw new Error("导出期间资料或图片发生变化，请停止编辑后重试");
-    }, {files:unbound,async read(ref){request.signal.throwIfAborted();const {data:file,error}=await client.storage.from(ref.bucket).download(`${userId}/${ref.objectPath}`);if(error||!file)throw new Error("A managed Storage file is missing");return new Uint8Array(await file.arrayBuffer());}});
+    }, {files:unbound,async read(ref){request.signal.throwIfAborted();if(ref.bucket==="r2-days"){const result=await configuredR2Store()?.read(ownedR2Key(userId,ref.objectPath));if(!result||result.mime!==ref.mime)throw new Error("R2 photo backup missing");return result.bytes;}const {data:file,error}=await client.storage.from(ref.bucket).download(`${userId}/${ref.objectPath}`);if(error||!file)throw new Error("A managed Storage file is missing");return new Uint8Array(await file.arrayBuffer());}});
     const stream = new ReadableStream<Uint8Array>({
       async pull(controller) { try { request.signal.throwIfAborted(); const next = await iterator.next(); if (next.done) controller.close(); else controller.enqueue(next.value); } catch (error) { controller.error(error); await iterator.return(undefined); } },
       async cancel() { await iterator.return(undefined); },

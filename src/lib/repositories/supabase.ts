@@ -1,3 +1,7 @@
+import {journalFields,journalRow} from "../journal";
+import {parseDayAsset} from "../day-r2-ref";
+import {storeDayBackground,readDayBackground} from "../day-r2-assets";
+import {configuredR2Store} from "../r2-store";
 import { trainingLibraryStorageKey, type TrainingLibraryItem } from "../training-library";
 import { normalizeNavigationOrder } from "../navigation-order";
 import "server-only";
@@ -322,7 +326,7 @@ function buildSupabaseRepository(client: SupabaseClient, userId: string, agent?:
       fail(error,"删除纪念回忆");
       return data?.length===1;
     },
-    async getImportantDateBackground(id,version) {const {data,error}=await client.from("important_dates").select("background_image").eq("user_id",userId).eq("id",id).eq("background_image_version",version).maybeSingle();fail(error,"读取日子背景");return data?.background_image?String(data.background_image):null;},
+    async getImportantDateBackground(id,version) {const {data,error}=await client.from("important_dates").select("background_image").eq("user_id",userId).eq("id",id).eq("background_image_version",version).maybeSingle();fail(error,"读取日子背景");return data?.background_image?parseDayAsset(data.background_image)?await readDayBackground(userId,String(data.background_image)):String(data.background_image):null;},
     async listImportantDates() {
       const colors=new Map((await repository.listImportantDateCategories()).map(item=>[item.name,item.color]));
       const items = [];
@@ -335,6 +339,7 @@ function buildSupabaseRepository(client: SupabaseClient, userId: string, agent?:
     },
     async saveImportantDate(id,input) {
       const values={...importantDateToRow(input),...(input.categoryColor!==undefined ? {category_color:input.categoryColor} : {})};
+      if(typeof values.background_image==="string"&&configuredR2Store())values.background_image=await storeDayBackground(userId,values.background_image);
       const {data,error}=await client.rpc("save_important_date",{p_id:id,p_input:values});
       if(error?.code==="P0002") return null;
       fail(error,"保存重要日子");return data?importantDateFromRow(data as Row):null;
@@ -917,6 +922,10 @@ function buildSupabaseRepository(client: SupabaseClient, userId: string, agent?:
     async deleteMediaViewing(id){const{data,error}=await client.from("media_viewings").delete().eq("id",id).gt("viewing_number",1).select("id").maybeSingle();fail(error,"删除重温记录");return Boolean(data);},
     async listChronicleEntries(input = {}) {
       let request = client.from("chronicle_entries").select("*");
+      if (input.before) {
+        const { date, id } = input.before;
+        request = request.or(`date.lt.${date},and(date.eq.${date},id.lt.${id})`);
+      }
       const query = input.query?.trim();
       const dates = chronicleSearchDates(query);
       if (dates) {
@@ -934,11 +943,28 @@ function buildSupabaseRepository(client: SupabaseClient, userId: string, agent?:
     async createChronicleEntry(input){const{data,error}=await client.from("chronicle_entries").insert({user_id:userId,date:input.date,title:input.title,content_md:input.contentMd,source:input.source}).select().single();fail(error,"创建 Chronicle");return chronicleEntryFromRow(data);},
     async updateChronicleEntry(id,input:ChronicleEntryPatch){const patch=mappedPatch(input,{date:"date",title:"title",contentMd:"content_md",source:"source"});if(!Object.keys(patch).length)return repository.getChronicleEntry(id);const{data,error}=await client.from("chronicle_entries").update(patch).eq("id",id).select().maybeSingle();fail(error,"更新 Chronicle");return data?chronicleEntryFromRow(data):null;},
     async deleteChronicleEntry(id){const{data,error}=await client.from("chronicle_entries").delete().eq("id",id).select("id").maybeSingle();fail(error,"删除 Chronicle");return Boolean(data);},
-    async listDailyJournalEntries(input={}){let request=client.from("daily_journal_entries").select("*");if(input.date)request=request.eq("date",input.date);const limit=Math.min(Math.max(input.limit??100,1),200);const{data,error}=await request.order("date",{ascending:false}).order("id",{ascending:false}).limit(limit);fail(error,"读取今日一记");return(data as Row[]).map(dailyJournalEntryFromRow);},
-    async getDailyJournalEntry(id){const{data,error}=await client.from("daily_journal_entries").select("*").eq("id",id).maybeSingle();fail(error,"读取今日一记");return data?dailyJournalEntryFromRow(data):null;},
+
+    async listJournalDocuments(input={}){
+      let query=client.from("daily_journal_entries").select("*").eq("user_id",userId).not("journal_payload","is",null);
+      if(input.id!==undefined)query=query.eq("id",input.id);
+      if(input.from)query=query.gte("journal_end_date",input.from);
+      if(input.to)query=query.lte("date",input.to);
+      if(input.search)query=query.ilike("content","%"+input.search.replace(/[%_\\]/g,"\\$&")+"%");
+      const ascending=input.sort==="asc",limit=Math.min(Math.max(input.limit??60,1),200),offset=Math.max(input.offset??0,0);
+      const {data,error}=await query.order("date",{ascending}).order("journal_time",{ascending,nullsFirst:false}).order("id",{ascending}).range(offset,offset+limit-1);
+      fail(error,"Read journal");return(data as Row[]).map(journalRow);
+    },
+    async saveJournalDocument(id,draft){
+      const row=journalFields(draft);
+      const query=id===null?client.from("daily_journal_entries").insert({...row,user_id:userId}):client.from("daily_journal_entries").update(row).eq("user_id",userId).eq("id",id).not("journal_payload","is",null);
+      const {data,error}=await query.select().maybeSingle();fail(error,"Save journal");return data?journalRow(data):null;
+    },
+    async deleteJournalDocument(id){const {data,error}=await client.from("daily_journal_entries").delete().eq("user_id",userId).eq("id",id).not("journal_payload","is",null).select("id").maybeSingle();fail(error,"Delete journal");return Boolean(data);},
+    async listDailyJournalEntries(input={}){let request=client.from("daily_journal_entries").select("*").is("journal_payload",null);if(input.date)request=request.eq("date",input.date);const limit=Math.min(Math.max(input.limit??100,1),200);const{data,error}=await request.order("date",{ascending:false}).order("id",{ascending:false}).limit(limit);fail(error,"读取今日一记");return(data as Row[]).map(dailyJournalEntryFromRow);},
+    async getDailyJournalEntry(id){const{data,error}=await client.from("daily_journal_entries").select("*").eq("id",id).is("journal_payload",null).maybeSingle();fail(error,"读取今日一记");return data?dailyJournalEntryFromRow(data):null;},
     async createDailyJournalEntry(input){const{data,error}=await client.from("daily_journal_entries").insert({user_id:userId,date:input.date,content:input.content,mood_score:input.moodScore,energy_level:input.energyLevel,has_full_diary:input.hasFullDiary,emotion:input.emotion}).select().single();fail(error,"创建今日一记");return dailyJournalEntryFromRow(data);},
-    async updateDailyJournalEntry(id,input:DailyJournalEntryPatch){const patch=mappedPatch(input,{date:"date",content:"content",moodScore:"mood_score",energyLevel:"energy_level",hasFullDiary:"has_full_diary",emotion:"emotion"});if(!Object.keys(patch).length)return repository.getDailyJournalEntry(id);const{data,error}=await client.from("daily_journal_entries").update(patch).eq("id",id).select().maybeSingle();fail(error,"更新今日一记");return data?dailyJournalEntryFromRow(data):null;},
-    async deleteDailyJournalEntry(id){const{data,error}=await client.from("daily_journal_entries").delete().eq("id",id).select("id").maybeSingle();fail(error,"删除今日一记");return Boolean(data);},
+    async updateDailyJournalEntry(id,input:DailyJournalEntryPatch){const patch=mappedPatch(input,{date:"date",content:"content",moodScore:"mood_score",energyLevel:"energy_level",hasFullDiary:"has_full_diary",emotion:"emotion"});if(!Object.keys(patch).length)return repository.getDailyJournalEntry(id);const{data,error}=await client.from("daily_journal_entries").update(patch).eq("id",id).is("journal_payload",null).select().maybeSingle();fail(error,"更新今日一记");return data?dailyJournalEntryFromRow(data):null;},
+    async deleteDailyJournalEntry(id){const{data,error}=await client.from("daily_journal_entries").delete().eq("id",id).is("journal_payload",null).select("id").maybeSingle();fail(error,"删除今日一记");return Boolean(data);},
     async listProjects(input={}){let request=client.from("projects").select("*,project_items(status)");if(agent?.projectIds)request=request.in("id",agent.projectIds);if(input.query)request=request.or(`name.ilike.${postgrestQuoted(`%${input.query}%`)},description.ilike.${postgrestQuoted(`%${input.query}%`)}`);if(input.status)request=request.eq("status",input.status);const{data,error}=await request.order("updated_at",{ascending:false}).order("id",{ascending:false}).limit(Math.min(Math.max(input.limit??100,1),200));fail(error,"读取 Projects");return(data as Row[]).map((row)=>{const items:unknown[]=Array.isArray(row.project_items)?row.project_items:[];return projectFromRow({...row,doing_count:items.filter((item:unknown)=>item&&typeof item==="object"&&(item as Row).status==="doing").length,idea_count:items.filter((item:unknown)=>item&&typeof item==="object"&&(item as Row).status==="idea").length,to_solve_count:items.filter((item:unknown)=>item&&typeof item==="object"&&(item as Row).status==="to_solve").length});});},
     async getProject(id){if(agent?.projectIds&&!agent.projectIds.includes(id))return null;const{data,error}=await client.from("projects").select("*,project_items(status)").eq("id",id).maybeSingle();fail(error,"读取 Project");if(!data)return null;const items:unknown[]=Array.isArray(data.project_items)?data.project_items:[];return projectFromRow({...data,doing_count:items.filter((item:unknown)=>item&&typeof item==="object"&&(item as Row).status==="doing").length,idea_count:items.filter((item:unknown)=>item&&typeof item==="object"&&(item as Row).status==="idea").length,to_solve_count:items.filter((item:unknown)=>item&&typeof item==="object"&&(item as Row).status==="to_solve").length});},
     async createProject(input){const{data,error}=await client.from("projects").insert({user_id:userId,name:input.name,description:input.description,status:input.status}).select().single();fail(error,"创建 Project");return projectFromRow(data);},

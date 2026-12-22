@@ -21,7 +21,7 @@ test('Native Parlor has no computer-agent transport or plugin and keeps visual p
 test('Native test branch cannot trigger Vercel or an automatic online-Host package',()=>{
   assert.equal(JSON.parse(source('vercel.json')).git.deploymentEnabled['codex/parlor-native-test'],false);
   const workflow=source('.github/workflows/ios-native-host.yml');
-  assert(workflow.includes('branches-ignore: ["codex/parlor-native-test"]'));
+  assert(!/^  push:/m.test(workflow), "Web-only pushes must not package an IPA");
   assert(workflow.includes('workflow_dispatch:'));
   assert(workflow.includes('EVAORBIT_LOCAL_TRACKERS='));
 });

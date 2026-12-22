@@ -1,3 +1,4 @@
+import {managedImageStorage} from "../managed-image-storage";
 import "server-only";
 
 import fs from "node:fs/promises";
@@ -63,9 +64,9 @@ export async function saveAvatar(subject: AvatarSubject, file: File) {
   if (usesSupabase()) {
     const { client, userId } = await cloudIdentity();
     const objectPath = `${userId}/${subject}.${kind.extension}`;
-    const { error } = await client.storage.from("avatars").upload(objectPath, bytes, { contentType: kind.mime, upsert: true, cacheControl: "300" });
+    const { error } = await managedImageStorage(client,userId,"avatars").upload(objectPath, bytes, { contentType: kind.mime, upsert: true, cacheControl: "300" });
     if (error) throw new Error(`上传头像失败：${error.message}`);
-    if (previous.type === "image" && previous.extension && previous.extension !== kind.extension) await client.storage.from("avatars").remove([`${userId}/${subject}.${previous.extension}`]);
+    if (previous.type === "image" && previous.extension && previous.extension !== kind.extension) await managedImageStorage(client,userId,"avatars").remove([`${userId}/${subject}.${previous.extension}`]);
   } else {
     const { directory, target } = localAvatarPath(subject, kind.extension);
     await fs.mkdir(directory, { recursive: true });
@@ -85,7 +86,7 @@ export async function readAvatar(subject: AvatarSubject) {
   const mime = stored.extension === "jpg" ? "image/jpeg" : `image/${stored.extension}`;
   if (usesSupabase()) {
     const { client, userId } = await cloudIdentity();
-    const { data, error } = await client.storage.from("avatars").download(`${userId}/${subject}.${stored.extension}`);
+    const { data, error } = await managedImageStorage(client,userId,"avatars").download(`${userId}/${subject}.${stored.extension}`);
     if (error || !data) return null;
     return { bytes: new Uint8Array(await data.arrayBuffer()), mime };
   }
@@ -100,7 +101,7 @@ export async function resetAvatar(subject: AvatarSubject) {
   if (stored.type === "image" && ["jpg", "png", "webp"].includes(stored.extension)) {
     if (usesSupabase()) {
       const { client, userId } = await cloudIdentity();
-      await client.storage.from("avatars").remove([`${userId}/${subject}.${stored.extension}`]);
+      await managedImageStorage(client,userId,"avatars").remove([`${userId}/${subject}.${stored.extension}`]);
     } else {
       await fs.rm(localAvatarPath(subject, stored.extension).target, { force: true });
     }

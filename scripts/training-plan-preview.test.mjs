@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
-import { trainingTemplate } from "../src/lib/training-plan.ts";
+import { trainingPlanDayVariant, trainingTemplate } from "../src/lib/training-plan.ts";
 import { trainingSessionTitle } from "../src/lib/training-session.ts";
 import { trainingRecordsWithoutSources, trainingWorkoutSession, workoutActivityLabel, workoutStatus } from "../src/lib/training-workout.ts";
 
@@ -42,6 +42,7 @@ test("Day capsules only preview; switching requires an explicit action and confi
     if (name.endsWith("date-time-field")) return { compactDateTimeValue: () => "" };
     if (name.endsWith("time")) return { dateInEvaOrbit: () => "2026-10-15", shiftDate: value => value };
     if (name.endsWith("training-library")) return { TrainingLibraryManager: "training-library" };
+    if (name === "@/lib/training-plan") return { trainingPlanDayVariant };
     if (name.endsWith("training-plan-editor")) return { TrainingPlanEditor: "plan-editor" };
     if (name.endsWith("training-session")) return { trainingSessionTitle };
     if (name.endsWith("training-workout")) return { trainingRecordsWithoutSources, trainingWorkoutSession, workoutActivityLabel, workoutStatus };

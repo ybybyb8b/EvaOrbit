@@ -1,3 +1,4 @@
+import {buildJournalTimeline} from "../journal";
 import "server-only";
 import { cache } from "react";
 
@@ -56,10 +57,11 @@ async function loadSources(range: { from: string; to: string }, readOnly = false
     subscriptionSources(repository),
     repository.getCalendarInterpretation(),
   ]);
+  const journalDocs=[];for(let offset=0;;offset+=200){const page=await repository.listJournalDocuments({from:dateInEvaOrbit(new Date(range.from)),to:dateInEvaOrbit(new Date(Date.parse(range.to)-1)),offset,limit:200});journalDocs.push(...page);if(page.length<200)break;}
   const associations = await readTimelineAssociations(repository, range, trackers, settings);
   const { subscriptions } = subscriptionData;
   const subscriptionPayments = subscriptionData.subscriptionPayments.filter(item=>`${item.paidOn}T12:00:00.000Z`>=range.from&&`${item.paidOn}T12:00:00.000Z`<range.to);
-  return { repository, foods: resolveMealTimes(foods, calendarEvents, settings), drinks, trackerEntries, trackers, healthRecords, relationEvents, relationPeople, trainingLogs, weightRecords, menstrualFlows, medicationDoses, calendarEvents, subscriptions, subscriptionPayments, associations };
+  return { repository, foods: resolveMealTimes(foods, calendarEvents, settings), drinks, trackerEntries, trackers, healthRecords, relationEvents, relationPeople, trainingLogs, weightRecords, menstrualFlows, medicationDoses, calendarEvents, subscriptions, subscriptionPayments, associations, journalDocs };
 }
 
 function mergeTimelineSources(sources: Awaited<ReturnType<typeof loadSources>>, cats: Awaited<ReturnType<typeof catTimeline>>, range: { from: string; to: string }) {
@@ -70,6 +72,7 @@ function mergeTimelineSources(sources: Awaited<ReturnType<typeof loadSources>>, 
     ...buildSubscriptionTimelineEvents(sources.subscriptionPayments,sources.subscriptions),
     ...catsInRange(cats, range),
     ...buildCalendarTimelineEvents(sources.calendarEvents, range),
+    ...buildJournalTimeline(sources.journalDocs,range),
   ]), sources.associations, range).sort(compareTimelineEvents);
 }
 
@@ -114,13 +117,14 @@ export async function getDailyTimelineOverview(date = dateInEvaOrbit(), options:
   const { subscriptions } = subscriptionData;
   const subscriptionPayments = subscriptionData.subscriptionPayments.filter(item=>item.paidOn===date);
   const effectiveFoods = resolveMealTimes(foods, calendarEvents, settings);
+  const journalDocs=[];for(let offset=0;;offset+=200){const page=await repository.listJournalDocuments({from:dateInEvaOrbit(new Date(range.from)),to:dateInEvaOrbit(new Date(Date.parse(range.to)-1)),offset,limit:200});journalDocs.push(...page);if(page.length<200)break;}
   const associations = await readTimelineAssociations(repository, range, trackers, settings);
   return {
     date,
     mealEvents: buildTimelineEvents(effectiveFoods, []),
     calendarEvents,
     calendarInterpretation: settings,
-    events: projectTimelineAssociations(groupMealTimelineEvents(combineMealTimeline([...buildTimelineEvents(effectiveFoods, drinks, trackerEntries, trackers, healthRecords, weightRecords, menstrualFlows, medicationDoses), ...buildTrainingTimelineEvents(trainingLogs), ...buildRelationTimelineEvents(relationEvents,relationPeople), ...buildSubscriptionTimelineEvents(subscriptionPayments,subscriptions), ...catsInRange(cats,range), ...buildCalendarTimelineEvents(calendarEvents,range)])), associations, range),
+    events: projectTimelineAssociations(groupMealTimelineEvents(combineMealTimeline([...buildTimelineEvents(effectiveFoods, drinks, trackerEntries, trackers, healthRecords, weightRecords, menstrualFlows, medicationDoses), ...buildTrainingTimelineEvents(trainingLogs), ...buildRelationTimelineEvents(relationEvents,relationPeople), ...buildSubscriptionTimelineEvents(subscriptionPayments,subscriptions), ...catsInRange(cats,range), ...buildCalendarTimelineEvents(calendarEvents,range),...buildJournalTimeline(journalDocs,range)])), associations, range),
     mealTypes: foods.map((item) => item.mealType),
     drinkCount: drinks.length,
     nutrition: calculateDailyNutrition(date, foods, drinks, nutritionSettings),

@@ -4,7 +4,8 @@ import { ValidationError } from "./validation.ts";
 export type ImportantDateCrop={x:number;y:number;zoom:number};
 export type ImportantDateBackground = {kind:"none"}|{kind:"solid";color:string}|{kind:"gradient";color:string;secondary:string}|{kind:"photo";x:number;y:number;shade:number;zoom?:number;largeCrop?:ImportantDateCrop;image?:string};
 export const importantDatePhotoMaxBytes=100000-1;
-export function parseImportantDateBackground(raw:unknown):ImportantDateBackground|undefined{
+export const r2DatePhotoMaxBytes=500*1024;
+export function parseImportantDateBackground(raw:unknown,maxBytes=importantDatePhotoMaxBytes):ImportantDateBackground|undefined{
   if(raw===undefined)return undefined;
   if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new ValidationError("卡片背景格式不正确");
   const value=raw as Record<string,unknown>,kind=value.kind;
@@ -17,11 +18,11 @@ export function parseImportantDateBackground(raw:unknown):ImportantDateBackgroun
   if(kind==="gradient")return {kind,color:color("color"),secondary:color("secondary")};
   let image:string|undefined;
   if(value.image!==undefined){
-    if(typeof value.image!=="string"||value.image.length>180000)throw new ValidationError("背景图片过大");
+    if(typeof value.image!=="string"||value.image.length>Math.ceil(maxBytes/3)*4+64)throw new ValidationError("背景图片过大");
     const match=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value.image);
     if(!match)throw new ValidationError("背景只接受 JPG、PNG 或 WebP 图片");
     let bytes:Uint8Array;try{bytes=Uint8Array.from(atob(match[2]),character=>character.charCodeAt(0));}catch{throw new ValidationError("背景图片编码无效");}
-    if(bytes.length>importantDatePhotoMaxBytes||detectAvatarImage(bytes)?.mime!==match[1])throw new ValidationError("背景图片格式或大小不正确");
+    if(bytes.length>maxBytes||detectAvatarImage(bytes)?.mime!==match[1])throw new ValidationError("背景图片格式或大小不正确");
     image=value.image;
   }
   let largeCrop:ImportantDateCrop|undefined;

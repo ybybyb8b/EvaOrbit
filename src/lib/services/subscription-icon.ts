@@ -1,3 +1,4 @@
+import {managedImageStorage} from "../managed-image-storage";
 import "server-only";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -29,7 +30,7 @@ async function removeImage(id: number, key: string) {
   if (!validSubscriptionIconKey(key)) return;
   if (usesSupabase()) {
     const { client, userId } = await cloudIdentity();
-    const { error } = await client.storage.from("avatars").remove([`${userId}/subscriptions/${id}/${key}`]);
+    const { error } = await managedImageStorage(client,userId,"avatars").remove([`${userId}/subscriptions/${id}/${key}`]);
     if (error) throw new Error("清理订阅图标失败");
   } else await fs.rm(localPath(id, key).target, { force: true });
 }
@@ -45,7 +46,7 @@ export async function saveSubscriptionIcon(id: number, file: File) {
   const key = `${randomUUID()}.${kind.extension}`;
   if (usesSupabase()) {
     const { client, userId } = await cloudIdentity();
-    const { error } = await client.storage.from("avatars").upload(`${userId}/subscriptions/${id}/${key}`, bytes, { contentType: kind.mime, cacheControl: "31536000", upsert: false });
+    const { error } = await managedImageStorage(client,userId,"avatars").upload(`${userId}/subscriptions/${id}/${key}`, bytes, { contentType: kind.mime, cacheControl: "31536000", upsert: false });
     if (error) throw new Error("上传订阅图标失败");
   } else {
     await writeVersionedImage(localPath(id, key), bytes);
@@ -73,7 +74,7 @@ export async function readSubscriptionIcon(id: number, version: string | null) {
   const mime = extension === "jpg" ? "image/jpeg" : `image/${extension}`;
   if (usesSupabase()) {
     const { client, userId } = await cloudIdentity();
-    const { data, error } = await client.storage.from("avatars").download(`${userId}/subscriptions/${id}/${key}`);
+    const { data, error } = await managedImageStorage(client,userId,"avatars").download(`${userId}/subscriptions/${id}/${key}`);
     if (error || !data) return null;
     return { bytes: new Uint8Array(await data.arrayBuffer()), mime };
   }

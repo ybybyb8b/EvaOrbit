@@ -3,16 +3,18 @@ import { useEffect,useRef,useState,type PointerEvent } from "react";
 import { ChoiceSelect } from "@/components/choice-select";
 import { ImageUploadField } from "@/components/image-upload-field";
 import { ErrorNotice } from "@/components/error-notice";
+import {useBusinessRequest} from "@/components/business-request-context";
 import { useLocale } from "@/components/locale-controller";
 import { type ImportantDate,type ImportantDateInput } from "@/lib/important-dates";
-import { importantDatePhotoMaxBytes,parseImportantDateBackground,type ImportantDateBackground,type ImportantDateCrop } from "@/lib/important-date-background";
+import { importantDatePhotoMaxBytes,r2DatePhotoMaxBytes,parseImportantDateBackground,type ImportantDateBackground,type ImportantDateCrop } from "@/lib/important-date-background";
 import { useDateBackgroundImage } from "./date-background";
 import { DateExpandedCard } from "./date-expanded-card";
 import { DateRowContent } from "./date-row-content";
 import styles from "./days.module.css";
 
 export function BackgroundField({draft,item,today,onChange,onBusy}:{draft:ImportantDateInput;item:ImportantDate|null;today:string;onChange:(value:ImportantDateBackground)=>void;onBusy:(busy:boolean)=>void}){
-  const {english}=useLocale(),[error,setError]=useState("");
+  const {english}=useLocale(),[error,setError]=useState(""),[r2,setR2]=useState(false);
+  const request=useBusinessRequest();useEffect(()=>{let alive=true;void request("/api/important-dates?photoStorage=1").then(res=>res.ok?res.json():null).then(value=>{if(alive&&value?.r2===true)setR2(true);}).catch(()=>{});return()=>{alive=false;};},[request]);
   const background=draft.background??{kind:"none"},preview={...draft,id:item?.id??0,background,backgroundImageVersion:item?.backgroundImageVersion,title:draft.title||(english?"An important day":"值得期待的日子")};
   const image=useDateBackgroundImage(preview);
   const dimensions=useRef<{width:number;height:number}|null>(null);
@@ -59,24 +61,22 @@ export function BackgroundField({draft,item,today,onChange,onBusy}:{draft:Import
     setError("");onBusy(true);let bitmap:ImageBitmap|undefined;
     try{
       bitmap=await createImageBitmap(file);const canvas=document.createElement("canvas"),context=canvas.getContext("2d");if(!context)throw new Error();
-      let result="";
-      for(const edge of [1024,768,512,384]){
+      let result=""; const targetBytes=r2?400*1024:Math.min(80_000,importantDatePhotoMaxBytes);
+      for(const edge of (r2?[2000,1600,1280,960]:[960,768,640,512,384,256])){
         const scale=Math.min(1,edge/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
         context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-        for(const quality of [.8,.6,.4]){result=canvas.toDataURL("image/jpeg",quality);if((result.length-result.indexOf(",")-1)*.75<=importantDatePhotoMaxBytes)break;}
-        if((result.length-result.indexOf(",")-1)*.75<=importantDatePhotoMaxBytes)break;
+        for(const quality of [.82,.72,.62]){result=canvas.toDataURL("image/jpeg",quality);if((result.length-result.indexOf(",")-1)*.75<=targetBytes)break;}
+        if((result.length-result.indexOf(",")-1)*.75<=targetBytes)break;
       }
-      const next=parseImportantDateBackground({kind:"photo",x:50,y:50,shade:.35,image:result});if(!next)throw new Error();onChange(next);
+      const next=parseImportantDateBackground({kind:"photo",x:50,y:50,shade:.35,image:result},r2?r2DatePhotoMaxBytes:importantDatePhotoMaxBytes);if(!next)throw new Error();onChange(next);
     }catch{setError(english?"Could not read this image. Choose a valid JPG, PNG or WebP.":"未能处理图片，请选择有效的 JPG、PNG 或 WebP 图片。");}finally{bitmap?.close();onBusy(false);}
   }
-  function setKind(kind:ImportantDateBackground["kind"]){setError("");onChange(kind==="none"?{kind}:kind==="solid"?{kind,color:"#cbbbc2"}:kind==="gradient"?{kind,color:"#cab8c5",secondary:"#e5d8c3"}:background.kind==="photo"?background:{kind:"photo",x:50,y:50,shade:.35});}
+  function setKind(photo:boolean){setError("");onChange(photo?{kind:"photo",x:50,y:50,shade:.35}:{kind:"none"});}
   return <div className={styles.backgroundFields}>
-    <ChoiceSelect aria-label={english?"Card background":"卡片背景"} value={background.kind} onChange={event=>setKind(event.target.value as ImportantDateBackground["kind"])}><option value="none">{english?"Theme":"主题材质"}</option><option value="solid">{english?"Color":"纯色"}</option><option value="gradient">{english?"Gradient":"渐变"}</option><option value="photo">{english?"Photo":"照片"}</option></ChoiceSelect>
-    {(background.kind==="solid"||background.kind==="gradient")&&<div className={styles.backgroundColors}><label>{english?"Color":"背景颜色"}<input type="color" value={background.color} onChange={event=>onChange({...background,color:event.target.value})}/></label>{background.kind==="gradient"&&<label>{english?"Second color":"另一端颜色"}<input type="color" value={background.secondary} onChange={event=>onChange({...background,secondary:event.target.value})}/></label>}</div>}
+    <ChoiceSelect aria-label={english?"Card background":"卡片背景"} value={background.kind==="photo"?"photo":"none"} onChange={event=>setKind(event.target.value==="photo")}><option value="none">{english?"Theme":"主题材质"}</option><option value="photo">{english?"Photo":"照片"}</option></ChoiceSelect>
     {background.kind==="photo"&&<>
       <ImageUploadField title={english?"Background photo":"背景照片"} inputLabel={english?"Choose background photo":"选择背景照片"} shape="landscape" source={image} hasImage={Boolean(image||item?.backgroundImageVersion)} maxBytes={20*1024*1024} onSelect={file=>void choose(file)} onRemove={image||item?.backgroundImageVersion?()=>onChange({kind:"none"}):undefined}/>
     </>}
-    {background.kind!=="none"&&<>
       <section className={styles.cropPanel} aria-label={english?"Small card":"小卡预览"}>
         <h3>{english?"Small card":"小卡预览"}</h3>
         <div className={`${styles.row} ${styles.backgroundSample}`} data-cropping={background.kind==="photo"&&Boolean(image)||undefined} onPointerDown={event=>startDrag(event,false)} onPointerMove={moveDrag} onLostPointerCapture={()=>{drag.current=null;}}>
@@ -93,7 +93,6 @@ export function BackgroundField({draft,item,today,onChange,onBusy}:{draft:Import
         </div>
         {sliders(true)}
       </section>
-    </>}
     {error&&<ErrorNotice inline>{error}</ErrorNotice>}
   </div>;
 }

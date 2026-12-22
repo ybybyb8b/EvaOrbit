@@ -1,5 +1,9 @@
 # EvaOrbit iOS Native Host 维护契约
 
+## 单条训练心率（源码候选）
+
+本地 Host 在训练详情由用户点击后通过受限的 native.invoke 读取。校验主账户和会话，服务端 GET 只用于从已有训练条目解析 Apple 运动 UUID，不上传心率。系统只请求心率读取，不改变默认同步、后台 observer、数据库和签名。iOS 27 且使用含新 SDK 的构建时原样展示 Apple 区间，旧构建或无区间时只显示可用的心率统计与曲线，不重估区间。旧 IPA／纯网页无入口，真机验收需要单独构建新 IPA，对比同一场 Apple 健身详情。
+
 ## 图片备份补齐（下一批源码）
 
 业务完整备份改为 Web 的 ZIP（记录、上传原图、SHA-256 和引用清单），缓存缩略图不能替代原图备份。既有 trackers.exportState 保持 bridge v1 和 JSON v2，增加 images/missingImages 可选字段，包含当前记录版本匹配的已下载原始图标，保留 legacy/replica 与两套队列。缺图不阻断队列导出，UI 明确提醒另外制作云端完整备份；旧 Host 无覆盖字段时提示无法确认图标完整性。Native 等待 UIActivityViewController 完成回调才返回 shared=true，取消不更新导出时间。临时文件使用随机文件名，完成/取消后清理，不改变权限、entitlement、framework 或签名链。新行为需要后续新版 IPA；Swift XCTest 与真机分享/取消尚未运行，当前已打包版本不包含这些变更。业务 ZIP 恢复目前仅支持已隔离、停止服务的本地 SQLite，不提供自动生产恢复。详见 [备份与图片恢复](DATA_BACKUP.md)。
@@ -225,7 +229,7 @@ Windows 不能直接完成正式的 Xcode/iPhoneOS 编译。当前已经验证�
 
 ```text
 提交并 push Native 改动
-  → GitHub Actions macos-15-intel + XcodeGen + Xcode
+  → GitHub Actions xcode-27 + XcodeGen + Xcode 27.2
   → iphoneos Release ad-hoc signed .app
   → 校验 HealthKit entitlements 后打包 IPA
   → 下载 artifact 到 Windows
@@ -239,7 +243,7 @@ Windows 不能直接完成正式的 Xcode/iPhoneOS 编译。当前已经验证�
 
 按用户明确的协作偏好：后续 push 后的 GitHub Actions 由用户查看结果；代理提供分支、提交、Actions 入口和本地验证情况，不默认启动 `gh run watch` 或反复轮询。用户带回失败信息或明确要求代查后再排障。未运行、未核实的 XCTest 仍须标为待验收，不能视为通过。
 
-2026-10-05 起，workflow 配置使用标准 `macos-15-intel` runner，避开 GitHub 提示的 macOS arm64 容量排队；不使用付费 large runner，也不保证其他队列没有等待。`actions/checkout@v5` 和 `actions/upload-artifact@v6` 使用 Node.js 24 action runtime。此配置更新不改变设备目标、ad-hoc signing、entitlement 校验或 patched xtool；Intel runner 下的完整 IPA 构建仍需下一次 macOS CI 实际验证，不能将此前的成功产物作为新 runner 已通过的证据。
+当前 workflow 使用标准 xcode-27（arm64）runner，固定 Xcode 27.2；iOS SDK 不符时提前失败。模拟器选与 SDK 匹配的已安装 runtime，设备优先 iPhone 16 Pro，否则使用 runner 提供的较新 iPhone。设备目标、ad-hoc signing、entitlement 校验或 patched xtool 不变，真实结果以本次 CI 为准。
 
 `.github/workflows/ios-native-host.yml` 当前会：
 

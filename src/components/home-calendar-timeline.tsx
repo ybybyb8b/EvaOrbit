@@ -27,10 +27,12 @@ import { HomeDatePill } from "./home-date-pill";
 import capsuleStyles from "@/app/home-calendar-timeline.module.css";
 
 const sourceMeta: Record<TimelineEvent["sourceType"], { en: string; zh: string }> = {
+  journal:{en:"Journal",zh:"日记"},
   calendar: { en: "Calendar", zh: "日历" },
   food: { en: "Food", zh: "吃吃" }, drink: { en: "Drinks", zh: "喝喝" }, tracker: { en: "Trackers", zh: "观测" }, cat: { en: "Cats", zh: "咪子" }, health: { en: "Health", zh: "体征" }, training: { en: "Training", zh: "训练" }, person: { en: "Relations", zh: "她们" }, subscription: { en: "Subscription", zh: "订阅" }, media: { en: "Media", zh: "展架" }, chronicle: { en: "Chronicle", zh: "纪事" },
 };
 const openRecordLabel: Partial<Record<TimelineEvent["sourceType"], { en: string; zh: string }>> = {
+  journal:{en:"Open journal",zh:"打开日记"},
   food: { en: "Open meal records", zh: "打开餐次记录" },
   drink: { en: "Open drink history", zh: "打开饮品历史" },
   tracker: { en: "Open tracker record", zh: "打开观测记录" },
@@ -54,6 +56,7 @@ function foodMealLabel(item: TimelineEvent, english: boolean) {
   return english ? label?.en : label?.zh;
 }
 function titleFor(item: TimelineEvent, english: boolean) {
+  if(item.sourceType==="journal"&&!item.metadata.hasTitle)return english?"Journal":"日记";
   if (item.eventType === "health.weight") return english ? "Weight" : "体重";
   if (item.eventType === "health.menstrual_flow") return item.metadata.isCycleStart ? (english ? "Period started" : "经期开始") : (english ? "Menstrual flow" : "经量记录");
   if (item.eventType === "health.medication_dose") return item.title;

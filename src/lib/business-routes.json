@@ -1,4 +1,5 @@
 [
+  {"pattern":"^/api/journal$","methods":["GET","POST","PATCH","DELETE"]},
   {
     "pattern": "^/api/weather/(today|forecast)$",
     "methods": ["GET"]

@@ -1,3 +1,4 @@
+import type {JournalDraft,JournalEntry,JournalQuery} from "../journal";
 import type { AiModelConfig, AiProvider, AiSettings, CatEvent, CatMeasurement, CatMedication, CatRoutine, CatSymptom, CatVetVisit, ChatMessage, ChatPreferences, ChatRole, ChatSession, ChronicleEntry, ChronicleSource, DashboardSummary, DailyNutritionSummary, DrinkLimit, DrinkLog, FoodDish, FoodLibraryItem, FoodLog, FoodPlace, HealthRecord, HealthRecordStatus, HealthRecordType, InboxItem, InboxStatus, MealReminderRule, MedicationDoseEvent, MedicationPreset, MediaItem, MediaRating, MediaSeries, MediaStatus, MediaType, MediaViewing, Memo, MemoStatus, MemoType, Memory, MemoryEntity, MemoryEntityMergeResult, MemoryEntityStatus, MemoryFact, MemoryFactCandidate, MemoryFactCandidateProposer, MemoryFactCandidateStatus, MemoryFactStatus, MemorySource, MenstrualFlowRecord, MenstrualPeriod, NotificationDelivery, PersonMemoryNote, Pet, Project, ProjectItem, ProjectItemStatus, ProjectItemType, ProjectStatus, PushSubscriptionRecord, RelationEvent, RelationPerson, Reminder, ReminderOccurrence, Subscription, SubscriptionPayment, SubscriptionPriceChange, Task, TaskReminder, Tracker, TrackerEntry, TrackerField, TrackerGoal, TrackerReminder, TrainingLog, UiPreferences, WeightRecord, WeightSettings } from "../types";
 import type { CatFoodItem, CatFoodPurchase } from "../types";
 import type { RelationEventInput } from "../relations";
@@ -103,7 +104,7 @@ export type MediaListInput = { query?: string; mediaType?: MediaType; status?: M
 export type MediaItemPatch = { title?: string; originalTitle?: string | null; translatedTitle?: string | null; mediaType?: MediaType; status?: MediaStatus; rating?: MediaRating | null; isFavorite?: boolean; note?: string | null; coverUrl?: string | null; seriesId?: number | null; seasonNumber?: number | null; seasonTitle?: string | null };
 export type MediaDraftPatch = Omit<MediaItemPatch,"title"> & { watchedDate?: string };
 export type NewChronicleEntry = Pick<ChronicleEntry, "date" | "title" | "contentMd" | "source">;
-export type ChronicleListInput = { query?: string; limit?: number };
+export type ChronicleListInput = { query?: string; limit?: number; before?: { date: string; id: number } };
 export type ChronicleEntryPatch = { date?: string; title?: string; contentMd?: string; source?: ChronicleSource };
 export type NewDailyJournalEntry = Pick<DailyJournalEntry, "date" | "content" | "moodScore" | "energyLevel" | "hasFullDiary" | "emotion">;
 export type DailyJournalEntryPatch = Partial<NewDailyJournalEntry>;
@@ -379,6 +380,9 @@ export interface EvaOrbitRepository {
   updateChronicleEntry(id: number, input: ChronicleEntryPatch): Promise<ChronicleEntry | null>;
   deleteChronicleEntry(id: number): Promise<boolean>;
 
+  listJournalDocuments(input?:JournalQuery):Promise<JournalEntry[]>;
+  saveJournalDocument(id:number|null,draft:JournalDraft):Promise<JournalEntry|null>;
+  deleteJournalDocument(id:number):Promise<boolean>;
   listDailyJournalEntries(input?: DailyJournalListInput): Promise<DailyJournalEntry[]>;
   getDailyJournalEntry(id: number): Promise<DailyJournalEntry | null>;
   createDailyJournalEntry(input: NewDailyJournalEntry): Promise<DailyJournalEntry>;

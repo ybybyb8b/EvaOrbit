@@ -1,3 +1,4 @@
+import {collectDayAssetFiles} from "../src/lib/day-r2-ref.ts";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -53,6 +54,7 @@ if (missingTables.length) {
   fail(`SQLite schema is not current; missing tables: ${missingTables.join(", ")}. Run npm run dev once to apply local schema migrations.`);
 }
 
+if(collectDayAssetFiles(backup.resources).length&&!manifest){database.close();throw new Error("R2 photos require a complete archive, not bare JSON");}
 const counts = {};
 let rollbackAssets;
 const existingCount=[...BACKUP_TABLES,"calendar_events"].filter(table=>existingTables.has(table)).reduce((total,table)=>total+Number(database.prepare(`SELECT count(*) n FROM "${table}"`).get().n),0);

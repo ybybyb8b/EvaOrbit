@@ -1,3 +1,4 @@
+import { useWorkspaceScroll } from "./use-workspace-scroll";
 import {PageTitle} from "@/components/page-navigation-heading";
 import {registerLocalRefresh} from "./refresh";
 import {useLocalInitialPath} from "./routes";
@@ -33,7 +34,8 @@ export function SubscriptionsWorkspace({account,platform}:{account:LocalAccount;
     return()=>{stopPullRefresh();alive=false;window.removeEventListener(onlineBusinessChanged,active);window.removeEventListener("online",active);window.removeEventListener("evaorbit:native-active",active);window.removeEventListener("eo:subscriptions-refresh",active);};
   },[account,platform]);
   const read=useOnlineReader(useCallback<SubscriptionsRead>(async(path,init)=>{if(!snapshot)throw new Error("Subscriptions is not downloaded");return readSubscriptionsSnapshot(snapshot,path,init);},[snapshot]));
-  function navigate(path:string){if(!/^\/subscriptions(?:\/[1-9][0-9]*|\/library|\?view=(?:overview|trends))?$/.test(path)){setError("This page is not available in Subscriptions");return;}setPath(path);window.scrollTo(0,0);}
+  useWorkspaceScroll(path);
+  function navigate(path:string){if(!/^\/subscriptions(?:\/[1-9][0-9]*|\/library|\?view=(?:overview|trends))?$/.test(path)){setError("This page is not available in Subscriptions");return;}setPath(path);}
   const item=snapshot?.items.find(item=>item.id===Number(id));
   return <><LocalBackAction onBack={id?()=>navigate("/subscriptions"):undefined}/><div className="page local-subscriptions-status"><LocalDownloadStatus module="Subscriptions" capturedAt={snapshot?.capturedAt} busy={busy} error={error}  refresh={()=>window.dispatchEvent(new Event("eo:subscriptions-refresh"))}/>{error&&<ErrorNotice>{error}</ErrorNotice>}</div>
     {!snapshot?busy?<PageLoading title="订阅" englishTitle="Subscriptions"/>:<div className="page"><p>Subscriptions has not been downloaded. Connect and refresh to make it available offline.</p></div>:<Navigate.Provider value={navigate}><SubscriptionsDataProvider read={read} Link={LocalSubscriptionLink} iconSources={snapshot.iconSources} libraryIconSources={snapshot.libraryIconSources}><FormPreview>

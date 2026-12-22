@@ -1,3 +1,4 @@
+import { useWorkspaceScroll } from "./use-workspace-scroll";
 import { useContext, useEffect, useMemo } from "react";
 import {LocalBackAction} from "./navigation-header";
 import {LocalRouteContext} from "./routes";
@@ -11,6 +12,7 @@ export function DaysWorkspace({ account, platform,replacePath }: { replacePath:(
   const {path}=useContext(LocalRouteContext);
   const query=new URL(path,"https://offline.invalid").searchParams;
   const memoryId=Number(query.get("memories"));
+  useWorkspaceScroll(memoryId ? "memories/"+memoryId : "days");
   const back=()=>replacePath("/days?preview="+memoryId);
   const online = useContext(BusinessRequestContext);
   const cachedRequest = useMemo<BusinessRequest>(() => (path, init) =>
@@ -28,6 +30,6 @@ export function DaysWorkspace({ account, platform,replacePath }: { replacePath:(
   return <BusinessRequestContext.Provider value={request}><LocalBackAction onBack={memoryId?back:undefined}/>
     <DaysView local cachedRequest={cachedRequest} navigation={{
       memoryId,previewId:Number(query.get("preview")),back,
-      open:id=>{replacePath("/days?memories="+id);window.scrollTo(0,0);},clear:()=>replacePath("/days")
+      open:id=>{replacePath("/days?memories="+id);},clear:()=>replacePath("/days")
     }}/></BusinessRequestContext.Provider>;
 }

@@ -13,6 +13,14 @@ export function chronicleSearchDates(query?: string) {
   return { from, to: date.toISOString().slice(0, 10) };
 }
 
+export function chronicleCursor(value: string) {
+  const match = /^(\d{4}-\d{2}-\d{2}):([1-9]\d*)$/.exec(value);
+  if (!match || !chronicleSearchDates(match[1]) || !Number.isSafeInteger(Number(match[2]))) return;
+  return { date: match[1], id: Number(match[2]) };
+}
+
+export const chroniclePageSize = 50;
+
 export function chronicleExcerpt(contentMd: string, maxLength = 180) {
   const text = contentMd
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
