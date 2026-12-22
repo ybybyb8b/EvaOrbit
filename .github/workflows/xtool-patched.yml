@@ -11,7 +11,8 @@ permissions:
   contents: read
 
 env:
-  XTOOL_COMMIT: 2d58d987edff728fccebc6df643b1672e3583f00
+  XTOOL_COMMIT: 6aa880a5d767e75980f0cb7e12d02625f45809f5
+  XTOOL_PATCH: tools/xtool/patches/1.26.0-evaorbit.patch
 
 jobs:
   build:
@@ -21,43 +22,43 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Fetch pinned xtool source
+      - name: Fetch pinned xtool 1.26.0 source
         run: |
           git clone https://github.com/xtool-org/xtool.git "$RUNNER_TEMP/xtool"
           git -C "$RUNNER_TEMP/xtool" checkout "$XTOOL_COMMIT"
           test "$(git -C "$RUNNER_TEMP/xtool" rev-parse HEAD)" = "$XTOOL_COMMIT"
 
-      - name: Apply and verify EvaOrbit patches
+      - name: Apply and verify EvaOrbit patches and upstream auth protections
         run: |
-          patches=(
-            "$GITHUB_WORKSPACE/tools/xtool/patches/0001-healthkit-background-delivery.patch"
-            "$GITHUB_WORKSPACE/tools/xtool/patches/0002-password-auth-compatibility.patch"
-          )
-          for patch in "${patches[@]}"; do
-            git -C "$RUNNER_TEMP/xtool" apply --check "$patch"
-            git -C "$RUNNER_TEMP/xtool" apply "$patch"
-          done
+          patch="$GITHUB_WORKSPACE/$XTOOL_PATCH"
+          git -C "$RUNNER_TEMP/xtool" apply --check "$patch"
+          git -C "$RUNNER_TEMP/xtool" apply "$patch"
+          git -C "$RUNNER_TEMP/xtool" diff --check
           grep -R -q 'public static let identifier = "com.apple.developer.healthkit.background-delivery"' "$RUNNER_TEMP/xtool/Sources/XKit"
-          grep -R -q 'DeveloperServicesCapability(.healthkit, isFree: true)' "$RUNNER_TEMP/xtool/Sources/XKit"
-          grep -R -q 'XTL_AUTH_DIAGNOSTICS' "$RUNNER_TEMP/xtool/Sources"
-          grep -R -q 'closesConnectionAfterResponse = true' "$RUNNER_TEMP/xtool/Sources/XKit"
-          grep -R -q 'evaorbit-compat-v4-fresh-app-token-tls' "$RUNNER_TEMP/xtool/Sources/XToolSupport"
+          grep -A3 'extension HealthKitBackgroundDeliveryEntitlement' "$RUNNER_TEMP/xtool/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift" | grep -q 'DeveloperServicesCapability(.healthkit, isFree: true)'
+          grep -q 'HealthKitBackgroundDeliveryEntitlement.self' "$RUNNER_TEMP/xtool/Sources/XKit/Model/Entitlements/EntitlementTypes.swift"
+          grep -R -q 'XTL_OMNISETTE_URL' "$RUNNER_TEMP/xtool/Sources/XKit"
           grep -R -q 'The response body was intentionally not logged' "$RUNNER_TEMP/xtool/Sources/XKit"
-          grep -R -q 'options: .atomic' "$RUNNER_TEMP/xtool/Sources/XKit/Utilities/KeyValueStorage.swift"
+          grep -q 'ephemeral: true' "$RUNNER_TEMP/xtool/Sources/XKit/GrandSlam/GrandSlamClient.swift"
+          grep -q 'maxAttempts: Int = 6' "$RUNNER_TEMP/xtool/Sources/XKit/GrandSlam/GrandSlamClient.swift"
+          grep -q 'ownerReadWrite' "$RUNNER_TEMP/xtool/Sources/XKit/Utilities/KeyValueStorage.swift"
 
       - name: Build patched AppImage
-        run: docker build --target build-xtool -t evaorbit-xtool-patched "$RUNNER_TEMP/xtool"
+        run: docker build --target build-xtool --build-arg XTL_CI=1 -t evaorbit-xtool-patched "$RUNNER_TEMP/xtool"
 
-      - name: Extract AppImage
+      - name: Extract and smoke-test AppImage
         run: |
           mkdir -p "$RUNNER_TEMP/xtool-artifact"
           container_id="$(docker create evaorbit-xtool-patched)"
           trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true' EXIT
           docker cp "$container_id:/xtool/Linux/packages/." "$RUNNER_TEMP/xtool-artifact/"
           cd "$RUNNER_TEMP/xtool-artifact"
+          test -x ./xtool-x86_64.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 ./xtool-x86_64.AppImage --version
+          APPIMAGE_EXTRACT_AND_RUN=1 ./xtool-x86_64.AppImage install --help
           sha256sum ./*.AppImage > SHA256SUMS
           printf '%s\n' "$XTOOL_COMMIT" > XTOOL_COMMIT.txt
-          cp "$GITHUB_WORKSPACE"/tools/xtool/patches/*.patch .
+          cp "$GITHUB_WORKSPACE/$XTOOL_PATCH" .
           sha256sum ./*.patch > PATCH_SHA256SUMS
 
       - uses: actions/upload-artifact@v6

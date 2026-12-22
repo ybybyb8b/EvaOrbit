@@ -1,0 +1,66 @@
+diff --git a/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift b/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift
+index 610bf81..3039a69 100644
+--- a/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift	
++++ b/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift	
+@@ -105,6 +105,12 @@ extension HealthKitEntitlement: EntitlementWithCapability {
+     }
+ }
+ 
++extension HealthKitBackgroundDeliveryEntitlement: EntitlementWithCapability {
++    var capability: DeveloperServicesCapability {
++        DeveloperServicesCapability(.healthkit, isFree: true)
++    }
++}
++
+ extension HomeKitEntitlement: EntitlementWithCapability {
+     var capability: DeveloperServicesCapability {
+         DeveloperServicesCapability(.homekit, isFree: true)
+diff --git a/Sources/XKit/GrandSlam/Anisette/OmnisetteADIProvider.swift b/Sources/XKit/GrandSlam/Anisette/OmnisetteADIProvider.swift
+index b944401..b2c197e 100644
+--- a/Sources/XKit/GrandSlam/Anisette/OmnisetteADIProvider.swift
++++ b/Sources/XKit/GrandSlam/Anisette/OmnisetteADIProvider.swift
+@@ -6,7 +6,7 @@ struct OmnisetteADIProvider: RawADIProvider {
+ 
+     private static let baseDefaultURL = URL(string: "https://ani.sidestore.io")!
+     private static var defaultURL: URL {
+-        if let url = ProcessInfo.processInfo.environment["XTL_OMNISETTE_URL"], let baseURL = URL(string: url) {
++        if let url = ProcessInfo.processInfo.environment["XTL_OMNISETTE_URL"], let baseURL = URL(string: url), baseURL.scheme == "https", baseURL.user == nil, baseURL.password == nil, baseURL.query == nil, baseURL.fragment == nil, ["ani.sidestore.io", "new.ani.sidestore.io", "ani.sidestore.app", "ani.sidestore.zip"].contains(baseURL.host ?? "") {
+             return baseURL
+         }
+         return baseDefaultURL
+diff --git a/Sources/XKit/HTTPClientProtocol/HTTPClientProtocol.swift b/Sources/XKit/HTTPClientProtocol/HTTPClientProtocol.swift
+index ed3a8cf..c0907fa 100644
+--- a/Sources/XKit/HTTPClientProtocol/HTTPClientProtocol.swift
++++ b/Sources/XKit/HTTPClientProtocol/HTTPClientProtocol.swift
+@@ -145,7 +145,7 @@ public struct HTTPResponseError: Error, LocalizedError, Sendable, CustomStringCo
+             description += " \(status.reasonPhrase)"
+         }
+         if let body, !body.isEmpty {
+-            description += ". Details:\n\(body)"
++            description += ". The response body was intentionally not logged."
+         }
+         return description
+     }
+diff --git a/Sources/XKit/Model/Entitlements/EntitlementTypes.swift b/Sources/XKit/Model/Entitlements/EntitlementTypes.swift
+index 1ecbcbe..edb089f 100644
+--- a/Sources/XKit/Model/Entitlements/EntitlementTypes.swift
++++ b/Sources/XKit/Model/Entitlements/EntitlementTypes.swift
+@@ -29,6 +29,7 @@ extension EntitlementContainer {
+         WiFiAwareEntitlement.self,
+         HomeKitEntitlement.self,
+         HealthKitEntitlement.self,
++        HealthKitBackgroundDeliveryEntitlement.self,
+         AppleSignInEntitlement.self,
+         NFCReaderSessionFormatsEntitlement.self,
+     ]
+@@ -216,3 +217,10 @@ public struct HealthKitEntitlement: Entitlement, RawRepresentable {
+     public var rawValue: Bool
+     public init(rawValue: Bool) { self.rawValue = rawValue }
+ }
++
++public struct HealthKitBackgroundDeliveryEntitlement: Entitlement, RawRepresentable {
++    public static let identifier = "com.apple.developer.healthkit.background-delivery"
++
++    public var rawValue: Bool
++    public init(rawValue: Bool) { self.rawValue = rawValue }
++}
