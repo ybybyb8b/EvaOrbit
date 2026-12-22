@@ -132,3 +132,5 @@
 
 .photoPreviewRow:not([data-multiple]) .photo[data-preview-orientation=wide]{width:100%}
 .photoPreviewRow:not([data-multiple]) .photo[data-preview-orientation=wide] button,.photoPreviewRow:not([data-multiple]) .photo[data-preview-orientation=wide] img{width:100%;max-height:none}
+/* Compact calendar sections: date labels stay subordinate to the entries. */
+.monthGroup{display:grid;gap:14px;min-width:0}.monthGroup>.month{margin:3px 2px -5px;font-size:14px;font-weight:650;line-height:1.4;color:var(--text-primary)}.dayGroup{display:grid;gap:8px;min-width:0}.dayHeading{display:flex;align-items:baseline;flex-wrap:wrap;gap:7px;margin:0 2px 1px;color:var(--text-primary);font-size:16px;line-height:1.35;font-weight:550;font-variant-numeric:tabular-nums}.dayHeading small{font-size:12px;font-weight:500;color:var(--text-secondary)}

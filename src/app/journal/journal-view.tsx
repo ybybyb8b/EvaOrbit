@@ -32,6 +32,25 @@ const blank=()=>({...zonedDateParts(new Date()),endDate:null,title:"",blocks:[{k
 const editorDate=(date:string)=>date.replaceAll("-","/");
 function editorDateLabel(draft:JournalDraft){return editorDate(draft.date)+(draft.endDate?" – "+editorDate(draft.endDate.startsWith(draft.date.slice(0,4))?draft.endDate.slice(5):draft.endDate):"");}
 function caption(item:JournalDraft,english:boolean){const value=item.endDate?item.date+" – "+item.endDate:item.date;return value+(item.time?" · "+item.time:"");}
+function groupJournalEntries(items:JournalEntry[]){
+ const months:{month:string;days:{date:string;items:JournalEntry[]}[]}[]=[];
+ for(const item of items){
+  const month=item.date.slice(0,7);
+  let group=months.at(-1);
+  if(!group||group.month!==month){group={month,days:[]};months.push(group);}
+  let day=group.days.at(-1);
+  if(!day||day.date!==item.date){day={date:item.date,items:[]};group.days.push(day);}
+  day.items.push(item);
+ }
+ return months;
+}
+function journalDayLabel(date:string,endDate:string|null,english:boolean){
+ const locale=english?"en":"zh-CN",start=new Date(date+"T12:00:00Z"),end=endDate&&endDate!==date?new Date(endDate+"T12:00:00Z"):null;
+ const weekday=(d:Date)=>new Intl.DateTimeFormat(locale,{weekday:"long",timeZone:"UTC"}).format(d);
+ const day=(d:Date)=>new Intl.DateTimeFormat(locale,{day:"numeric",timeZone:"UTC"}).format(d);
+ const rangeEnd=end&&endDate?.slice(0,7)!==date.slice(0,7)?new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",year:endDate?.slice(0,4)!==date.slice(0,4)?"numeric":undefined,timeZone:"UTC"}).format(end):end?day(end):"";
+ return {day:day(start)+(end?" – "+rangeEnd:""),weekday:weekday(start)+(end?" – "+weekday(end):"")};
+}
 function titleText(entry:JournalEntry){return entry.title.trim()||"";}
 function promptName(kind:Kind,e:boolean){return names[kind][e?0:1];}
 function openExternal(url:string){if(!/^https:\/\//i.test(url))return;if(window.EvaOrbitNative){void nativeCall("navigation.openExternal",{url}).catch(()=>window.open(url,"_blank","noopener,noreferrer"));}else window.open(url,"_blank","noopener,noreferrer");}
@@ -135,7 +154,7 @@ export function JournalView({initialId,initialWrite=false,onNavigate}:{initialId
  function copyMarkdown(){if(entry)void navigator.clipboard.writeText(journalMarkdown(entry)).then(()=>showActionToast(t("Markdown copied","Markdown 已复制"))).catch(()=>setError(t("Could not copy","复制失败")));}
  useEffect(()=>{if(!draft)return;const vv=window.visualViewport;if(!vv)return;const update=()=>setKeyboardOffset(Math.max(0,window.innerHeight-vv.height-vv.offsetTop));update();vv.addEventListener("resize",update);vv.addEventListener("scroll",update);return()=>{vv.removeEventListener("resize",update);vv.removeEventListener("scroll",update);};},[Boolean(draft)]);
  useEffect(()=>{const input=photoInput.current;if(!input)return;const cancel=()=>{setInsert(null);setKind(null);};input.addEventListener("cancel",cancel);return()=>input.removeEventListener("cancel",cancel);},[Boolean(draft)]);
- let lastMonth="";
+ const months=groupJournalEntries(items);
  return <div className={"page "+styles.journal+(draft?" "+styles.writing:"")} data-journal-editing={draft?"true":undefined}>
   <PageNavigationBackAction onBack={draft?closeEdit:id?()=>go(null):null}/>
   {(draft||id)&&<BottomLogScope label={t("Write","写日记")} onClick={()=>edit()} disabled={Boolean(draft)}/>}
@@ -159,7 +178,20 @@ export function JournalView({initialId,initialWrite=false,onNavigate}:{initialId
       </div><button className={styles.saveWriting} type="submit" aria-label={t("Save","保存")} title={t("Save","保存")} disabled={busy||(!draft.title.trim()&&!draft.blocks.some(b=>b.kind!=="text"||b.markdown.trim()))}><Icon name="check"/></button></div>
   </form>:id?<>{loading&&!entry?<div className="page-loading"/>:entry?<><article className={styles.paper} data-no-translate><div className={styles.meta}>{caption(entry,english)}</div>{titleText(entry)&&<h2 className={styles.readTitle}>{entry.title}</h2>}{entry.blocks.map((block,index)=><Card key={index} block={block} english={english} onPhoto={block.kind==="photo"?()=>void showPhoto(block,index,entry):undefined} onNavigate={navigate}/>)}</article></>:null}</>:<>
     <div className={styles.filters}><label className={styles.search}><Icon name="search"/><input placeholder={t("Search","搜索")} aria-label={t("Search journal","搜索日记")} value={query} onChange={e=>setQuery(e.target.value)}/></label><div className={styles.dateFilter} data-date-selected={day?"true":undefined}><DateTimeInput type="date" aria-label={day?t("Filter date: ","按日期筛选：")+day:t("Filter date","按日期筛选")} value={day} onChange={e=>setDay(e.target.value)}/><span className={styles.dateFilterFace} aria-hidden="true"><Icon name="calendar"/>{day&&<small>{day.slice(5).replace("-","/")}</small>}</span></div><button className={styles.sortFilter} type="button" onClick={()=>setSort(s=>s==="asc"?"desc":"asc")}>{sort==="desc"?t("Newest","最新"):t("Oldest","最早")}</button></div>
-    {items.map(item=>{const month=item.date.slice(0,7),showMonth=lastMonth!==month;lastMonth=month;return <div key={item.id}>{showMonth&&<h3 className={styles.month}>{new Intl.DateTimeFormat(english?"en":"zh-CN",{year:"numeric",month:"long",timeZone:"UTC"}).format(new Date(month+"-01T12:00:00Z"))}</h3>}<article className={styles.entry}><a className={styles.entryLink} href={"/journal/"+item.id} aria-label={[item.title,caption(item,english)].filter(Boolean).join(" · ")} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go(item.id);}}/><div className={styles.entryPreview} inert><div className={styles.meta}>{caption(item,english)}</div>{item.title&&<h2>{item.title}</h2>}<EntryPreviewBlocks blocks={item.blocks} english={english} onNavigate={navigate}/></div></article></div>;})}
+    {months.map(({month,days})=><section className={styles.monthGroup} key={month}>
+      <h2 className={styles.month}>{new Intl.DateTimeFormat(english?"en":"zh-CN",{year:"numeric",month:"long",timeZone:"UTC"}).format(new Date(month+"-01T12:00:00Z"))}</h2>
+      {days.map(({date,items:entries})=>{
+       const firstEnd=entries[0].endDate===date?null:entries[0].endDate;
+       const commonEnd=entries.every(item=>(item.endDate===date?null:item.endDate)===firstEnd)?firstEnd:null;
+       const label=journalDayLabel(date,commonEnd,english);
+       return <section key={date} className={styles.dayGroup}>
+        <h3 className={styles.dayHeading}><span>{label.day}</span><small>{label.weekday}</small></h3>
+        {entries.map(item=><article key={item.id} className={styles.entry}><a className={styles.entryLink} href={"/journal/"+item.id} aria-label={[item.title,caption(item,english)].filter(Boolean).join(" · ")} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go(item.id);}}/><div className={styles.entryPreview} inert>
+         {(item.time||item.endDate&&item.endDate!==date&&item.endDate!==commonEnd)&&<div className={styles.meta}>{[item.endDate&&item.endDate!==date&&item.endDate!==commonEnd?(english?"Through ":"至 ")+item.endDate:null,item.time].filter(Boolean).join(" · ")}</div>}
+         {item.title&&<h2>{item.title}</h2>}<EntryPreviewBlocks blocks={item.blocks} english={english} onNavigate={navigate}/></div></article>)}
+       </section>;
+      })}
+    </section>)}
     {!items.length&&!loading&&<div className={styles.empty}><Icon name="chronicle"/><span>{t("No journal entries","暂无日记")}</span></div>}
     {next!==null&&<button className="button secondary" disabled={loading} type="button" onClick={()=>void loadMore()}>{t("Load more","加载更多")}</button>}
   </>}
