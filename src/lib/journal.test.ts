@@ -48,3 +48,34 @@ test("journal Stack summary keeps dates and can hide private text",async()=>{
  assert.deepEqual(journalWidgetSummary(entry,false),{id:7,date:"2026-12-22",endDate:null,title:"",excerpt:"",kind:null});
  assert.equal(journalWidgetSummary(null,true),null);
 });
+test("Journal raw Markdown preserves authored newline sequences through storage and export",()=>{
+ const markdown="\r\n第一行\r\n第二行 **粗体**\r\n\r\n\r\n下一段\n\n- item\n  next\n\n```txt\na\n\nb\n```\n\n";
+ const draft=parseJournalDraft({date:"2026-12-23",blocks:[{kind:"text",markdown}]});
+ const stored=journalFields(draft);
+ assert.deepEqual(stored.journal_payload.blocks,[{kind:"text",markdown}]);
+ assert.equal(stored.content,markdown);
+ const restored=journalRow({...stored,id:1,created_at:"a",updated_at:"b",journal_payload:JSON.stringify(stored.journal_payload)});
+ assert.deepEqual(restored.blocks,draft.blocks);
+ assert(journalMarkdown(restored).endsWith(markdown));
+});
+
+test("Timeline projects a private, bounded plain-text summary without blocks or asset URLs",()=>{
+ const make=(id:number,title:string,blocks:unknown[])=>({...parseJournalDraft({date:"2026-12-20",endDate:"2026-12-22",time:"20:10",title,blocks}),id,createdAt:"",updatedAt:""});
+ const text=make(21,"",[{kind:"text",markdown:"# 回家 **以后** [散步](https://example.org/private)\n![photo](https://images.example.org/private)\n\n```\nPRIVATE-CODE\n```\n\nhttps://example.org/sensitive "}]);
+ const photo=make(22,"",[{kind:"photo",photo:{image:asset,taken:null}},{kind:"photo",photo:{image:asset,taken:null}}]);
+ const song=make(23,"",[{kind:"music",url:"https://open.spotify.com/track/test",title:"Synthetic song",artist:"Demo",artwork:"https://i.scdn.co/image/demo"}]);
+ const titled=make(24,"有标题",[{kind:"text",markdown:"不投影这段正文"}]);
+ const long=make(25,"",[{kind:"text",markdown:"散步".repeat(100)}]);
+ const rows=buildJournalTimeline([text,photo,song,titled,long],{from:"2026-12-19T16:00:00Z",to:"2026-12-22T16:00:00Z"});
+ assert.equal(rows[0].metadata.journalExcerpt,"回家 以后 散步");
+ assert.equal(rows[1].metadata.journalExcerpt,rows[0].metadata.journalExcerpt);
+ assert.deepEqual(rows.slice(0,3).map(event=>[event.metadata.timelineDate,event.hasExplicitTime,event.href]),[
+  ["2026-12-20",true,"/journal/21"],["2026-12-21",false,"/journal/21"],["2026-12-22",false,"/journal/21"],
+ ]);
+ assert.equal(rows[3].metadata.journalPhotoCount,2);
+ assert.equal(rows[6].metadata.journalMusicTitle,"Synthetic song");
+ assert.equal(rows[9].title,"有标题");
+ assert.equal(rows[9].metadata.journalExcerpt,undefined);
+ assert.equal(Array.from(String(rows[12].metadata.journalExcerpt)).length,112);
+ assert(!/PRIVATE-CODE|example\.org|r2-day:|scdn\.co|不投影这段正文/.test(JSON.stringify(rows)));
+});

@@ -10,7 +10,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "5.2.0"
+    MARKETING_VERSION: "5.3.0"
     CURRENT_PROJECT_VERSION: "1"
 
 targets:
@@ -47,8 +47,8 @@ targets:
             CFBundleURLSchemes:
               - $(EVAORBIT_URL_SCHEME)
         ITSAppUsesNonExemptEncryption: false
-        NSHealthShareUsageDescription: EvaOrbit reads resting energy, active energy, body weight, menstrual flow, sleep, workouts, heart rate, resting heart rate, and heart rate variability that you choose to share from Apple Health. Heart metrics are not synced unless enabled.
-        NSHealthUpdateUsageDescription: EvaOrbit writes body weight and menstrual flow records that you save in EvaOrbit to Apple Health.
+        NSHealthShareUsageDescription: EvaOrbit reads resting energy, active energy, body weight, menstrual flow, sleep, workouts, heart rate, resting heart rate, and heart rate variability that you choose to share from Apple Health. State of Mind is read only when you choose a Journal date. Heart metrics are not synced unless enabled.
+        NSHealthUpdateUsageDescription: EvaOrbit writes body weight, menstrual flow, and Journal moods that you choose to share with Apple Health.
         NSCalendarsFullAccessUsageDescription: EvaOrbit syncs events only with calendars you select.
         NSRemindersFullAccessUsageDescription: EvaOrbit syncs tasks and alarms only with reminder lists you select.
         NSCalendarsUsageDescription: EvaOrbit syncs events only with calendars you select.

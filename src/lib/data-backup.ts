@@ -2,7 +2,7 @@ import { migrateFoodDrinkRecord } from "./food-drink-record-migration.ts";
 import { assertMemorySourceNoNul } from "./memory-graph-validation.ts";
 import { SUPPLEMENTAL_BACKUP_TABLES } from "./backup-policy.ts";
 export const BACKUP_VERSION = 29 as const;
-export const BACKUP_SCHEMA_VERSION = "202612220003_journal_documents";
+export const BACKUP_SCHEMA_VERSION = "202612230001_journal_mood_healthkit";
 
 /**
  * Dependency-safe import order. This is deliberately an allowlist: adding a new
@@ -152,6 +152,18 @@ export function sanitizeExportRow(table: BackupTable, source: BackupRow): Backup
 
 export function normalizeBackupRowForSqlite(table: BackupTable, source: BackupRow): BackupRow {
   const row = normalizeBackupRow(table, source);
+  if (table === "daily_journal_entries") {
+    const payload: unknown = typeof row.journal_payload === "string" ? JSON.parse(row.journal_payload) : row.journal_payload;
+    // A restored note is not fresh consent to publish health data from a new installation.
+    if (payload && typeof payload === "object" && "blocks" in payload && Array.isArray(payload.blocks)) {
+      row.journal_payload = { ...payload, blocks: payload.blocks.map((block: unknown) => {
+        if (!block || typeof block !== "object" || !("healthKitMirrorId" in block)) return block;
+        const restored = { ...block };
+        delete restored.healthKitMirrorId;
+        return restored;
+      }) };
+    }
+  }
   if (table === "memory_sources") {
     for (const field of ["id", "fact_id", "source_resource", "source_record_id", "source_url", "excerpt", "note"]) {
       assertMemorySourceNoNul(row[field], field);

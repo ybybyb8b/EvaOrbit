@@ -4,12 +4,14 @@ import path from "node:path";
 import { createServer } from "vite";
 import { buildCalendarTimelineEvents } from "../src/lib/calendar-timeline.ts";
 import { dateRange } from "../src/lib/time.ts";
+import { buildJournalTimeline,parseJournalDraft } from "../src/lib/journal.ts";
 import { freeLocalPort } from "./local-navigation-browser.mjs";
 
 const { chromium } = await import(process.env.EVAORBIT_PLAYWRIGHT_MODULE || "playwright");
 const output = process.argv[2] ?? "tmp/home-day-timeline.png";
 const accountId = "10000000-0000-4000-8000-000000000001";
 const date = "2026-11-25", previous = "2026-11-24", earlier = "2026-11-23", staggerDay = "2026-11-26";
+const summaryDay = "2026-11-27";
 const at = (time, day = date) => new Date(`${day}T${time}+08:00`).toISOString();
 const capturedAt = at("13:30");
 
@@ -22,7 +24,20 @@ function calendar(id, title, startAt, endAt, isAllDay = false) {
   return { id, title, startAt, endAt, isAllDay, status: "confirmed", timezone: "Asia/Shanghai", notes: "", location: "", createdAt: capturedAt, updatedAt: capturedAt, ...(id === 2 ? { calendarSource: { name: "Focus", color: "#54b3a1" } } : {}) };
 }
 
+const summaryJournal=(id,title,blocks,time=null)=>({...parseJournalDraft({date:summaryDay,title,time,blocks}),id,createdAt:capturedAt,updatedAt:capturedAt});
+const diaryText=summaryJournal(49,"",[{kind:"text",markdown:"**回家之后** [逛公园](https://example.invalid/private-diary)"}],"18:18");
+const diaryPhoto=summaryJournal(50,"",[{kind:"photo",photo:{image:"r2-day:"+"f".repeat(64)+".jpg",taken:null}}]);
+const diaryMusic=summaryJournal(51,"",[{kind:"music",url:"https://open.spotify.com/track/demo",title:"Autumn Song",artist:"Demo"}]);
+const diaryTitle=summaryJournal(52,"晚饭后的小事",[{kind:"text",markdown:"PRIVATE_BODY_NOT_IN_TIMELINE"}],"20:18");
 const days = {
+  [summaryDay]: [
+    {...record(60,"health","Weight",at("07:03",summaryDay),null,true,"58.25 kg · Synthetic note",{weightKg:58.25}),eventType:"health.weight"},
+    {...record(61,"drink","拿铁",at("08:11",summaryDay),null,true,"250 ml · 转角咖啡",{consumedVolumeMl:250,foodPlaceName:"转角咖啡"}),eventType:"drink.record"},
+    {...record(62,"food","晚餐",at("19:30",summaryDay),null,true,"香菇饭",{mealType:"dinner",totalEstimatedKcal:530,foodPlaceName:"小馆"}),eventType:"food.meal"},
+    record(63,"person","见面",at("15:11",summaryDay),null,true,"丹妮、Ruby · 深聊",{personNames:["丹妮","Ruby","Ruby"],note:"深聊"}),
+    record(64,"training","有氧 · 新手椭圆机",at("17:11",summaryDay),null,true,"",{durationMinutes:35,course:"新手椭圆机"}),
+    ...buildJournalTimeline([diaryTitle,diaryText,diaryPhoto,diaryMusic],dateRange(summaryDay)),
+  ],
   [staggerDay]: [
     ...buildCalendarTimelineEvents([
       {...calendar(40, "\u9605\u8bfb", at("16:00", staggerDay), at("17:00", staggerDay)), calendarSource:{ color:"#709cc5" }},
@@ -364,6 +379,36 @@ try {
   assert.deepEqual(await groupMembership(),["member","member","member",null],"Vintage preserves the same overlap members");
   await checkDotAlignment();
   assert.deepEqual(errors,[]);
+  await page.getByRole("button",{name:new RegExp("^"+summaryDay)}).click();
+  const summaryCard=id=>timeline.locator('[data-timeline-card="'+id+'"]');
+  const summaryRows=[
+    ["health:60",["58.25 kg"]],["drink:61",["250 ml","转角咖啡"]],["food:62",["香菇饭","晚餐","≈530 kcal","小馆"]],
+    ["person:63",["见面","丹妮、Ruby"]],["training:64",["有氧 · 新手椭圆机","35m"]],
+    ["journal:49:"+summaryDay,["回家之后 逛公园"]],["journal:50:"+summaryDay,["1 张照片"]],
+    ["journal:51:"+summaryDay,["Autumn Song"]],["journal:52:"+summaryDay,["晚饭后的小事"]],
+  ];
+  for(const theme of ["vintage","spectrum"]) {
+    await setTheme(theme);
+    for(const mode of ["light","dark"])for(const width of [320,402]) {
+      await page.locator("html").evaluate((element,value)=>{element.dataset.mode=value},mode);
+      await page.setViewportSize({width,height:874});
+      for (const [id,fragments] of summaryRows) {
+        const row=summaryCard(id);
+        await row.waitFor();
+        for(const fragment of fragments)assert((await row.innerText()).includes(fragment),theme+" "+mode+" "+id+" "+fragment);
+        assert((await row.boundingBox()).width<=(await timeline.boundingBox()).width);
+      }
+      const note=summaryCard("journal:49:"+summaryDay);
+      const journalLink=note.getByRole("link");
+      assert.equal(await journalLink.getAttribute("href"),"/journal/49");
+      assert.equal(await note.getByRole("button").count(),0);
+      assert.equal(await journalLink.evaluate(el=>{const style=getComputedStyle(el,"::after");return style.display==="none"||["none","normal"].includes(style.content)}),true);
+      assert(!/private-diary|r2-day:|PRIVATE_BODY_NOT_IN_TIMELINE/.test(await timeline.innerText()));
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    }
+  }
+  await summaryCard("journal:49:"+summaryDay).getByRole("link").click();
+  await timeline.waitFor({state:"hidden"});
   console.log(JSON.stringify({passed:true,latestFirst:true,completeTitles:true,calendarDots:true,sameTime:true,compactSleep:true,inlineDetails:true,widths:[320,402,1280]}));
 
 } finally {

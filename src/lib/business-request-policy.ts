@@ -6,3 +6,10 @@ export function allowsBusinessRequest(path: string, method: string): boolean {
   if (pathname.includes("//") || pathname.split("/").some(part => part === "." || part === "..")) return false;
   return routes.some(route => new RegExp(route.pattern).test(pathname) && route.methods.includes(method));
 }
+
+/** Preview, upload staging, and music artwork are not Journal document edits. */
+export function journalAuxiliaryRequest(path:string,method:string) {
+  if(method!=="POST")return false;
+  const url=new URL(path,"https://evaorbit.invalid");
+  return url.pathname==="/api/journal"&&(url.searchParams.has("photo")||url.searchParams.has("music"));
+}

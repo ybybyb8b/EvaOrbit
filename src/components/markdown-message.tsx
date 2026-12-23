@@ -4,6 +4,7 @@ import { type ComponentPropsWithoutRef, type ReactNode, useDeferredValue, useSta
 import type { Element, Root } from "hast";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { remarkJournalLineBreaks } from "@/lib/journal-markdown";
 
 function safeMarkdownUrl(value: string, key: string) {
   const url = value.trim();
@@ -59,15 +60,16 @@ function groupMarkdownBlocks() {
   };
 }
 
-export function MarkdownMessage({ content, offlineMedia = false, renderBlock }: {
+export function MarkdownMessage({ content, offlineMedia = false, renderBlock, preserveJournalLineBreaks = false }: {
   content: string;
   offlineMedia?: boolean;
+  preserveJournalLineBreaks?: boolean;
   renderBlock?: (children: ReactNode, last: boolean, first: boolean) => ReactNode;
 }) {
   const renderedContent = useDeferredValue(content);
   const markdown = (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={preserveJournalLineBreaks ? [remarkGfm, remarkJournalLineBreaks] : [remarkGfm]}
       rehypePlugins={renderBlock ? [groupMarkdownBlocks] : undefined}
       skipHtml
       urlTransform={safeMarkdownUrl}

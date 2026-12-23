@@ -37,6 +37,7 @@
 .writer .editorBlock{gap:0;position:relative;min-width:0}
 .editableMarkdown,.editableCard{cursor:text;border-radius:13px;min-width:0;outline:none}
 .editableCard{cursor:pointer}
+.photoUnavailable{display:flex;align-items:center;justify-content:center;gap:7px;min-height:58px;padding:10px 12px;background:var(--surface-soft);color:var(--text-secondary);font-size:12px}.photoUnavailable .icon{width:16px;height:16px}
 .editableCard .card,.editableCard .photo{pointer-events:none}
 .editorBlock[data-selected=true]>.editableCard{outline:1.5px solid color-mix(in srgb,var(--accent-primary) 40%,transparent);outline-offset:3px}
 .editableMarkdown:focus-visible,.editableCard:focus-visible{outline:2px solid var(--accent-primary);outline-offset:3px}

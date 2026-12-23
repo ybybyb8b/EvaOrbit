@@ -2,6 +2,8 @@
 import {DateTimeInput} from "@/components/date-time-input";
 import {useState,useEffect,useRef,useCallback,useLayoutEffect,useId,type FormEvent,type ChangeEvent} from "react";
 import {useBusinessRequest} from "@/components/business-request-context";
+import {clientDataChanged,journalClientRevision} from "@/lib/client-data-cache";
+import {journalListUrl,journalReadDenied,readJournalResource} from "./journal-reader";
 import {Music,Image as ImageGlyph,SmileCircle,MapPoint,Keyboard,Bold,Italic,QuoteDown,UnorderedList,Checklist} from "reicon-react";
 import {flushSync,createPortal} from "react-dom";
 import {zonedDateParts,dateRange} from "@/lib/time";
@@ -13,19 +15,26 @@ import {FormSheet} from "@/components/form-sheet";
 import {currentLocalDate} from "@/components/date-time-field";
 import {ErrorNotice} from "@/components/error-notice";
 import {MarkdownMessage} from "@/components/markdown-message";
+import {flushPendingJournalMood} from "@/lib/healthkit-journal-mood";
+import {captureNativeSessionGuard,nativeCall} from "@/lib/native-bridge";
 import {JournalMoodEditor} from "./journal-mood-editor";
 import {moodEnergyLabel,moodCardTone,type MoodTone,type JournalMoodEnergy} from "@/lib/journal-mood";
-import {nativeCall} from "@/lib/native-bridge";
 import {responseError} from "@/lib/response-error";
+import {requestFailure,requestOperation} from "@/lib/request-diagnostics";
 import {showActionToast} from "@/components/action-toast";
-import {journalMarkdown,parseJournalDraft,type JournalDraft,type JournalEntry,type JournalBlock} from "@/lib/journal";
+import {JOURNAL_WRITE_BYTE_LIMIT,journalMarkdown,parseJournalDraft,type JournalDraft,type JournalEntry,type JournalBlock} from "@/lib/journal";
 import {prepareMemoryPhoto} from "@/app/days/memory-photo";
 import {uploadJournalPhoto,viewJournalPhoto} from "./journal-photo";
+import {parseDayAsset} from "@/lib/day-r2-ref";
+import {useJournalArtwork} from "./journal-artwork";
 import type {DayPhoto} from "@/lib/day-memory";
 import type {TrainingLog,RelationEvent,RelationPerson} from "@/lib/types";
 import styles from "./journal.module.css";
 
 type Kind=Exclude<JournalBlock["kind"],"text">;
+type MoodBlock=Extract<JournalBlock,{kind:"mood"}>;
+const hasMirroredMood=(blocks:readonly JournalBlock[])=>blocks.some(block=>block.kind==="mood"&&Boolean(block.healthKitMirrorId));
+function importedMoodIds(blocks:readonly JournalBlock[]){return blocks.flatMap(block=>block.kind==="mood"&&block.healthKitSampleId?[block.healthKitSampleId]:[]);}
 const icons:Record<Kind,IconName>={photo:"media",music:"media",mood:"spark",workout:"health",relation:"people",location:"calendar"};
 const names:Record<Kind,[string,string]>={photo:["Photo","照片"],music:["Music","音乐"],mood:["Mood","情绪"],workout:["Workout","训练"],relation:["Relations","来往"],location:["Location","地点"]};
 const blank=()=>({...zonedDateParts(new Date()),endDate:null,title:"",blocks:[{kind:"text",markdown:""}]} as JournalDraft);
@@ -59,16 +68,17 @@ function Flower({score,energy}:{score:number|null;energy?:JournalMoodEnergy}){co
   {Array.from({length:8},(_,n)=><ellipse key={n} cx="32" cy="23" rx="6.5" ry="10.5" transform={"rotate("+(n*45+22)+" 32 32)"} fill={inner} opacity=".82"/>)}<circle cx="32" cy="32" r="5" fill={center}/>
  </svg>;}
 function Card({block,english,onPhoto,onNavigate}:{block:JournalBlock;english:boolean;onPhoto?:()=>void;onNavigate:(path:string)=>void}){
- if(block.kind==="text")return <div className={styles.markdown} data-no-translate><MarkdownMessage content={block.markdown}/></div>;
- if(block.kind==="photo")return <figure className={styles.photo} data-preview-orientation={block.previewAspect&&block.previewAspect>1?"wide":undefined} style={block.previewAspect&&block.previewAspect>1?{maxWidth:Math.round(220*block.previewAspect)+"px"}:undefined}><button type="button" aria-label={english?"View photo":"查看照片"} onClick={event=>{event.stopPropagation();onPhoto?.()}} disabled={!onPhoto}><img src={block.photo.image} alt={block.caption??""} loading="lazy"/></button>{block.caption&&<figcaption className="user-content">{block.caption}</figcaption>}</figure>;
+ const {artwork,anchor,onImageError}=useJournalArtwork(block.kind==="music"?block.artwork:undefined);
+ if(block.kind==="text")return <div className={styles.markdown} data-no-translate><MarkdownMessage content={block.markdown} preserveJournalLineBreaks/></div>;
+ if(block.kind==="photo")return <figure className={styles.photo} data-preview-orientation={block.previewAspect&&block.previewAspect>1?"wide":undefined} style={block.previewAspect&&block.previewAspect>1?{maxWidth:Math.round(220*block.previewAspect)+"px"}:undefined}><button type="button" aria-label={english?"View photo":"查看照片"} onClick={event=>{event.stopPropagation();onPhoto?.()}} disabled={!onPhoto}>{parseDayAsset(block.photo.image)?<span className={styles.photoUnavailable}><Icon name="media"/>{english?"Preview unavailable":"缩略图暂不可用"}</span>:<img src={block.photo.image} alt={block.caption??""} loading="lazy"/>}</button>{block.caption&&<figcaption className="user-content">{block.caption}</figcaption>}</figure>;
  let title="",subtitle="",symbol:React.ReactNode=null,action:(()=>void)|undefined;
- if(block.kind==="music"){title=block.title;subtitle=[block.artist,block.url.includes("spotify.com")?"Spotify":"Apple Music"].filter(Boolean).join(" · ");symbol=block.artwork?<img src={block.artwork} alt="" referrerPolicy="no-referrer"/>:<Music weight="Outline" className="icon"/>;action=()=>openExternal(block.url);}
+ if(block.kind==="music"){title=block.title;subtitle=[block.artist,block.url.includes("spotify.com")?"Spotify":"Apple Music"].filter(Boolean).join(" · ");symbol=artwork?<img src={artwork} alt="" onError={onImageError}/>:<Music weight="Outline" className="icon"/>;action=()=>openExternal(block.url);}
  else if(block.kind==="mood"){title=block.label;subtitle=[block.associations,moodEnergyLabel(block.energy,false),block.time].filter(Boolean).join(" · ");symbol=<Flower score={block.score} energy={block.energy}/>;}
  else if(block.kind==="workout"){title=block.title;subtitle=block.detail;symbol=<Icon name="health"/>;action=()=>onNavigate("/health?training="+block.referenceId);}
  else if(block.kind==="relation"){title=block.title;subtitle=block.detail;symbol=<Icon name="people"/>;action=()=>onNavigate(block.personId?"/relations/"+block.personId+"?event="+block.referenceId:"/relations");}
  else {title=block.title;subtitle=block.detail;symbol=<MapPoint weight="Outline"/>;action=()=>openExternal("https://maps.apple.com/?q="+encodeURIComponent([block.title,block.detail].filter(Boolean).join(" ")));}
- return <button type="button" className={styles.card} data-kind={block.kind} data-mood-tone={block.kind==="mood"?moodCardTone(block.score,block.energy):undefined} data-valence={block.kind==="mood"?(block.score!==null&&block.score<-.3?"low":block.score!==null&&block.score>.3?"high":"neutral"):undefined} onClick={event=>{event.stopPropagation();action?.()}} aria-label={title}>
-   {block.kind==="music"&&block.artwork&&<span className={styles.artGlow} style={{backgroundImage:"url("+JSON.stringify(block.artwork)+")"}}/>}
+ return <button ref={anchor} type="button" className={styles.card} data-kind={block.kind} data-mood-tone={block.kind==="mood"?moodCardTone(block.score,block.energy):undefined} data-valence={block.kind==="mood"?(block.score!==null&&block.score<-.3?"low":block.score!==null&&block.score>.3?"high":"neutral"):undefined} onClick={event=>{event.stopPropagation();action?.()}} aria-label={title}>
+   {block.kind==="music"&&artwork&&<span className={styles.artGlow} style={{backgroundImage:"url("+JSON.stringify(artwork)+")"}}/>}
    <span className={styles.cardIcon}>{symbol}</span><span className={styles.cardCopy}><strong className="user-content">{title}</strong>{subtitle&&<small className="user-content">{subtitle}</small>}</span>{action&&<Icon name="chevronDown"/>}
  </button>;
 }
@@ -109,18 +119,61 @@ export function JournalView({initialId,initialWrite=false,onNavigate}:{initialId
  const request=useBusinessRequest(),{english}=useLocale(),t=(en:string,zh:string)=>english?en:zh;
  const [id,setId]=useState(initialId??null),[items,setItems]=useState<JournalEntry[]>([]),[entry,setEntry]=useState<JournalEntry|null>(null),[next,setNext]=useState<number|null>(null);
  const [query,setQuery]=useState(""),[day,setDay]=useState(""),[sort,setSort]=useState<"asc"|"desc">("desc"),[loading,setLoading]=useState(false),[error,setError]=useState(""),[revision,setRevision]=useState(0);
+ const [editMoodIndex,setEditMoodIndex]=useState<number|null>(null);
+ const [submitting,setSubmitting]=useState(false),[saveResultUnclear,setSaveResultUnclear]=useState(false);
+ const saving=useRef(false),listEpoch=useRef(0),pagination=useRef<number|null>(null);
  const [draft,setDraft]=useState<JournalDraft|null>(()=>initialWrite?blank():null),[editingId,setEditingId]=useState<number|null>(null),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[activeText,setActiveText]=useState<number|null>(null),[selectedBlock,setSelectedBlock]=useState<number|null>(null),[showTitle,setShowTitle]=useState(false),[metaPanel,setMetaPanel]=useState<"date"|"time"|null>(null),[editorTools,setEditorTools]=useState<"format"|"block"|null>(null),[keyboardOffset,setKeyboardOffset]=useState(0),[discard,setDiscard]=useState(false),[remove,setRemove]=useState(false),[menu,setMenu]=useState(false);
  const [insert,setInsert]=useState<{index:number;offset?:number}|null>(null),[kind,setKind]=useState<Kind|null>(null);
  const originals=useRef(new WeakMap<DayPhoto,File>()),uploadedPhotos=useRef(new WeakMap<DayPhoto,DayPhoto>()),cursor=useRef<{index:number;offset:number;end?:number}|null>(null);
  const photoInput=useRef<HTMLInputElement>(null),editorRef=useRef<HTMLFormElement>(null),moreAnchor=useRef<HTMLButtonElement>(null);const moreId=useId();
- const [full,setFull]=useState<{url:string;caption?:string;index:number;entryId:number}|null>(null);
+ const [full,setFull]=useState<{url:string|null;caption?:string;index:number;entryId:number;failed?:boolean;originalUrl?:string;originalLoaded?:boolean}|null>(null);
  const navigate=useCallback((path:string)=>{if(onNavigate){onNavigate(path);return;}window.location.assign(path);},[onNavigate]);
  function go(id:number|null){setMenu(false);setRemove(false);setDraft(null);setDirty(false);setError("");setEntry(null);setId(id);if(onNavigate)onNavigate(id?"/journal/"+id:"/journal");else window.history.pushState({},"",id?"/journal/"+id:"/journal");}
  useEffect(()=>{if(initialId!==undefined)setId(initialId??null);},[initialId]);
- useEffect(()=>{let active=true;const pop=()=>{const value=Number(window.location.pathname.split("/")[2]);setId(value||null);setDraft(null);setDirty(false);};if(!onNavigate)window.addEventListener("popstate",pop);setLoading(true);const url=id?"/api/journal?id="+id:"/api/journal?sort="+sort+"&search="+encodeURIComponent(query)+(day?"&from="+day+"&to="+day:"");const timer=setTimeout(()=>{void request(url).then(async response=>{if(!response.ok)throw Error(await responseError(response,"Could not load journal"));const value=await response.json();if(active){if(id)setEntry(value);else{setItems(value.items);setNext(value.next);}setError("");}}).catch(e=>{if(active)setError(String(e instanceof Error?e.message:e));}).finally(()=>{if(active)setLoading(false);});},query&&!id?200:0);return()=>{active=false;clearTimeout(timer);if(!onNavigate)window.removeEventListener("popstate",pop);};},[id,day,query,sort,revision,request,onNavigate]);
- function change(patch:Partial<JournalDraft>){setDraft(current=>current?{...current,...patch}:null);setDirty(true);}
- function edit(value?:JournalEntry){setMenu(false);setRemove(false);setDraft(value?{date:value.date,endDate:value.endDate,time:value.time,title:value.title,blocks:[...value.blocks]}:blank());setEditingId(value?.id??null);setDirty(false);setActiveText(null);setSelectedBlock(null);setShowTitle(Boolean(value?.title));setMetaPanel(null);setEditorTools(null);setError("");cursor.current=null;}
- function closeEdit(){if(dirty)setDiscard(true);else{setDraft(null);if(initialWrite){if(onNavigate)onNavigate("/journal");else window.history.replaceState({},"","/journal");}}}
+ useLayoutEffect(()=>{listEpoch.current++;return()=>{listEpoch.current++;};},[id,day,query,sort,revision,request]);
+ useEffect(()=>{
+  let token=journalClientRevision();
+  const changed=()=>{
+   const nextToken=journalClientRevision();if(nextToken===token)return;token=nextToken;
+   if(saving.current)return;
+   listEpoch.current++;setEntry(null);setItems([]);setNext(null);setRevision(value=>value+1);
+  };
+  const reconnect=()=>{if(!saving.current)setRevision(value=>value+1);};
+  window.addEventListener(clientDataChanged,changed);window.addEventListener("online",reconnect);
+  return()=>{window.removeEventListener(clientDataChanged,changed);window.removeEventListener("online",reconnect);};
+ },[]);
+ useEffect(()=>{
+  const controller=new AbortController(),{signal}=controller,epoch=listEpoch.current;
+  const current=()=>!signal.aborted&&listEpoch.current===epoch;
+  const pop=()=>{if(saving.current)return;const value=Number(window.location.pathname.split("/")[2]);setId(value||null);setDraft(null);setDirty(false);};
+  if(!onNavigate)window.addEventListener("popstate",pop);
+  setLoading(true);setError("");
+  if(id)setEntry(old=>old?.id===id?old:null);
+  else {setItems([]);setNext(null);}
+  const path=id?"/api/journal?id="+id:journalListUrl(sort,query,day);
+  const publish=(data:JournalEntry|{items:JournalEntry[];next:number|null})=>{
+   if(!current())return;
+   if("items" in data){setItems(data.items);setNext(data.next);}
+   else if(data.id===id)setEntry(data);
+  };
+  const timer=setTimeout(()=>{
+   void readJournalResource(request,path,signal,publish).then(async response=>{
+    if(!response.ok){
+     if(current()&&[401,403,404].includes(response.status)){setEntry(null);setItems([]);setNext(null);}
+     throw Error(await responseError(response,"Could not load journal"));
+    }
+    publish(await response.json());
+   }).catch(reason=>{
+    if(!current())return;
+    if(journalReadDenied(reason)){setEntry(null);setItems([]);setNext(null);}
+    setError(String(reason instanceof Error?reason.message:reason));
+   }).finally(()=>{if(current())setLoading(false);});
+  },query&&!id?200:0);
+  return()=>{controller.abort();clearTimeout(timer);if(!onNavigate)window.removeEventListener("popstate",pop);};
+ },[id,day,query,sort,revision,request,onNavigate]);
+ function change(patch:Partial<JournalDraft>){if(saving.current)return;setDraft(current=>current?{...current,...patch}:null);setDirty(true);}
+ function edit(value?:JournalEntry){setEditMoodIndex(null);setMenu(false);setRemove(false);setDraft(value?{date:value.date,endDate:value.endDate,time:value.time,title:value.title,blocks:[...value.blocks]}:blank());setEditingId(value?.id??null);setDirty(false);setActiveText(null);setSelectedBlock(null);setShowTitle(Boolean(value?.title));setMetaPanel(null);setEditorTools(null);setError("");cursor.current=null;}
+ function closeEdit(){if(saving.current)return;if(dirty)setDiscard(true);else{setDraft(null);if(initialWrite){if(onNavigate)onNavigate("/journal");else window.history.replaceState({},"","/journal");}}}
  function blocksChange(next:JournalBlock[]){change({blocks:next});}
  function selectText(index:number,start?:number,end?:number){flushSync(()=>{setSelectedBlock(index);setActiveText(index);});const area=editorRef.current?.querySelector<HTMLTextAreaElement>('textarea[data-journal-index="'+index+'"]');if(area){area.focus({preventScroll:true});const at=start??area.value.length;area.setSelectionRange(at,end??at);cursor.current={index,offset:at,end:end??at};}}
  function rememberCursor(area:HTMLTextAreaElement,index:number){cursor.current={index,offset:area.selectionStart,end:area.selectionEnd};setSelectedBlock(index);}
@@ -129,11 +182,21 @@ export function JournalView({initialId,initialWrite=false,onNavigate}:{initialId
  function removeBlock(){if(!draft||selectedBlock===null)return;blocksChange(draft.blocks.filter((_,i)=>i!==selectedBlock));setSelectedBlock(null);setActiveText(null);cursor.current=null;setEditorTools(null);}
  function replaceBlock(index:number,block:JournalBlock){if(draft)blocksChange(draft.blocks.map((b,i)=>i===index?block:b));}
  function swap(index:number,delta:number){if(!draft||index+delta<0||index+delta>=draft.blocks.length)return;const blocks=[...draft.blocks];[blocks[index],blocks[index+delta]]=[blocks[index+delta],blocks[index]];blocksChange(blocks);setSelectedBlock(index+delta);setActiveText(null);cursor.current=null;setEditorTools(null);}
- function openInsert(index?:number,choose?:Kind){if(!draft)return;setActiveText(null);const last=draft.blocks.at(-1),trailing=last?.kind==="text"&&!last.markdown.trim();setInsert(index===undefined?(cursor.current?{index:cursor.current.index,offset:cursor.current.offset}:selectedBlock===null&&trailing?{index:draft.blocks.length-1,offset:0}:{index:selectedBlock===null?draft.blocks.length:selectedBlock+1}):{index});setKind(choose??null);if(choose==="photo"){if(photoInput.current){photoInput.current.value="";photoInput.current.click();}}}
+ function openInsert(index?:number,choose?:Kind){if(!draft||saving.current)return;setActiveText(null);const last=draft.blocks.at(-1),trailing=last?.kind==="text"&&!last.markdown.trim();setInsert(index===undefined?(cursor.current?{index:cursor.current.index,offset:cursor.current.offset}:selectedBlock===null&&trailing?{index:draft.blocks.length-1,offset:0}:{index:selectedBlock===null?draft.blocks.length:selectedBlock+1}):{index});setKind(choose??null);if(choose==="photo"){if(photoInput.current){photoInput.current.value="";photoInput.current.click();}}}
  function addBlocks(added:JournalBlock[]){if(!draft||!insert)return;const blocks=[...draft.blocks],anchor=blocks[insert.index];if(anchor?.kind==="text"&&insert.offset!==undefined){const before=anchor.markdown.slice(0,insert.offset),after=anchor.markdown.slice(insert.offset);blocks.splice(insert.index,1,...(before?[{kind:"text" as const,markdown:before}]:[]),...added,{kind:"text",markdown:after});}else blocks.splice(insert.index,0,...added);blocksChange(blocks);setInsert(null);setKind(null);setSelectedBlock(null);setActiveText(null);cursor.current=null;}
  function addBlock(block:JournalBlock){addBlocks([block]);}
  async function addPhoto(event:ChangeEvent<HTMLInputElement>){const files=Array.from(event.target.files??[]);event.target.value="";if(!files.length){setInsert(null);setKind(null);return;}setBusy(true);setError("");try{const added:JournalBlock[]=[];for(const file of files){const photo=await prepareMemoryPhoto(file);originals.current.set(photo,file);added.push({kind:"photo",photo});}addBlocks(added);}catch{setError(t("Could not read photo","无法读取照片"));}finally{setBusy(false);}}
- async function save(event:FormEvent){event.preventDefault();if(!draft||busy)return;setBusy(true);setError("");try{
+ function showSavedWithMoodSync(message:string, affected:boolean){
+   if(!affected){showActionToast(message);return;}
+   const stillCurrent=captureNativeSessionGuard();
+   void flushPendingJournalMood().then(result=>{
+     stillCurrent();
+     if(result?.status==="needsAccess")showActionToast(message+" · "+t("Update Health Access to sync moods","在设置中更新健康权限后同步心情"));
+     else if(result?.pending||result?.status==="running"||!result)showActionToast(message+" · "+t("Apple Health sync pending","Apple 健康待同步"));
+     else showActionToast(message);
+   }).catch(()=>{try{stillCurrent();showActionToast(message+" · "+t("Apple Health sync pending","Apple 健康待同步"));}catch{/* Account changed. */}});
+ }
+ async function save(event:FormEvent){event.preventDefault();if(!draft||busy||saving.current)return;const stillCurrent=captureNativeSessionGuard();saving.current=true;setSubmitting(true);setSaveResultUnclear(false);setBusy(true);setError("");try{
   const parsed=parseJournalDraft(draft),blocks:JournalBlock[]=[];
   const pending=draft.blocks.filter(block=>block.kind!=="text"||block.markdown.trim());
   for(let i=0;i<pending.length;i+=2){
@@ -146,22 +209,60 @@ export function JournalView({initialId,initialWrite=false,onNavigate}:{initialId
    }));
    for(const result of batch){if(result.status==="rejected")throw result.reason;blocks.push(result.value);}
   }
-  const response=await request("/api/journal"+(editingId?"?id="+editingId:""),{method:editingId?"PATCH":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...parsed,blocks})});if(!response.ok)throw Error(await responseError(response,"Could not save journal"));const saved=await response.json() as JournalEntry;setDirty(false);setDraft(null);setEntry(saved);setId(saved.id);setRevision(v=>v+1);if(onNavigate&&initialWrite)onNavigate("/journal/"+saved.id);else if(!onNavigate)window.history.replaceState({},"","/journal/"+saved.id);showActionToast(t("Saved","已保存"));
- }catch(e){setError(String(e instanceof Error?e.message:e));}finally{setBusy(false);}}
- async function loadMore(){if(next===null)return;setLoading(true);try{const response=await request("/api/journal?sort="+sort+"&search="+encodeURIComponent(query)+"&offset="+next+(day?"&from="+day+"&to="+day:""));if(!response.ok)throw Error("Could not load more");const data=await response.json();setItems(old=>[...old,...data.items]);setNext(data.next);}catch(e){setError(String(e));}finally{setLoading(false);}}
- async function showPhoto(block:Extract<JournalBlock,{kind:"photo"}>,index:number,value:JournalEntry){setFull({url:block.photo.image,caption:block.caption,index,entryId:value.id});if(block.photo.asset){try{const url=await viewJournalPhoto(request,value.id,index);setFull(current=>current?.entryId===value.id&&current?.index===index?{...current,url}:current);}catch{/* Offline preview remains usable. */}}}
- async function deleteEntry(){if(!entry||busy)return;setBusy(true);try{const response=await request("/api/journal?id="+entry.id,{method:"DELETE"});if(!response.ok)throw Error("Could not delete entry");setRemove(false);setRevision(v=>v+1);go(null);showActionToast(t("Deleted","已删除"));}catch(e){setError(String(e));}finally{setBusy(false);}}
+  const method=editingId?"PATCH":"POST",path="/api/journal"+(editingId?"?id="+editingId:""),body=JSON.stringify({...parsed,blocks});
+  if(new TextEncoder().encode(body).length>JOURNAL_WRITE_BYTE_LIMIT)throw Error(t("The note and inline photos are too large to save. Reduce the photos or use R2 original storage. Your draft is still here.","日记和内嵌照片超过提交上限。可以减少照片或使用 R2 原图存储，草稿还在。"));
+  const uncertain=(error:unknown)=>{
+   const failure=requestFailure(error,requestOperation(path,method),true);
+   if(!/\[EO:(?:network_offline|session_expired|account_changed|account_mismatch|access_denied)\]/i.test(failure.message))setSaveResultUnclear(true);
+   return failure;
+  };
+  const response=await request(path,{method,headers:{"Content-Type":"application/json"},body}).catch(error=>{throw uncertain(error);});
+  if(!response.ok){const cause=Error(await responseError(response,"Could not save journal"));if([408,502,504].includes(response.status))setSaveResultUnclear(true);throw cause;}
+  const saved=await response.json().catch(error=>{throw uncertain(error);}) as JournalEntry;stillCurrent();setDirty(false);setDraft(null);setEntry(saved);setId(saved.id);setRevision(v=>v+1);if(onNavigate&&initialWrite)onNavigate("/journal/"+saved.id);else if(!onNavigate)window.history.replaceState({},"","/journal/"+saved.id);showSavedWithMoodSync(t("Saved","已保存"),hasMirroredMood(saved.blocks)||Boolean(editingId&&entry&&hasMirroredMood(entry.blocks)));
+ }catch(e){setError(String(e instanceof Error?e.message:e));}finally{saving.current=false;setSubmitting(false);setBusy(false);}}
+ async function loadMore(){
+  const epoch=listEpoch.current;
+  if(next===null||loading||pagination.current===epoch)return;
+  pagination.current=epoch;setLoading(true);
+  try{
+   const offset=next, controller=new AbortController();
+   const publish=(data:{items:JournalEntry[];next:number|null})=>{
+    if(listEpoch.current!==epoch)return;
+    setItems(old=>[...old.slice(0,offset),...data.items]);setNext(data.next);
+   };
+   const response=await readJournalResource(request,journalListUrl(sort,query,day,offset),controller.signal,publish);
+   if(!response.ok){
+    if(listEpoch.current===epoch&&[401,403].includes(response.status)){setItems([]);setNext(null);}
+    throw Error(await responseError(response,"Could not load more"));
+   }
+   publish(await response.json());
+  }catch(e){if(listEpoch.current===epoch){if(journalReadDenied(e)){setItems([]);setNext(null);}setError(String(e));}}
+  finally{if(pagination.current===epoch)pagination.current=null;if(listEpoch.current===epoch)setLoading(false);}
+ }
+ async function showPhoto(block:Extract<JournalBlock,{kind:"photo"}>,index:number,value:JournalEntry){
+  const reference=parseDayAsset(block.photo.image);
+  const preview={url:reference?null:block.photo.image,caption:block.caption,index,entryId:value.id};
+  setFull(preview);
+  if(block.photo.asset||reference){
+   try{const url=await viewJournalPhoto(request,value.id,index);setFull(current=>current===preview?{...preview,originalUrl:url}:current);}
+   catch{setFull(current=>current===preview?{...preview,failed:true}:current);}
+  }
+ }
+ async function deleteEntry(){if(!entry||busy)return;const stillCurrent=captureNativeSessionGuard();setBusy(true);try{const response=await request("/api/journal?id="+entry.id,{method:"DELETE"});if(!response.ok)throw Error("Could not delete entry");stillCurrent();setRemove(false);setRevision(v=>v+1);go(null);showSavedWithMoodSync(t("Deleted","已删除"),hasMirroredMood(entry.blocks));}catch(e){setError(String(e));}finally{setBusy(false);}}
  function copyMarkdown(){if(entry)void navigator.clipboard.writeText(journalMarkdown(entry)).then(()=>showActionToast(t("Markdown copied","Markdown 已复制"))).catch(()=>setError(t("Could not copy","复制失败")));}
  useEffect(()=>{if(!draft)return;const vv=window.visualViewport;if(!vv)return;const update=()=>setKeyboardOffset(Math.max(0,window.innerHeight-vv.height-vv.offsetTop));update();vv.addEventListener("resize",update);vv.addEventListener("scroll",update);return()=>{vv.removeEventListener("resize",update);vv.removeEventListener("scroll",update);};},[Boolean(draft)]);
  useEffect(()=>{const input=photoInput.current;if(!input)return;const cancel=()=>{setInsert(null);setKind(null);};input.addEventListener("cancel",cancel);return()=>input.removeEventListener("cancel",cancel);},[Boolean(draft)]);
  const months=groupJournalEntries(items);
+ const editingMood=editMoodIndex===null?null:draft?.blocks[editMoodIndex];
+ const canEditSelectedMood=selectedBlock!==null&&draft?.blocks[selectedBlock]?.kind==="mood"&&
+   (draft.blocks[selectedBlock] as MoodBlock).source==="manual";
  return <div className={"page "+styles.journal+(draft?" "+styles.writing:"")} data-journal-editing={draft?"true":undefined}>
   <PageNavigationBackAction onBack={draft?closeEdit:id?()=>go(null):null}/>
   {(draft||id)&&<BottomLogScope label={t("Write","写日记")} onClick={()=>edit()} disabled={Boolean(draft)}/>}
-  <PageTitle>{draft?<span className={styles.metaHeading}><button type="button" aria-label={t("Edit date","编辑日期")} onClick={()=>setMetaPanel("date")}>{editorDateLabel(draft)}<Icon name="chevronDown"/></button><button type="button" aria-label={t("Edit time","编辑时间")} onClick={()=>setMetaPanel("time")}>{draft.time??t("Add time","添加时间")}<Icon name="chevronDown"/></button></span>:t("Journal","日记")}</PageTitle>
+  <PageTitle>{draft?<span className={styles.metaHeading}><button type="button" aria-label={t("Edit date","编辑日期")} disabled={submitting} onClick={()=>setMetaPanel("date")}>{editorDateLabel(draft)}<Icon name="chevronDown"/></button><button type="button" aria-label={t("Edit time","编辑时间")} disabled={submitting} onClick={()=>setMetaPanel("time")}>{draft.time??t("Add time","添加时间")}<Icon name="chevronDown"/></button></span>:t("Journal","日记")}</PageTitle>
   <PageNavigationActions><div className={styles.actions}>{draft?null:id&&entry?<><button ref={moreAnchor} className={styles.headerIcon} type="button" aria-label={t("More","更多")} title={t("More","更多")} aria-haspopup="dialog" aria-expanded={menu} aria-controls={menu?moreId:undefined} onClick={()=>{setRemove(false);setMenu(open=>!open);}}><Icon name="more"/></button><button key="journal-edit" className={styles.headerIcon} type="button" aria-label={t("Edit","编辑")} title={t("Edit","编辑")} onClick={event=>{event.preventDefault();edit(entry);}}><Icon name="edit"/></button></>:!id?<PageLogAction label={t("Write","写日记")} onClick={()=>edit()}><Icon name="plus"/>{t("Write","写日记")}</PageLogAction>:null}</div></PageNavigationActions>
-  {error&&<ErrorNotice>{error}</ErrorNotice>}
-  {draft?<form ref={editorRef} id="journal-editor" className={styles.writer} onSubmit={save}><input ref={photoInput} type="file" accept="image/*" multiple hidden aria-label={t("Choose photos","选择照片")} onChange={addPhoto}/>
+  {error&&(draft&&saveResultUnclear?<ErrorNotice details={error}>{t("Could not confirm the save. Your draft is still here. Check for the entry in Journal in another window before trying again.","暂时无法确认是否保存成功，草稿还在。先在另一个窗口检查 Journal 里有没有这条，再决定是否重试。")}</ErrorNotice>:<ErrorNotice>{error}</ErrorNotice>)}
+  {draft?<form ref={editorRef} id="journal-editor" className={styles.writer} inert={submitting} aria-busy={submitting} onSubmit={save}><input ref={photoInput} type="file" accept="image/*" multiple hidden aria-label={t("Choose photos","选择照片")} onChange={addPhoto}/>
     {showTitle&&<input className={styles.titleInput} value={draft.title} placeholder={t("Title","标题")} maxLength={180} onChange={e=>change({title:e.target.value})} aria-label={t("Title","标题")}/>}
     {draft.blocks.map((block,index)=><div className={styles.editorBlock} data-selected={selectedBlock===index?"true":undefined} key={index}>
      {block.kind==="text"?(activeText===index||!block.markdown?<textarea data-journal-index={index} aria-label={t("Markdown text","Markdown 正文")} ref={el=>{if(el){el.style.height="auto";el.style.height=Math.max(40,el.scrollHeight+2)+"px";}}} className={styles.textarea} value={block.markdown} placeholder={t("Write…","写点什么…")} onChange={e=>{rememberCursor(e.currentTarget,index);replaceBlock(index,{kind:"text",markdown:e.target.value});}} onSelect={e=>rememberCursor(e.currentTarget,index)} onFocus={e=>{setActiveText(index);rememberCursor(e.currentTarget,index);}} onBlur={e=>{rememberCursor(e.currentTarget,index);setActiveText(current=>current===index?null:current);}}/>:<div role="button" tabIndex={0} className={styles.editableMarkdown} aria-label={t("Edit text","编辑正文")} onClick={e=>{e.preventDefault();selectText(index);}} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectText(index);}}}><Card block={block} english={english} onNavigate={()=>{}}/></div>):<div role="button" tabIndex={0} className={styles.editableCard} aria-label={t("Select card","选择卡片")} onClickCapture={e=>{e.preventDefault();e.stopPropagation();setSelectedBlock(index);setActiveText(null);cursor.current=null;}} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedBlock(index);setActiveText(null);cursor.current=null;}}}><Card block={block} english={english} onNavigate={()=>{}}/></div>}
@@ -196,11 +297,14 @@ export function JournalView({initialId,initialWrite=false,onNavigate}:{initialId
     {next!==null&&<button className="button secondary" disabled={loading} type="button" onClick={()=>void loadMore()}>{t("Load more","加载更多")}</button>}
   </>}
   {metaPanel&&draft&&<FormSheet title={metaPanel==="date"?t("Date","日期"):t("Time","时间")} onClose={()=>setMetaPanel(null)}><div className={styles.metaEditor}>{metaPanel==="date"?<><label className="field">{t("Date","日期")}<DateTimeInput type="date" value={draft.date} onChange={e=>{const date=e.target.value;if(date)change({date,endDate:draft.endDate&&draft.endDate<date?date:draft.endDate});}}/></label>{draft.endDate!==null?<><label className="field">{t("End date","结束日期")}<DateTimeInput type="date" min={draft.date} value={draft.endDate} onChange={e=>change({endDate:e.target.value||null})}/></label><button type="button" className="button secondary" onClick={()=>change({endDate:null})}>{t("Single day","仅一天")}</button></>:<button type="button" className="button secondary" onClick={()=>change({endDate:draft.date})}>{t("Date range","日期范围")}</button>}</>:<><label className="field">{t("Time","时间")}<DateTimeInput type="time" value={draft.time??""} onChange={e=>change({time:e.target.value||null})}/></label><button type="button" className="button secondary" onClick={()=>{change({time:null});setMetaPanel(null);}}>{t("No specific time","不指定时间")}</button></>}<button type="button" className="button primary" onClick={()=>setMetaPanel(null)}>{t("Done","完成")}</button></div></FormSheet>}
-  {editorTools==="block"&&draft&&<FormSheet title={t("Tools","工具")} onClose={()=>setEditorTools(null)}><div className={styles.editorToolGrid}><><button type="button" className="button secondary" onClick={insertText}>{t("Add text","添加文字")}</button><button type="button" className="button secondary" onClick={()=>{setEditorTools(null);openInsert();}}>{t("Insert card","插入卡片")}</button>{selectedBlock!==null&&<><button type="button" className="button secondary" disabled={selectedBlock===0} onClick={()=>swap(selectedBlock,-1)}>{t("Move up","上移")}</button><button type="button" className="button secondary" disabled={selectedBlock===draft.blocks.length-1} onClick={()=>swap(selectedBlock,1)}>{t("Move down","下移")}</button><button type="button" className="button danger" data-delete="action" onClick={removeBlock}>{t("Remove block","移除内容块")}</button></>}</></div></FormSheet>}
-  {insert&&kind!=="photo"&&<FormSheet title={kind?promptName(kind,english):t("Insert","插入")} onClose={()=>{setInsert(null);setKind(null);}} busy={busy}>
-    {!kind?<div className={styles.insertGrid}>{(Object.keys(names) as Kind[]).map(value=><button type="button" key={value} onClick={()=>value==="photo"?openInsert(undefined,"photo"):setKind(value)}><Icon name={icons[value]}/><strong>{promptName(value,english)}</strong></button>)}</div>:kind==="mood"?<JournalMoodEditor date={draft?.date??currentLocalDate()} entryTime={draft?.time??null} request={request} english={english} add={addBlock}/>:<InsertCard key={kind} kind={kind} date={draft?.date??currentLocalDate()} endDate={draft?.endDate??null} request={request} english={english} add={addBlock}/>}
+  {editorTools==="block"&&draft&&<FormSheet title={t("Tools","工具")} onClose={()=>setEditorTools(null)}><div className={styles.editorToolGrid}><><button type="button" className="button secondary" onClick={insertText}>{t("Add text","添加文字")}</button><button type="button" className="button secondary" onClick={()=>{setEditorTools(null);openInsert();}}>{t("Insert card","插入卡片")}</button>{selectedBlock!==null&&<>{canEditSelectedMood&&<button type="button" className="button secondary" onClick={()=>{setEditorTools(null);setEditMoodIndex(selectedBlock);}}>{t("Edit mood","编辑心情")}</button>}<button type="button" className="button secondary" disabled={selectedBlock===0} onClick={()=>swap(selectedBlock,-1)}>{t("Move up","上移")}</button><button type="button" className="button secondary" disabled={selectedBlock===draft.blocks.length-1} onClick={()=>swap(selectedBlock,1)}>{t("Move down","下移")}</button><button type="button" className="button danger" data-delete="action" onClick={removeBlock}>{t("Remove block","移除内容块")}</button></>}</></div></FormSheet>}
+  {editMoodIndex!==null&&draft&&editingMood?.kind==="mood"&&editingMood.source==="manual"&&<FormSheet title={t("Edit mood","编辑心情")} onClose={()=>setEditMoodIndex(null)}>
+    <JournalMoodEditor date={draft.date} entryTime={draft.time} request={request} english={english} initial={editingMood} add={block=>{replaceBlock(editMoodIndex,block);setEditMoodIndex(null);}}/>
   </FormSheet>}
-  {full&&<FormSheet title={t("Photo","照片")} onClose={()=>setFull(null)}><div className={styles.largePhoto}><img src={full.url} alt={full.caption??""}/>{full.caption&&<p>{full.caption}</p>}</div></FormSheet>}
+  {insert&&kind!=="photo"&&<FormSheet title={kind?promptName(kind,english):t("Insert","插入")} onClose={()=>{setInsert(null);setKind(null);}} busy={busy}>
+    {!kind?<div className={styles.insertGrid}>{(Object.keys(names) as Kind[]).map(value=><button type="button" key={value} onClick={()=>value==="photo"?openInsert(undefined,"photo"):setKind(value)}><Icon name={icons[value]}/><strong>{promptName(value,english)}</strong></button>)}</div>:kind==="mood"?<JournalMoodEditor date={draft?.date??currentLocalDate()} entryTime={draft?.time??null} request={request} english={english} importedIds={importedMoodIds(draft?.blocks??[])} add={addBlock}/>:<InsertCard key={kind} kind={kind} date={draft?.date??currentLocalDate()} endDate={draft?.endDate??null} request={request} english={english} add={addBlock}/>}
+  </FormSheet>}
+  {full&&<FormSheet title={t("Photo","照片")} onClose={()=>setFull(null)}><div className={styles.largePhoto}>{!full.originalLoaded&&(full.url?<img src={full.url} alt={full.caption??""}/>:<p role="status">{full.failed?t("Photo unavailable. Close and try again.","照片暂不可用，可关闭后重试。"):t("Loading photo…","正在加载照片…")}</p>)}{full.originalUrl&&<img src={full.originalUrl} alt={full.caption??""} referrerPolicy="no-referrer" style={full.originalLoaded?undefined:{display:"none"}} onLoad={()=>setFull(current=>current===full&&!current.originalLoaded?{...current,originalLoaded:true}:current)} onError={()=>setFull(current=>current===full?{...current,originalUrl:undefined,originalLoaded:false,failed:true}:current)}/>}{full.caption&&<p>{full.caption}</p>}</div></FormSheet>}
   {discard&&<FormSheet title={t("Discard changes?","放弃未保存的修改？")} onClose={()=>setDiscard(false)}><button className="button danger" type="button" onClick={()=>{setDiscard(false);setDirty(false);setDraft(null);if(initialWrite){if(onNavigate)onNavigate("/journal");else window.history.replaceState({},"","/journal");}}}>{t("Discard","放弃")}</button></FormSheet>}
   {menu&&entry&&!draft&&<JournalActionsPopup anchor={moreAnchor} id={moreId} english={english} confirming={remove} busy={busy} onClose={()=>{setMenu(false);setRemove(false);}} onCopy={()=>{copyMarkdown();setMenu(false);moreAnchor.current?.focus({preventScroll:true});}} onConfirm={()=>setRemove(true)} onCancel={()=>setRemove(false)} onDelete={()=>void deleteEntry()}/>}
  </div>;
@@ -214,13 +318,25 @@ function InsertCard({kind,date,endDate,request,english,add}:{kind:Exclude<Kind,"
  const read=async(path:string)=>{const r=await request(path);if(!r.ok)throw Error(await responseError(r,"Could not load records"));return r.json();};
  void Promise.all([read(path),kind==="relation"?read("/api/relations/people?archived=true"):Promise.resolve([])]).then(([value,participants])=>{if(alive){if(Array.isArray(value))setRecords(value);if(Array.isArray(participants))setPeople(participants);}}).catch(e=>{if(alive)setError(e instanceof Error?e.message:String(e));}).finally(()=>{if(alive)setRecordLoading(false);});
  return()=>{alive=false;};},[kind,date,endDate,request]);
- async function lookup(){setError("");setBusy(true);try{const r=await request("/api/journal?music=1",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});if(!r.ok)throw new Error(t("Link details unavailable. You can enter them manually.","无法读取链接，可以手动填写。"));const value=await r.json();setTitle(value.title);setDetail(value.artist??"");setArtwork(value.artwork??"");}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}}
+ const lookupRevision=useRef(0);
+ function changeMusicUrl(next:string){lookupRevision.current++;setBusy(false);setError("");setUrl(next);setArtwork("");setTitle("");setDetail("");}
+ async function lookup(){
+  const revision=++lookupRevision.current;
+  setError("");setBusy(true);
+  try{
+   const r=await request("/api/journal?music=1",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
+   if(!r.ok)throw new Error(t("Link details unavailable. You can enter them manually.","无法读取链接，可以手动填写。"));
+   const value=await r.json();if(revision!==lookupRevision.current)return;
+   setTitle(value.title);setDetail(value.artist??"");setArtwork(value.artwork??"");
+  }catch(e){if(revision===lookupRevision.current)setError(e instanceof Error?e.message:String(e));}
+  finally{if(revision===lookupRevision.current)setBusy(false);}
+ }
  function submit(e:FormEvent){e.preventDefault();try{
   const value=kind==="music"?{kind,url,title,artist:detail,...(artwork?{artwork}:{})}:{kind:"location",title,detail};
   add(parseJournalDraft({date,title:"",blocks:[value]}).blocks[0]);
  }catch(e){setError(e instanceof Error?e.message:String(e));}}
  return <div className={styles.insertForm}>{error&&<ErrorNotice>{error}</ErrorNotice>}
-  {kind==="music"?<form onSubmit={submit}><label className="field">{t("Share link","分享链接")}<input type="url" value={url} onChange={e=>{setUrl(e.target.value);setArtwork("");setTitle("");setDetail("");}} required placeholder="https://music.apple.com/…"/></label><button type="button" className="button secondary" disabled={!url.trim()||busy} onClick={()=>void lookup()}>{busy?t("Loading…","读取中…"):t("Get card","获取卡片")}</button><label className="field">{t("Song / album","歌曲／专辑")}<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label className="field">{t("Artist (optional)","歌手（可选）")}<input value={detail} onChange={e=>setDetail(e.target.value)}/></label>{title&&url&&<Card block={{kind:"music",url,title,artist:detail,artwork}} english={english} onNavigate={()=>{}}/>}<button type="submit" className="button primary" disabled={!title.trim()||!url.trim()}>{t("Insert","插入")}</button></form>:
+  {kind==="music"?<form onSubmit={submit}><label className="field">{t("Share link","分享链接")}<input type="url" value={url} onChange={e=>changeMusicUrl(e.target.value)} required placeholder="https://music.apple.com/…"/></label><button type="button" className="button secondary" disabled={!url.trim()||busy} onClick={()=>void lookup()}>{busy?t("Loading…","读取中…"):t("Get card","获取卡片")}</button><label className="field">{t("Song / album","歌曲／专辑")}<input disabled={busy} value={title} onChange={e=>setTitle(e.target.value)} required/></label><label className="field">{t("Artist (optional)","歌手（可选）")}<input disabled={busy} value={detail} onChange={e=>setDetail(e.target.value)}/></label>{title&&url&&<Card block={{kind:"music",url,title,artist:detail,artwork}} english={english} onNavigate={()=>{}}/>}<button type="submit" className="button primary" disabled={busy||!title.trim()||!url.trim()}>{t("Insert","插入")}</button></form>:
    kind==="workout"?<div className={styles.records}>{records.map(row=>{const item=row as TrainingLog;const name=item.course||item.trainingContent||t("Workout","训练");const info=[item.durationMinutes?item.durationMinutes+" min":"",item.trainingType].filter(Boolean).join(" · ");return <button key={item.id} type="button" className="button secondary" onClick={()=>add({kind:"workout",referenceId:item.id,title:name,detail:info})}>{name} {info&&<small>{info}</small>}</button>})}{!records.length&&<p>{t("No workouts on this date","当天没有训练记录")}</p>}</div>:
    kind==="relation"?<div className={styles.records}>{recordLoading?<p role="status">{t("Loading…","加载中…")}</p>:records.map(row=>{const item=row as RelationEvent;const ids=[...new Set(item.parties.filter(p=>p.partyType==="person"&&p.personId!==null).map(p=>p.personId!))];const names=ids.map(id=>{const person=people.find(p=>p.id===id);return person?.name||person?.nickname||t("Unknown person","未知人物")+" #"+id;}).join(" · ")||t("No participants","无参与人");const local=zonedDateParts(item.occurredAt),when=local.date+(item.occurredHasExplicitTime?" "+local.time:"");return <button key={item.id} type="button" className={"button secondary "+styles.relationChoice} onClick={()=>add({kind:"relation",referenceId:item.id,title:item.title,detail:[names,when].join(" · "),...(ids[0]?{personId:ids[0]}:{})})}><span><strong>{names}</strong><small>{item.title}</small></span>{(endDate?when:item.occurredHasExplicitTime?local.time:"")&&<small>{endDate?when:local.time}</small>}</button>})}{!recordLoading&&!error&&!records.length&&<p>{t("No encounters on this date","所选日期没有往来记录")}</p>}</div>:
    <form onSubmit={submit}><label className="field">{t("Place","地点")}<input value={title} required onChange={e=>setTitle(e.target.value)}/></label><label className="field">{t("Address (optional)","地址（可选）")}<input value={detail} onChange={e=>setDetail(e.target.value)}/></label><button type="submit" className="button primary" disabled={!title.trim()}>{t("Insert","插入")}</button></form>}

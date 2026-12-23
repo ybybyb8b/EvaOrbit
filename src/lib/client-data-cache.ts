@@ -1,4 +1,4 @@
-import { affectsData, cacheReadPolicy, dataDependencies } from "./cache-policy.ts";
+import { affectsData, cacheReadPolicy, dataDependencies, journalCachedRead } from "./cache-policy.ts";
 import { getClientSnapshot, putClientSnapshot } from "./home-cache.ts";
 
 export const clientDataChanged = "eo:client-data-changed";
@@ -22,7 +22,9 @@ function markers() {
 }
 function revision(path: string) {
   const values = markers();
-  return JSON.stringify(["client-v1", values[`${scope}:*`] ?? "0", ...dataDependencies(path).map(domain => values[`${scope}:${domain}`] ?? "0")]);
+  // Journal reads always revalidate on visit, but soft app-wide refreshes
+  // (focus, reconnect) must not erase useful downloaded diary pages.
+  return JSON.stringify(["client-v1", journalCachedRead(path) ? "0" : values[`${scope}:*`] ?? "0", ...dataDependencies(path).map(domain => values[`${scope}:${domain}`] ?? "0")]);
 }
 
 export function invalidateClientData(domains: string[] = ["*"]) {
@@ -33,24 +35,34 @@ export function invalidateClientData(domains: string[] = ["*"]) {
   window.dispatchEvent(new CustomEvent(clientDataChanged, { detail: { domains, reason: "invalidate" } }));
 }
 
+export function journalClientRevision() { return JSON.stringify([scope,generation,revision("/api/journal")]); }
+
 export function isClientDataStorageKey(key: string | null) { return key === markerKey || key === null; }
 
-export async function cachedClientFetch(input: RequestInfo | URL, init: RequestInit | undefined, network: typeof fetch, origin: string): Promise<Response> {
+export async function cachedClientFetch(input: RequestInfo | URL, init: (RequestInit & {cacheOnly?:boolean}) | undefined, network: typeof fetch, origin: string): Promise<Response> {
   const request = typeof Request !== "undefined" && input instanceof Request ? input : null;
   const url = new URL(request?.url ?? String(input), origin), path = url.pathname + url.search;
   const headers = new Headers(init?.headers ?? request?.headers);
   const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
-  const policy = cacheReadPolicy(path);
-  if (!scope || request || method !== "GET" || url.origin !== origin || !policy || headers.has("authorization") || init?.cache === "reload" || headers.has("range")) return network(input, init);
+  const policy = cacheReadPolicy(path), journal=journalCachedRead(path);
+  const cacheOnly=init?.cacheOnly===true, waitForFresh=journal&&init?.cache==="no-cache";
+  const unavailable=()=>Response.json({error:"No downloaded journal is available for this view."},{status:503});
+  if (!scope || request || method !== "GET" || url.origin !== origin || !policy || headers.has("authorization") || init?.cache === "reload" || headers.has("range")) return cacheOnly?unavailable():network(input, init);
   const account = scope, epoch = generation, token = revision(path), key = JSON.stringify([account, path, token, epoch]);
   const signal = init?.signal;
   signal?.throwIfAborted();
   const snapshot = storageUnavailable ? undefined : await getClientSnapshot<unknown>(account, path);
   signal?.throwIfAborted();
   if (scope !== account || epoch !== generation) throw new DOMException("Account changed while loading", "AbortError");
-  if (token !== revision(path)) return network(input, init);
+  if (token !== revision(path)) {
+    if(cacheOnly)return unavailable();
+    if(journal)throw new DOMException("Journal changed while loading","AbortError");
+    return network(input, init);
+  }
   const valid = snapshot && snapshot.data !== undefined && snapshot.revision === token && snapshot.savedAt > Date.now() - 7 * 86400000;
   const responseFromCache = () => Response.json(snapshot!.data);
+  if (cacheOnly) return valid ? responseFromCache() : unavailable();
+  const current = () => scope === account && epoch === generation && revision(path) === token;
   const refresh = () => {
     let work = pending.get(key);
     if (!work) {
@@ -59,7 +71,6 @@ export async function cachedClientFetch(input: RequestInfo | URL, init: RequestI
       work = network(url.href, options).then(async response => {
         if (response.ok && response.headers.get("content-type")?.includes("application/json")) {
           const data: unknown = await response.clone().json();
-          const current = () => scope === account && epoch === generation && revision(path) === token;
           if (current()) {
             await putClientSnapshot(account, path, { data, savedAt: Date.now(), revision: token }, current);
             if (current() && valid && JSON.stringify(data) !== JSON.stringify(snapshot.data)) {
@@ -67,19 +78,19 @@ export async function cachedClientFetch(input: RequestInfo | URL, init: RequestI
             }
           }
         }
-        if (valid && [401, 403, 404].includes(response.status)) invalidateClientData(dataDependencies(path));
+        if (valid && current() && [401, 403, 404].includes(response.status)) invalidateClientData(dataDependencies(path));
         return response;
       }).finally(() => { pending.delete(key); });
       pending.set(key, work);
     }
     return work.then(response => { signal?.throwIfAborted(); return response.clone(); });
   };
-  if (valid) {
+  if (valid&&!waitForFresh) {
     if (snapshot.savedAt <= Date.now() - policy.ttl) void refresh().catch(() => undefined);
     return responseFromCache();
   }
   const result = await refresh();
-  if (scope !== account || epoch !== generation || token !== revision(path)) throw new DOMException("Data changed while loading", "AbortError");
+  if (scope !== account || epoch !== generation || token !== revision(path) && !(journal&&[401,403,404].includes(result.status))) throw new DOMException("Data changed while loading", "AbortError");
   return result;
 }
 

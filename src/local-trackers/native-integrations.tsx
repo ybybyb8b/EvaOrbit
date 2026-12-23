@@ -4,6 +4,7 @@ import {installNativeRequest,rawNativeCall,type NativeHostInfo,type HealthKitSta
 import {installNativeApiRequest} from "@/lib/native-api";
 import {startEventKitAutoSync,syncConfiguredEventKit,eventKitConfigChanged} from "@/lib/eventkit-auto-sync";
 import {reconcileNativeNotifications} from "@/lib/native-bridge";
+import {flushPendingJournalMood} from "@/lib/healthkit-journal-mood";
 import {flushPendingMenstrualFlowToHealthKit} from "@/lib/healthkit-menstrual-flow";
 import {onlineBusinessChanged} from "./online-business";
 import {notifySessionExpired} from "./session-events";
@@ -58,6 +59,7 @@ function NativeLifecycle(){
    await runNativeForegroundTasks([
     {name:"Calendar / Reminders",run:()=>syncConfiguredEventKit()},
     {name:"Apple Health",run:async()=>{const health=await rawNativeCall<HealthKitStatus>("healthkit.getStatus");if(health.credentialConfigured&&health.authorizationRequested)await flushPendingMenstrualFlowToHealthKit();}},
+    {name:"Journal mood",run:async()=>{const result=await flushPendingJournalMood();if(result?.pending)throw new Error("Journal moods are pending Apple Health write-back.");}},
     {name:"Notifications",run:()=>reconcileNativeNotifications()}
    ]);
   });

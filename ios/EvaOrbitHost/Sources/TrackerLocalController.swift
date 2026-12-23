@@ -9,6 +9,7 @@ final class TrackerLocalController: NSObject, URLSessionTaskDelegate {
     private var activeSession: URLSession?
     private var businessSessions: [UUID: URLSession] = [:]
     private var generation = 0
+    private var journalCacheRevision = 0
     private var accountChanging = false
     var onAccountChanging: (() -> Void)?
 
@@ -234,10 +235,13 @@ final class TrackerLocalController: NSObject, URLSessionTaskDelegate {
         let expectedGeneration = generation
         try await requireAIAccount(accountId, generation: expectedGeneration)
         let echo = path == "/api/memory-graph" || path.hasPrefix("/api/memory-graph?")
+        let journal = path == "/api/journal" || path.hasPrefix("/api/journal?")
+        let journalRevision = journalCacheRevision
         if offline {
             guard !echo, method == "GET" else { throw TrackerLocalError.network("Connect to save. Nothing was uploaded or queued.") }
             let cached = try await database.onlineCache(accountId: accountId, path: path)
             guard expectedGeneration == generation else { throw TrackerLocalError.account }
+            guard !journal || journalRevision == journalCacheRevision else { throw TrackerLocalError.network("Journal changed while loading.") }
             return cached
         }
         let identity: [String: Any]
@@ -290,12 +294,27 @@ final class TrackerLocalController: NSObject, URLSessionTaskDelegate {
         try await database.requireAccount(accountId)
         guard expectedGeneration == generation else { throw TrackerLocalError.account }
         let result: [String: Any] = ["status": http.statusCode, "body": http.statusCode == 204 ? NSNull() : try Self.decodeJSON(data, operation: "\(method) \(endpoint.path) · HTTP \(http.statusCode) response")]
-        if !nativeIntegration, !echo, method == "GET", (200..<300).contains(http.statusCode) { try await database.saveOnlineCache(accountId: accountId, path: path, response: result) }
+        if !nativeIntegration, !echo, method == "GET", (200..<300).contains(http.statusCode) {
+            guard !journal || journalRevision == journalCacheRevision else { throw TrackerLocalError.network("Journal changed while loading.") }
+            if journal { try? await database.saveOnlineCache(accountId: accountId, path: path, response: result) }
+            else { try await database.saveOnlineCache(accountId: accountId, path: path, response: result) }
+        }
         // A cache failure cannot turn an acknowledged cloud write into a failed save.
-        if method != "GET", (200..<300).contains(http.statusCode) { try? await database.invalidateOnlineCache(accountId: accountId, module: String(path.split(separator: "?")[0].split(separator: "/")[1])) }
+        let deniedJournal = journal && method == "GET" && [401, 403, 404].contains(http.statusCode)
+        let changed = method != "GET" && (200..<300).contains(http.statusCode) && !Self.journalAuxiliaryRequest(endpoint, method: method)
+        if changed || deniedJournal {
+            if journal { journalCacheRevision += 1 }
+            try? await database.invalidateOnlineCache(accountId: accountId, module: String(path.split(separator: "?")[0].split(separator: "/")[1]))
+        }
         try await database.requireAccount(accountId)
         guard expectedGeneration == generation else { throw TrackerLocalError.account }
         return result
+    }
+    static func journalAuxiliaryRequest(_ url: URL, method: String) -> Bool {
+        guard method == "POST", url.path == "/api/journal" else { return false }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains {
+            $0.name == "photo" || $0.name == "music"
+        } == true
     }
     static func businessConfiguration(echo: Bool) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral

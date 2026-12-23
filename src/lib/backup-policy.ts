@@ -10,6 +10,7 @@ export const BACKUP_TABLE_EXCLUSIONS: Record<string, { category: "C" | "D"; reas
   hermes_connections: {category:"D",reason:"Pairing token hash and device identity"}, agent_connections: {category:"D",reason:"External agent credentials"},
   agent_access_history: {category:"C",reason:"Access audit"}, migration_import_ledger: {category:"C",reason:"Import bookkeeping"},
   native_sync_mutations: {category:"C",reason:"Old-device receipts; never replay"}, tracker_sync_receipts: {category:"C",reason:"Old-device receipts"}, tracker_sync_heads: {category:"C",reason:"Rebuild sync heads"},
+  journal_mood_healthkit_queue: {category:"C",reason:"Apple Health installation sync queue, leases and revisions; never replay on restore"},
   healthkit_read_receipts: {category:"C",reason:"Old-device receipts; sample revisions/tombstones retained"}, hermes_push_receipts: {category:"C",reason:"Delivery deduplication; never replay"},
   migrations:{category:"C",reason:"Local schema migration ledger; schema version is recorded instead"},
   evaorbit_schema_migrations:{category:"C",reason:"Deployment migration checksums; never restore as business rows"},

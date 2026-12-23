@@ -43,8 +43,13 @@ final class SystemHealthKitClient: HealthKitReading {
 
     func requestAuthorization() async throws {
         let menstrualFlow = try menstrualFlowType()
-        let read = try Set(HealthMetric.allCases.map { try quantityType(for: $0) as HKObjectType } + [menstrualFlow] + HealthReadMetric.allCases.map { $0.sampleType as HKObjectType })
-        let share = Set([try quantityType(for: .bodyMass) as HKSampleType, menstrualFlow])
+        var read = try Set(HealthMetric.allCases.map { try quantityType(for: $0) as HKObjectType } + [menstrualFlow] + HealthReadMetric.allCases.map { $0.sampleType as HKObjectType })
+        var share = Set([try quantityType(for: .bodyMass) as HKSampleType, menstrualFlow])
+        if #available(iOS 18.0, *) {
+            let stateOfMind = HKObjectType.stateOfMindType()
+            read.insert(stateOfMind)
+            share.insert(stateOfMind)
+        }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             store.requestAuthorization(toShare: share, read: read) { success, error in
                 if let error { continuation.resume(throwing: error) }

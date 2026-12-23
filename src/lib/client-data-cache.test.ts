@@ -62,3 +62,37 @@ test("expired page snapshots return before a slow refresh and publish the change
     Date.now = now; configureClientCache(null); Reflect.deleteProperty(globalThis, "localStorage"); Reflect.deleteProperty(globalThis, "window");
   }
 });
+
+test("Journal snapshots reopen cached lists, filtered pages and details only for the current account",async()=>{
+  const storage=new Map<string,string>();
+  Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:(key:string)=>storage.get(key)??null,setItem:(key:string,value:string)=>storage.set(key,value)}});
+  Object.defineProperty(globalThis,"window",{configurable:true,value:new EventTarget()});
+  const origin="https://eo.test",list="/api/journal?sort=desc&search=",detail="/api/journal?id=52";
+  const page="/api/journal?sort=asc&search=hello&offset=20&from=2026-12-23&to=2026-12-23";
+  const cacheOnly={cacheOnly:true} as const, fresh={cache:"no-cache"} as const;
+  const allowed=async()=>Response.json({note:"Synthetic diary"}), forbidden=async()=>{assert.fail("Snapshot-only requests must not use the network");};
+  const read=(path:string,init:RequestInit&{cacheOnly?:boolean},network:typeof fetch=allowed)=>cachedClientFetch(path,init,network,origin);
+  try {
+    configureClientCache("journal-owner-a");
+    assert.equal((await read(list,cacheOnly,forbidden)).status,503);
+    for(const path of [list,detail,page])await read(path,fresh);
+    for(const path of [list,detail,page])assert.deepEqual(await(await read(path,cacheOnly,forbidden)).json(),{note:"Synthetic diary"});
+    invalidateClientData(["*"]); // A focus refresh is not a diary mutation.
+    assert.equal((await read(detail,cacheOnly,forbidden)).status,200);
+    assert.equal((await read("/api/journal?photoStorage=1",cacheOnly,forbidden)).status,503);
+    let release!: (response:Response)=>void,started!:()=>void;
+    const entering=new Promise<void>(resolve=>{started=resolve;});
+    const late=read(detail,fresh,()=>new Promise(resolve=>{release=resolve;started();}));
+    await entering;invalidateClientData(["journal"]);release(Response.json({note:"deleted"}));
+    await assert.rejects(late,{name:"AbortError"});
+    for(const path of [list,detail,page])assert.equal((await read(path,cacheOnly,forbidden)).status,503);
+    await read(detail,fresh);
+    assert.equal((await read(detail,fresh,async()=>Response.json({error:"Not found"},{status:404}))).status,404);
+    assert.equal((await read(detail,cacheOnly,forbidden)).status,503);
+    await read(detail,fresh);
+    configureClientCache("journal-owner-b");
+    assert.equal((await read(detail,cacheOnly,forbidden)).status,503);
+    configureClientCache(null);
+    assert.equal((await read(detail,cacheOnly,forbidden)).status,503);
+  } finally {configureClientCache(null);Reflect.deleteProperty(globalThis,"window");Reflect.deleteProperty(globalThis,"localStorage");}
+});

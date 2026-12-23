@@ -61,13 +61,15 @@ jobs:
           cache: npm
 
       - name: Build bundled Tracker UI
+        env:
+          EVAORBIT_R2_IMAGE_ORIGIN: ${{ vars.EVAORBIT_R2_IMAGE_ORIGIN || vars.R2_ENDPOINT }}
         run: |
           npm ci
           npm run build:trackers
           node --test src/lib/tracker-replica.test.ts src/lib/tracker-local.test.ts src/lib/tracker-readonly.test.ts scripts/tracker-platform-readonly.test.mjs scripts/tracker-shared-ui.test.mjs scripts/tracker-sync-postgres.test.mjs scripts/appearance-preferences.test.mjs scripts/appearance-settings.test.mjs scripts/home-readonly.test.mjs scripts/home-journal-editor.test.mjs scripts/home-refresh.test.mjs scripts/home-timeline-loading.test.mjs scripts/inbox-readonly.test.mjs scripts/memo-readonly.test.mjs scripts/chronicle-readonly.test.mjs src/lib/chronicle.test.ts scripts/subscriptions-readonly.test.mjs scripts/cats-readonly.test.mjs scripts/health-readonly.test.mjs scripts/relations-readonly.test.mjs scripts/relations-regression.test.mjs src/lib/media.test.ts scripts/media-readonly.test.mjs scripts/media-completion-postgres.test.mjs scripts/workspace-readonly.test.mjs scripts/ai-configuration-account.test.mjs scripts/food-readonly.test.mjs scripts/food-readonly-resource.test.mjs scripts/bottom-log-interaction.test.mjs scripts/navigation-shared.test.mjs scripts/food-drink-home.test.mjs scripts/combobox-interaction.test.mjs
 
       - name: Verify native bridge contracts
-        run: node --test src/lib/native-eva.test.ts scripts/native-eva.test.mjs scripts/parlor-native-only.test.mjs scripts/training-heart-rate.test.mjs
+        run: node --test src/lib/tracker-native-csp.test.ts src/lib/native-eva.test.ts scripts/native-eva.test.mjs scripts/parlor-native-only.test.mjs scripts/training-heart-rate.test.mjs
 
       - name: Install XcodeGen
         run: |

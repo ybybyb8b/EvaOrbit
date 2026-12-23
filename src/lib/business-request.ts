@@ -9,6 +9,7 @@ export async function readLocalBusiness<T = unknown>(
   path: string,
   init?: RequestInit,
   onCached?: (data: T) => void,
+  fallbackOnError: (error: unknown) => boolean = () => true,
 ): Promise<Response> {
   const readCached = async () => {
     init?.signal?.throwIfAborted();
@@ -40,6 +41,7 @@ export async function readLocalBusiness<T = unknown>(
     response = await request(path, init);
   } catch (error) {
     init?.signal?.throwIfAborted();
+    if (!fallbackOnError(error)) throw error;
     return recover().catch(() => { init?.signal?.throwIfAborted(); throw error; });
   }
   if (response.status < 500 && response.status !== 408 && response.status !== 429) {

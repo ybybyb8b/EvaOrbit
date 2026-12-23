@@ -14,6 +14,8 @@ _evaorbit_xtool_env() {
   local show_next_steps=true
   local xtool_path="${HOME}/.local/bin/xtool"
   local expected_sha256="9f23739f9ca45a7506d3290878853e067706b26f510deefafc9728add3c5a628"
+  local candidate_sha256="28b92e6bf0bac73035290e4a34f7f2ee84d310384a37f9bde1917941821be618"
+  local renewal_sha256="786eadaa0d69ebbc2929674d718cc5daadc51c858833f3bedbd1c525b2ec617d"
   local actual_sha256
   local windows_gateway
 
@@ -53,9 +55,11 @@ _evaorbit_xtool_env() {
 
   actual_sha256="$(sha256sum "$xtool_path" | awk '{ print $1 }')"
   echo "xtool SHA-256: $actual_sha256"
-  if [[ "$verify_sha256" == true && "$actual_sha256" != "$expected_sha256" ]]; then
+  if [[ "$verify_sha256" == true && "$actual_sha256" != "$expected_sha256" && "$actual_sha256" != "$candidate_sha256" && "$actual_sha256" != "$renewal_sha256" ]]; then
     echo "Unexpected xtool SHA-256; refusing to continue." >&2
     echo "Expected the 2026-09-01 real-device-tested build: $expected_sha256" >&2
+    echo "Or the 2026-12-22 CI-audited 1.26.0 candidate: $candidate_sha256" >&2
+    echo "Or the 2026-12-23 CI-built renewal candidate: $renewal_sha256" >&2
     echo "Audit a rebuilt binary before using --skip-sha256." >&2
     return 1
   fi
@@ -65,6 +69,23 @@ _evaorbit_xtool_env() {
     *) export PATH="${HOME}/.local/bin:${PATH}" ;;
   esac
   export APPIMAGE_EXTRACT_AND_RUN=1
+
+  # The newer upstream uses Omnisette. Select the official alternate endpoint
+  # for the CI-audited candidate only (validated against real Anisette data).
+  if [[ "$actual_sha256" == "$candidate_sha256" || "$actual_sha256" == "$renewal_sha256" ]]; then
+    export XTL_OMNISETTE_URL="https://ani.sidestore.io"
+    echo "xtool: EvaOrbit 1.26.0 (CI-audited; real-device install pending)"
+  fi
+
+  if [[ "$actual_sha256" == "$renewal_sha256" ]]; then
+    local eo_id_path="${XDG_CONFIG_HOME:-$HOME/.config}/evaorbit/expected-host-bundle-id"
+    local eo_app_id=""
+    if [[ ! -r "$eo_id_path" ]] || ! IFS= read -r eo_app_id < "$eo_id_path" || [[ ! "$eo_app_id" =~ ^XTL-[A-Z0-9]+\.com\.evaorbit\.nativehost\.trackerspoc$ ]]; then
+      echo "Verified EvaOrbit app identity unavailable; refusing to sign." >&2
+      return 1
+    fi
+    export XTL_EVAORBIT_EXPECTED_BUNDLE_ID="$eo_app_id"
+  fi
 
   # The verified transport uses Apple's Windows usbmuxd through portproxy.
   # A local WSL usbmuxd would compete with that transport.

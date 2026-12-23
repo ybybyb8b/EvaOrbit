@@ -1,4 +1,5 @@
 [
+  {"pattern":"^/api/native/journal-mood$","methods":["POST"]},
   {"pattern":"^/api/native/devices$","methods":["POST","DELETE"]},
   {"pattern":"^/api/notifications$","methods":["GET"]},
   {"pattern":"^/api/preferences/eventkit$","methods":["GET","PUT"]},

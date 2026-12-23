@@ -3,6 +3,8 @@ import {DateTimeInput} from "@/components/date-time-input";
 import {useEffect,useState,useRef,type PointerEvent,type KeyboardEvent} from "react";
 import {HeartPulse,ChevronDown} from "reicon-react";
 import {nativeCall,getNativeHostInfo,hostSupports} from "@/lib/native-bridge";
+import {journalMoodSyncMethod} from "@/lib/healthkit-journal-mood";
+import {newTrackerLocalId} from "@/lib/tracker-local-store";
 import {ErrorNotice} from "@/components/error-notice";
 import type {JournalBlock} from "@/lib/journal";
 import type {BusinessRequest} from "@/lib/business-request";
@@ -10,7 +12,7 @@ import type {DailyJournalEntry} from "@/lib/types";
 import {MOOD_VALENCE,MOOD_ENERGY,MOOD_LABELS,MOOD_ASSOCIATIONS,moodPoint,moodCodeLabel,nearestValence,type MoodPoint,type MoodValenceCode,type JournalMoodKind,type JournalMoodEnergy,type MoodLabelCode,type MoodAssociationCode} from "@/lib/journal-mood";
 import styles from "./journal-mood.module.css";
 type MoodBlock=Extract<JournalBlock,{kind:"mood"}>;
-type AppleMood={labels:MoodLabelCode[];associations:MoodAssociationCode[];score:number;time?:string;moodKind?:JournalMoodKind;valenceCode?:MoodValenceCode};
+type AppleMood={sampleId?:string;labels:MoodLabelCode[];associations:MoodAssociationCode[];score:number;time?:string;moodKind?:JournalMoodKind;valenceCode?:MoodValenceCode};
 const labelSets={
  negative:["sad","anxious","frustrated","stressed","angry","disappointed","lonely","drained"],
  neutral:["calm","indifferent","surprised","content","drained","peaceful","relieved","hopeful"],
@@ -35,19 +37,22 @@ function MoodMap({point,onChange,english}:{point:MoodPoint|null;onChange:(point:
   <div className={styles.selection} aria-live="polite" id="journal-mood-description">{valence&&energy?<><strong data-no-translate>{valence.zh}</strong><small data-no-translate>{energy.zh}</small></>:<span>{t("Tap or drag to choose","点击或拖动选择")}</span>}</div>
  </div>;
 }
-export function JournalMoodEditor({date,entryTime,request,english,add}:{date:string;entryTime:string|null;request:BusinessRequest;english:boolean;add:(block:MoodBlock)=>void}){
+export function JournalMoodEditor({date,entryTime,request,english,add,initial,importedIds=[]}:{date:string;entryTime:string|null;request:BusinessRequest;english:boolean;add:(block:MoodBlock)=>void;initial?:MoodBlock;importedIds?:readonly string[]}){
  const t=(en:string,zh:string)=>english?en:zh;
- const [point,setPoint]=useState<MoodPoint|null>(null),[moodKind,setMoodKind]=useState<JournalMoodKind>("momentaryEmotion"),[time,setTime]=useState(entryTime??""),[labels,setLabels]=useState<MoodLabelCode[]>([]),[factors,setFactors]=useState<MoodAssociationCode[]>([]),[moreLabels,setMoreLabels]=useState(false),[moreFactors,setMoreFactors]=useState(false);
+ const startingPoint=initial&&initial.score!==null?{column:MOOD_VALENCE.findIndex(v=>v.code===nearestValence(initial.score!).code),row:(initial.energy??0)+2}:null;
+ const [point,setPoint]=useState<MoodPoint|null>(startingPoint),[moodKind,setMoodKind]=useState<JournalMoodKind>(initial?.moodKind??"momentaryEmotion"),[time,setTime]=useState(initial?.time??entryTime??""),[labels,setLabels]=useState<MoodLabelCode[]>(initial?.labelCodes??[]),[factors,setFactors]=useState<MoodAssociationCode[]>(initial?.associationCodes??[]),[moreLabels,setMoreLabels]=useState(false),[moreFactors,setMoreFactors]=useState(false);
+ const [share,setShare]=useState(Boolean(initial?.healthKitMirrorId)),[writeAvailable,setWriteAvailable]=useState(false);
  const [appleAvailable,setAppleAvailable]=useState(false),[appleMoods,setAppleMoods]=useState<AppleMood[]>([]),[records,setRecords]=useState<DailyJournalEntry[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState("");
- useEffect(()=>{let alive=true;void getNativeHostInfo().then(info=>{if(alive)setAppleAvailable(hostSupports(info,"healthkit.readJournalMood"));});void request("/api/daily-journal?date="+date).then(r=>r.ok?r.json():[]).then(value=>{if(alive&&Array.isArray(value))setRecords(value.filter(row=>row.moodScore!==null||row.emotion));}).catch(()=>{});return()=>{alive=false;};},[date,request]);
+ useEffect(()=>{let alive=true;void getNativeHostInfo().then(info=>{if(alive){setAppleAvailable(hostSupports(info,"healthkit.readJournalMood"));setWriteAvailable(hostSupports(info,journalMoodSyncMethod));}});if(!initial)void request("/api/daily-journal?date="+date).then(r=>r.ok?r.json():[]).then(value=>{if(alive&&Array.isArray(value))setRecords(value.filter(row=>row.moodScore!==null||row.emotion));}).catch(()=>{});return()=>{alive=false;};},[date,request,initial]);
  const chooseLabel=(value:MoodLabelCode)=>setLabels(old=>old.includes(value)?old.filter(v=>v!==value):[...old,value]);
  const chooseFactor=(value:MoodAssociationCode)=>setFactors(old=>old.includes(value)?old.filter(v=>v!==value):[...old,value]);
  const codeName=(code:string)=>moodCodeLabel(code,false);
  const labelText=(values:readonly string[],fallback:string,max:number)=>values.map(codeName).join(" · ").slice(0,max)||fallback;
  const appleTitle=(m:AppleMood)=>labelText(m.labels,(MOOD_VALENCE.find(v=>v.code===m.valenceCode)??nearestValence(m.score)).zh,120);
  async function readApple(){setBusy(true);setError("");try{const list=await nativeCall<AppleMood[]>("healthkit.readJournalMood",{date});setAppleMoods(list);if(!list.length)setError(t("No available mood records on this date","当天无可读取的心情记录"));}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}}
- function insertApple(m:AppleMood){add({kind:"mood",label:appleTitle(m),associations:labelText(m.associations,"",200),score:m.score,moodKind:m.moodKind??(m.time?"momentaryEmotion":"dailyMood"),...(m.valenceCode?{valenceCode:m.valenceCode}:{}),labelCodes:m.labels,associationCodes:m.associations,source:"apple_health",...(m.time?{time:m.time}:{})});}
- function insertManual(){if(!point)return;const v=MOOD_VALENCE[point.column],e=MOOD_ENERGY[point.row];add({kind:"mood",label:labelText(labels,v.zh,120),associations:labelText(factors,"",200),score:v.score,energy:e.level,moodKind,valenceCode:v.code,labelCodes:labels,associationCodes:factors,source:"manual",...(moodKind==="momentaryEmotion"&&time?{time}:{})});}
+ function insertApple(m:AppleMood){if(m.sampleId&&importedIds.includes(m.sampleId))return;add({kind:"mood",label:appleTitle(m),associations:labelText(m.associations,"",200),score:m.score,moodKind:m.moodKind??(m.time?"momentaryEmotion":"dailyMood"),...(m.valenceCode?{valenceCode:m.valenceCode}:{}),labelCodes:m.labels,associationCodes:m.associations,source:"apple_health",...(m.sampleId?{healthKitSampleId:m.sampleId}:{}),...(m.time?{time:m.time}:{})});}
+ const missingMirrorTime=share&&moodKind==="momentaryEmotion"&&!time;
+ function insertManual(){if(!point||missingMirrorTime)return;const v=MOOD_VALENCE[point.column],e=MOOD_ENERGY[point.row];add({kind:"mood",label:labelText(labels,v.zh,120),associations:labelText(factors,"",200),score:v.score,energy:e.level,moodKind,valenceCode:v.code,labelCodes:labels,associationCodes:factors,source:"manual",...(share?{healthKitMirrorId:initial?.healthKitMirrorId??newTrackerLocalId()}:{}),...(moodKind==="momentaryEmotion"&&time?{time}:{})});}
  const visibleLabels=moreLabels?Object.keys(MOOD_LABELS) as MoodLabelCode[]:[...new Set([...labels,...labelSets[point&&point.column<3?"negative":point&&point.column>3?"positive":"neutral"]])];
  const visibleFactors=moreFactors?Object.keys(MOOD_ASSOCIATIONS) as MoodAssociationCode[]:[...new Set([...factors,...commonFactors])];
  return <div className={styles.editor}>
@@ -55,9 +60,11 @@ export function JournalMoodEditor({date,entryTime,request,english,add}:{date:str
   <MoodMap point={point} onChange={setPoint} english={english}/>
   <div className={styles.options}><div className={styles.optionHeading}><span>{t("Emotions","情绪")}</span><button type="button" onClick={()=>setMoreLabels(v=>!v)} aria-expanded={moreLabels}>{moreLabels?t("Less","收起"):t("More","更多")}<ChevronDown className={moreLabels?styles.flip:""} weight="Outline"/></button></div><div className={styles.chips} data-expanded={moreLabels} data-no-translate>{visibleLabels.map(code=><button type="button" key={code} aria-pressed={labels.includes(code)} onClick={()=>chooseLabel(code)}>{codeName(code)}</button>)}</div></div>
   <div className={styles.options}><div className={styles.optionHeading}><span>{t("Associations","影响因素")}</span><button type="button" onClick={()=>setMoreFactors(v=>!v)} aria-expanded={moreFactors}>{moreFactors?t("Less","收起"):t("More","更多")}<ChevronDown className={moreFactors?styles.flip:""} weight="Outline"/></button></div><div className={styles.chips} data-expanded={moreFactors} data-no-translate>{visibleFactors.map(code=><button type="button" key={code} aria-pressed={factors.includes(code)} onClick={()=>chooseFactor(code)}>{codeName(code)}</button>)}</div></div>
+  {(writeAvailable||initial?.healthKitMirrorId)&&<label className={styles.healthShare}><input type="checkbox" checked={share} onChange={event=>setShare(event.target.checked)}/>{t("Also save to Apple Health","同时写入 Apple 健康")}</label>}
+  {missingMirrorTime&&<small className={styles.shareHint}>{t("Set a time or choose Day to share this mood.","选择心情时间，或改为「全天」后再写入。")}</small>}
   {error&&<ErrorNotice>{error}</ErrorNotice>}
-  <div className={styles.footer}>{appleAvailable&&<button type="button" className="button secondary" disabled={busy} onClick={()=>void readApple()}><HeartPulse weight="Outline" size={19}/>{t("Apple Health","Apple Health")}</button>}<button type="button" className="button primary" disabled={!point} onClick={insertManual}>{t("Insert","插入")}</button></div>
-  {appleMoods.length>0&&<div className={styles.imports}>{appleMoods.map((m,i)=><button key={i} type="button" className="button secondary" data-no-translate onClick={()=>insertApple(m)}>{appleTitle(m)}<small>{m.time??t("Daily mood","全天心情")}</small></button>)}</div>}
+  <div className={styles.footer}>{!initial&&appleAvailable&&<button type="button" className="button secondary" disabled={busy} onClick={()=>void readApple()}><HeartPulse weight="Outline" size={19}/>{t("Apple Health","Apple 健康")}</button>}<button type="button" className="button primary" disabled={!point||missingMirrorTime} onClick={insertManual}>{initial?t("Apply","应用"):t("Insert","插入")}</button></div>
+  {appleMoods.length>0&&<div className={styles.imports}>{appleMoods.map((m,i)=><button key={m.sampleId??i} type="button" className="button secondary" disabled={Boolean(m.sampleId&&importedIds.includes(m.sampleId))} data-no-translate onClick={()=>insertApple(m)}>{appleTitle(m)}<small>{m.sampleId&&importedIds.includes(m.sampleId)?t("Added","已加入"):m.time??t("Daily mood","全天心情")}</small></button>)}</div>}
   {!!records.length&&<div className={styles.imports}>{records.map(mood=><button key={mood.id} type="button" className="button secondary" data-no-translate onClick={()=>add({kind:"mood",label:mood.emotion?codeName(mood.emotion):t("Mood","情绪"),associations:"",score:mood.moodScore===null?null:mood.moodScore/2,referenceId:mood.id,source:"evaorbit_daily",...(typeof mood.energyLevel==="number"&&Number.isInteger(mood.energyLevel)&&mood.energyLevel>=1&&mood.energyLevel<=3?{energy:(mood.energyLevel-2) as JournalMoodEnergy}:{})})}>{mood.emotion?codeName(mood.emotion):t("Mood","情绪")}<small>{t("Daily entry","今日一句")}</small></button>)}</div>}
  </div>;
 }

@@ -106,3 +106,27 @@ test("primary online access requires its own opt-in and native access never enab
  delete process.env.EVAORBIT_LOCAL_ONLINE_ENABLED;assert(!isNativeIntegrationAccountAllowed("owner@example.invalid"));
  }finally{for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}}
 });
+
+test("journal-sized cached reads paint early, recover offline and do not recover authoritative denials", async()=>{
+  let release!: (response:Response)=>void, mode="slow";
+  const request:BusinessRequest=async(_path,init)=>{
+    if((init as RequestInit&{cacheOnly?:boolean})?.cacheOnly)return Response.json({version:1});
+    if(mode==="failed")throw new TypeError("Network failure");
+    if(mode==="signed-out")throw new Error("Session expired");
+    if(mode==="deleted")return Response.json({error:"Not found"},{status:404});
+    return new Promise(resolve=>{release=resolve;});
+  };
+  const missing:BusinessRequest=async()=>{throw new Error("No offline copy")};
+  const path="/api/journal?id=1", drafts:unknown[]=[];
+  let painted!:()=>void;
+  const early=new Promise<void>(resolve=>{painted=resolve;});
+  const current=readLocalBusiness(request,missing,true,path,{},(value)=>{drafts.push(value);painted();});
+  await early;assert.deepEqual(drafts,[{version:1}]);release(Response.json({version:2}));
+  assert.deepEqual(await(await current).json(),{version:2});
+  assert.deepEqual(await(await readLocalBusiness(request,missing,false,path)).json(),{version:1});
+  mode="failed";
+  assert.deepEqual(await(await readLocalBusiness(request,missing,true,path)).json(),{version:1});
+  mode="deleted";assert.equal((await readLocalBusiness(request,missing,true,path)).status,404);
+  mode="signed-out";
+  await assert.rejects(readLocalBusiness(request,missing,true,path,{},undefined,error=>!String(error).includes("Session expired")),/Session expired/);
+});

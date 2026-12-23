@@ -19,6 +19,7 @@ export const MOOD_ENERGY = [
  {level:2,en:"Full of energy",zh:"精力充沛"},
 ] as const;
 export type JournalMoodEnergy=typeof MOOD_ENERGY[number]["level"];
+export const UUID_PATTERN=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type JournalMoodKind="momentaryEmotion"|"dailyMood";
 export const MOOD_LABELS={
  amazed:"惊叹",amused:"愉快",angry:"生气",annoyed:"恼火",anxious:"焦虑",ashamed:"羞愧",brave:"勇敢",calm:"平静",confident:"自信",content:"满足",disappointed:"失望",discouraged:"沮丧",disgusted:"厌恶",drained:"精疲力尽",embarrassed:"尴尬",excited:"兴奋",frustrated:"挫败",grateful:"感激",guilty:"内疚",happy:"开心",hopeful:"充满希望",hopeless:"绝望",indifferent:"冷淡",irritated:"烦躁",jealous:"嫉妒",joyful:"喜悦",lonely:"孤独",overwhelmed:"不堪重负",passionate:"热情",peaceful:"安宁",proud:"自豪",relieved:"如释重负",sad:"伤心",satisfied:"满意",scared:"害怕",stressed:"压力大",surprised:"惊讶",worried:"担忧"

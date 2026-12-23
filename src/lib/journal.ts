@@ -1,15 +1,18 @@
 import {validMemoryDate,type DayPhoto} from "./day-memory.ts";
+import {compactJournalText,journalTimelineExcerpt} from "./journal-preview-text.ts";
 import {parseDayAsset} from "./day-r2-ref.ts";
-import {MOOD_VALENCE,MOOD_ENERGY,MOOD_LABELS,MOOD_ASSOCIATIONS,type JournalMoodEnergy,type JournalMoodKind,type MoodValenceCode,type MoodLabelCode,type MoodAssociationCode} from "./journal-mood.ts";
+import {MOOD_VALENCE,MOOD_ENERGY,MOOD_LABELS,MOOD_ASSOCIATIONS,UUID_PATTERN,type JournalMoodEnergy,type JournalMoodKind,type MoodValenceCode,type MoodLabelCode,type MoodAssociationCode} from "./journal-mood.ts";
 import {ValidationError} from "./validation.ts";
 import {dateInEvaOrbit,shiftDate,zonedDateTimeToUtc} from "./time.ts";
 import type {TimelineEvent} from "./types.ts";
+
+export const JOURNAL_WRITE_BYTE_LIMIT=4_000_000;
 
 export type JournalBlock =
  | {kind:"text";markdown:string}
  | {kind:"photo";photo:DayPhoto;caption?:string;previewAspect?:number}
  | {kind:"music";url:string;title:string;artist:string;artwork?:string}
- | {kind:"mood";label:string;associations:string;score:number|null;time?:string;referenceId?:number;energy?:JournalMoodEnergy;moodKind?:JournalMoodKind;valenceCode?:MoodValenceCode;labelCodes?:MoodLabelCode[];associationCodes?:MoodAssociationCode[];source?:"manual"|"apple_health"|"evaorbit_daily"}
+ | {kind:"mood";label:string;associations:string;score:number|null;time?:string;referenceId?:number;energy?:JournalMoodEnergy;moodKind?:JournalMoodKind;valenceCode?:MoodValenceCode;labelCodes?:MoodLabelCode[];associationCodes?:MoodAssociationCode[];source?:"manual"|"apple_health"|"evaorbit_daily";healthKitMirrorId?:string;healthKitSampleId?:string}
  | {kind:"workout";referenceId:number;title:string;detail:string}
  | {kind:"relation";referenceId:number;title:string;detail:string;personId?:number}
  | {kind:"location";title:string;detail:string};
@@ -40,7 +43,7 @@ export function parseJournalDraft(raw:unknown):JournalDraft{
  const date=row.date,endDate=row.endDate===date?null:(row.endDate??null) as string|null,time=(row.time??null) as string|null;
  const title=str(row.title??"",180).trim();
  if(!Array.isArray(row.blocks)||row.blocks.length>100)return fail("Too many journal blocks");
- const blocks:JournalBlock[]=[];let textLength=0,photos=0;
+ const blocks:JournalBlock[]=[];const mirrorIds=new Set<string>(),sampleIds=new Set<string>();let textLength=0,photos=0;
  for(const rawBlock of row.blocks){const b=obj(rawBlock);
   if(b.kind==="text"){const markdown=str(b.markdown,64_000);textLength+=markdown.length;if(markdown.trim())blocks.push({kind:"text",markdown});}
   else if(b.kind==="photo"){if(++photos>20)return fail("Too many journal photos");const photo=obj(b.photo);const image=str(photo.image,500_000,true);if(!parseDayAsset(image)&&!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(image))return fail("Invalid journal photo");const asset=photo.asset;if(asset!==undefined&&!parseDayAsset(asset))return fail("Invalid journal photo");if(photo.taken!==null&&!validMemoryDate(photo.taken))return fail("Invalid photo date");blocks.push({kind:"photo",photo:{image,taken:photo.taken as string|null,...(asset?{asset:String(asset)}:{})},...(b.caption?{caption:str(b.caption,500)}:{})});}
@@ -60,7 +63,20 @@ export function parseJournalDraft(raw:unknown):JournalDraft{
       return [...new Set(value)] as T[];
    };
    const labelCodes=codes(b.labelCodes,MOOD_LABELS),associationCodes=codes(b.associationCodes,MOOD_ASSOCIATIONS);
-   blocks.push({kind:"mood",label:str(b.label,120,true),associations:str(b.associations??"",200),score:b.score as number|null,...(b.time?{time:String(b.time)}:{}),...(b.referenceId?{referenceId:id(b.referenceId)}:{}),...(energy!==undefined?{energy:energy as JournalMoodEnergy}:{}),...(moodKind?{moodKind}:{}),...(valenceCode?{valenceCode:valenceCode as MoodValenceCode}:{}),...(source?{source}:{}),...(labelCodes?{labelCodes}:{}),...(associationCodes?{associationCodes}:{})});
+   let healthKitMirrorId:string|undefined,healthKitSampleId:string|undefined;
+   if(b.healthKitMirrorId!==undefined){
+     if(source!=="manual"||b.score===null||!moodKind||moodKind==="momentaryEmotion"&&!(b.time||time)||typeof b.healthKitMirrorId!=="string"||!UUID_PATTERN.test(b.healthKitMirrorId))return fail("Only timed moments or daily moods can be shared with Apple Health");
+     healthKitMirrorId=b.healthKitMirrorId.toLowerCase();
+     if(mirrorIds.has(healthKitMirrorId))return fail("Duplicate Journal mood mirror");
+     mirrorIds.add(healthKitMirrorId);
+   }
+   if(b.healthKitSampleId!==undefined){
+     if(source!=="apple_health"||typeof b.healthKitSampleId!=="string"||!UUID_PATTERN.test(b.healthKitSampleId))return fail("Invalid Apple Health mood reference");
+     healthKitSampleId=b.healthKitSampleId.toLowerCase();
+     if(sampleIds.has(healthKitSampleId))return fail("This Apple Health mood is already included");
+     sampleIds.add(healthKitSampleId);
+   }
+   blocks.push({kind:"mood",label:str(b.label,120,true),associations:str(b.associations??"",200),score:b.score as number|null,...(b.time?{time:String(b.time)}:{}),...(b.referenceId?{referenceId:id(b.referenceId)}:{}),...(energy!==undefined?{energy:energy as JournalMoodEnergy}:{}),...(moodKind?{moodKind}:{}),...(valenceCode?{valenceCode:valenceCode as MoodValenceCode}:{}),...(source?{source}:{}),...(healthKitMirrorId?{healthKitMirrorId}:{}),...(healthKitSampleId?{healthKitSampleId}:{}),...(labelCodes?{labelCodes}:{}),...(associationCodes?{associationCodes}:{})});
   }
   else if(b.kind==="workout"||b.kind==="relation"){const shared={referenceId:id(b.referenceId),title:str(b.title,300,true),detail:str(b.detail??"",500)};blocks.push(b.kind==="workout"?{kind:"workout",...shared}:{kind:"relation",...shared,...(b.personId?{personId:id(b.personId)}:{})});}
   else if(b.kind==="location"){blocks.push({kind:"location",title:str(b.title,300,true),detail:str(b.detail??"",500)});}
@@ -90,8 +106,17 @@ export function journalMarkdown(entry:JournalDraft){
 }
 export function buildJournalTimeline(entries:JournalEntry[],range:{from:string;to:string}):TimelineEvent[]{
  const first=dateInEvaOrbit(new Date(range.from)),last=dateInEvaOrbit(new Date(new Date(range.to).getTime()-1)),events:TimelineEvent[]=[];
- for(const entry of entries){const start=entry.date>first?entry.date:first,end=(entry.endDate??entry.date)<last?(entry.endDate??entry.date):last;
-  for(let day=start;day<=end;day=shiftDate(day,1)){const hasTime=day===entry.date&&!!entry.time;events.push({id:"journal:"+entry.id+":"+day,sourceType:"journal",sourceId:entry.id,eventType:"journal.written",title:entry.title||"Journal",detail:entry.endDate?entry.date+" – "+entry.endDate:"",occurredAt:zonedDateTimeToUtc(day,hasTime?entry.time!:"12:00"),hasExplicitTime:hasTime,endAt:null,href:"/journal/"+entry.id,relatedPeople:[],relatedPets:[],metadata:{timelineDate:day,journalStart:entry.date,journalEnd:entry.endDate,hasTitle:Boolean(entry.title)}});}
+ for(const entry of entries){
+  const start=entry.date>first?entry.date:first,end=(entry.endDate??entry.date)<last?(entry.endDate??entry.date):last;
+  if(start>end)continue;
+  const title=compactJournalText(entry.title,112);
+  let excerpt="",musicTitle="",photoCount=0;
+  for(const block of entry.blocks){
+   if(!title&&!excerpt&&block.kind==="text")excerpt=journalTimelineExcerpt(block.markdown);
+   if(!musicTitle&&block.kind==="music")musicTitle=compactJournalText(block.title,112);
+   if(block.kind==="photo")photoCount++;
+  }
+  for(let day=start;day<=end;day=shiftDate(day,1)){const hasTime=day===entry.date&&!!entry.time;events.push({id:"journal:"+entry.id+":"+day,sourceType:"journal",sourceId:entry.id,eventType:"journal.written",title:title||"Journal",detail:entry.endDate?entry.date+" – "+entry.endDate:"",occurredAt:zonedDateTimeToUtc(day,hasTime?entry.time!:"12:00"),hasExplicitTime:hasTime,endAt:null,href:"/journal/"+entry.id,relatedPeople:[],relatedPets:[],metadata:{timelineDate:day,journalStart:entry.date,journalEnd:entry.endDate,hasTitle:Boolean(title),...(excerpt?{journalExcerpt:excerpt}:{}),...(musicTitle?{journalMusicTitle:musicTitle}:{}),...(photoCount?{journalPhotoCount:photoCount}:{})}});}
  }
  return events;
 }

@@ -43,13 +43,18 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     private let hostConfiguration: HostConfiguration
     private static let workoutHeartRateMethod = "healthkit.workoutHeartRate"
-    static let nativeIntegrationMethods = supportedMethods.union([workoutHeartRateMethod, "healthkit.readJournalMood"]).filter { $0.hasPrefix("healthkit.") || $0.hasPrefix("eventkit.") || $0.hasPrefix("notification.") || $0 == "host.getInfo" || $0 == "host.notifyDataChanged" }
+    static let nativeIntegrationMethods: Set<String> = {
+        var methods = supportedMethods.union([workoutHeartRateMethod]).filter { $0.hasPrefix("healthkit.") || $0.hasPrefix("eventkit.") || $0.hasPrefix("notification.") || $0 == "host.getInfo" || $0 == "host.notifyDataChanged" }
+        if #available(iOS 18.0, *) { methods.formUnion(["healthkit.readJournalMood", "healthkit.syncJournalMood"]) }
+        return methods
+    }()
     static let trackerMethods: Set<String> = ["backup.exportLocalParts", "native.invoke", "native.api", "navigation.openNativeSettings", "business.request", "trackers.getSession", "trackers.signIn", "trackers.signOut", "trackers.readReplica", "trackers.commitReplica", "trackers.syncReplica", "trackers.readState", "trackers.commitState", "trackers.sync", "trackers.exportState", "trackers.readOnlySnapshot", "trackers.acceptanceStatus", "home.readOnlyResource", "food.readOnlySnapshot", "food.readOnlyResource", "cats.readOnlySnapshot", "settings.aiConfiguration", "settings.configuration", "workspaces.readOnlySnapshot", "media.readOnlySnapshot", "relations.readOnlySnapshot", "health.readOnlySnapshot", "subscriptions.readOnlySnapshot", "chronicle.readOnlySnapshot", "memo.readOnlySnapshot", "inbox.readOnlySnapshot"]
     static let localCoreMethods: Set<String> = ["location.current", "host.ping", "host.getInfo", "haptic.play", "appearance.setPreference", "navigation.openExternal", "healthkit.getStatus", "eventkit.getStatus", "notification.getStatus", "notification.openSettings"]
     private let trackerController: TrackerLocalController?
     private let aiRuntime: AIRuntime?
     private var aiBackgroundObserver: NSObjectProtocol?
     private let workoutHeartRateReader = WorkoutHeartRateReader()
+    private var journalMoodSyncRunning = false
     private let healthKitCoordinator: HealthKitCoordinator
     private let notificationManager: NotificationManager
     private let hapticFeedbackManager = HapticFeedbackManager()
@@ -479,13 +484,27 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                 case "native.invoke":
                     guard let account = parameters["accountId"] as? String, let target = parameters["method"] as? String,
                           Self.nativeIntegrationMethods.contains(target), let arguments = parameters["arguments"] as? [String: Any] else { throw TrackerLocalError.invalid }
+                    if target == "healthkit.syncJournalMood" {
+                        guard #available(iOS 18.0, *), arguments.isEmpty else { throw TrackerLocalError.invalid }
+                        if self.journalMoodSyncRunning { result = ["status": "running", "written": 0, "pending": 0]; break }
+                        self.journalMoodSyncRunning = true
+                        defer { self.journalMoodSyncRunning = false }
+                        let generation = try await controller.aiAccountGeneration(account)
+                        let authorization = try await controller.beginNativeOperation(accountId: account)
+                        defer { controller.endNativeOperation() }
+                        result = try await self.syncJournalMood(account: account, controller: controller, authorization: authorization) {
+                            try await controller.requireAIAccount(account, generation: generation)
+                            guard let page = webView?.url, self.hostConfiguration.allowsTrackerUI(page) else { throw TrackerLocalError.invalid }
+                        }
+                        break
+                    }
                     if target == "healthkit.readJournalMood" {
                           guard #available(iOS 18.0, *), Set(arguments.keys) == ["date"],
                                 let date = arguments["date"] as? String, date.count == 10 else { throw TrackerLocalError.invalid }
                           let generation = try await controller.aiAccountGeneration(account)
                           try await controller.beginNativeOperation(accountId: account)
                           defer { controller.endNativeOperation() }
-                          let details = try await JournalMoodReader().read(date: date)
+                          let details = try await JournalMoodHealthKit().read(date: date)
                           try await controller.requireAIAccount(account, generation: generation)
                           guard let activePage = webView?.url, self.hostConfiguration.allowsTrackerUI(activePage) else { throw TrackerLocalError.invalid }
                           result = details
@@ -524,6 +543,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                     return
                 case "native.api":
                     guard let account = parameters["accountId"] as? String, let path = parameters["path"] as? String, let verb = parameters["method"] as? String else { throw TrackerLocalError.invalid }
+                    guard path.split(separator: "?", maxSplits: 1).first != "/api/native/journal-mood" else { throw TrackerLocalError.invalid }
                     let authorization = try await controller.beginNativeOperation(accountId: account)
                     defer { controller.endNativeOperation() }
                     result = try await controller.businessRequest(accountId: account, path: path, method: verb, contentType: "application/json", bodyBase64: parameters["bodyBase64"] as? String, offline: false, nativeIntegration: true, authorization: authorization)
@@ -689,6 +709,62 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
                 replyHandler(failure(id: id, code: diagnostic.code, message: diagnostic.message), nil)
             }
         }
+    }
+
+    @available(iOS 18.0, *)
+    @MainActor private func syncJournalMood(account: String, controller: TrackerLocalController,
+        authorization: TrackerLocalController.NativeOperationAuthorization, requireCurrent: () async throws -> Void) async throws -> [String: Any] {
+        let service = JournalMoodHealthKit()
+        let healthStatus = healthKitCoordinator.status()
+        guard healthStatus.credentialConfigured, healthStatus.authorizationRequested, service.canWrite else {
+            return ["status": "needsAccess", "written": 0, "pending": 0]
+        }
+        // No health payload is accepted from JavaScript or returned to it. The native
+        // bridge reads the pending, opted-in operations through its account-bound transport.
+        func request(_ body: [String: Any]) async throws -> [String: Any] {
+            try await requireCurrent()
+            let data = try JSONSerialization.data(withJSONObject: body)
+            let response = try await controller.businessRequest(accountId: account, path: "/api/native/journal-mood",
+                method: "POST", contentType: "application/json", bodyBase64: data.base64EncodedString(),
+                offline: false, nativeIntegration: true, authorization: authorization)
+            guard let envelope = response as? [String: Any], let status = envelope["status"] as? Int else { throw TrackerLocalError.invalid }
+            if status == 401 { throw TrackerLocalError.sessionExpired }
+            guard status == 200, let result = envelope["body"] as? [String: Any] else {
+                throw TrackerLocalError.network("Could not reconcile Journal moods with Apple Health.")
+            }
+            return result
+        }
+
+        let claim = try await request(["action": "claim"])
+        guard let operations = claim["items"] as? [[String: Any]], operations.count <= 12,
+              let waiting = claim["waiting"] as? Int, waiting >= 0 else {
+            throw TrackerLocalError.invalid
+        }
+        var written = 0
+        var pending = waiting
+        for operation in operations {
+            try await requireCurrent()
+            guard let id = operation["id"] as? String, UUID(uuidString: id) != nil,
+                  let revision = operation["revision"] as? Int, revision > 0,
+                  let desired = operation["desired"], let token = operation["leaseToken"] as? String, UUID(uuidString: token) != nil,
+                  let expiry = operation["leaseExpiryMs"] as? Double else { throw TrackerLocalError.invalid }
+            // Do not begin a system write near lease expiry, e.g. after resume from sleep.
+            let mayWrite = expiry - Date().timeIntervalSince1970 * 1_000 > 30_000
+            let success: Bool
+            if mayWrite {
+                do {
+                    try await service.apply(owner: account, id: id, revision: revision, desired: desired)
+                    success = true
+                } catch {
+                    // The journal stays saved; the durable row is retried on a later sync.
+                    success = false
+                }
+            } else { success = false }
+            let acknowledged = try await request(["action": "ack", "id": id, "leaseToken": token, "success": success])
+            if success && acknowledged["acknowledged"] as? Bool == true { written += 1 }
+            else { pending += 1 }
+        }
+        return ["status": "checked", "written": written, "pending": pending]
     }
 
     private func replyOnMain(_ replyHandler: @escaping (Any?, String?) -> Void, value: [String: Any]) {

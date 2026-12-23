@@ -1,7 +1,7 @@
 import {observeCopyDownload} from "./offline-copy-warnings";
 import {notifySessionExpired} from "./session-events";
 import {allowsSettingsConfiguration} from "../lib/settings-configuration-request";
-import {allowsBusinessRequest} from "../lib/business-request-policy";
+import {allowsBusinessRequest,journalAuxiliaryRequest} from "../lib/business-request-policy";
 import {trackerReplicaState,requireReplicaMutations,validateReplicaHandshake} from "../lib/tracker-replica";
 import {allowsAiConfiguration} from "../lib/ai-configuration-request";
 import {workspaceKinds,validateWorkspaceSnapshot,type WorkspaceKind,type WorkspaceReadonlySnapshot} from "../lib/workspace-readonly";
@@ -579,6 +579,7 @@ async function workspaceSnapshot(account:LocalAccount,kind:WorkspaceKind,native:
 }
 
 // Interactive business writes only. No durable drafts, replay, or automatic retry.
+const journalCacheRevisions=new Map<string,number>();
 async function businessRequest(account:LocalAccount,path:string,native:boolean,init:RequestInit & { cacheOnly?: boolean }={}):Promise<Response>{
   const method=(init.method??"GET").toUpperCase();
   if(!allowsBusinessRequest(path,method))throw new Error("This request is not available in the local app.");
@@ -608,8 +609,11 @@ async function businessRequest(account:LocalAccount,path:string,native:boolean,i
   const current=async()=>{if(isPreviewAccount(account)||(await read<LocalAccount>("session","current"))?.accountId!==account.accountId)throw new Error("Account changed. Reopen the form.");};
   await current();
   const cacheKey=`business:${account.accountId}:${path}`;
+  const isJournal=path.split("?")[0]==="/api/journal",journalRevision=journalCacheRevisions.get(account.accountId)??0;
+  const journalReadCurrent=()=>!isJournal||(journalCacheRevisions.get(account.accountId)??0)===journalRevision;
   if(offline){
     const cached=await read<{status:number;body:unknown}>("states",cacheKey);await current();
+    if(!journalReadCurrent())throw new DOMException("Journal changed while loading","AbortError");
     if(!cached)throw new Error("This content has not been downloaded. Connect to load it.");
     return Response.json(cached.body,{status:cached.status});
   }
@@ -624,11 +628,14 @@ async function businessRequest(account:LocalAccount,path:string,native:boolean,i
   if(response.status===401)notifySessionExpired(account.accountId);
   if(method==="GET"&&response.ok){
     const value=await response.clone().json();await current();
+    if(!journalReadCurrent())throw new DOMException("Journal changed while loading","AbortError");
     if(new TextEncoder().encode(JSON.stringify(value)).length>8*1024*1024)throw new Error("Downloaded response exceeds the offline cache limit; previous data is preserved.");
     const db=await localDatabase();
-    await new Promise<void>((resolve,reject)=>{const tx=db.transaction(["states","session"],"readwrite"),store=tx.objectStore("states"),session=tx.objectStore("session").get("current");session.onsuccess=()=>{if(session.result?.accountId!==account.accountId){tx.abort();return;}store.put({status:response.status,body:value,savedAt:Date.now()},cacheKey);const entries:Array<{key:IDBValidKey;time:number}>=[],cursor=store.openCursor();cursor.onsuccess=()=>{const row=cursor.result;if(row){if(String(row.key).startsWith(`business:${account.accountId}:`))entries.push({key:row.key,time:row.value.savedAt??0});row.continue();}else entries.sort((a,b)=>b.time-a.time).slice(128).forEach(row=>store.delete(row.key));};};tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(new Error("Could not save downloaded data. Cloud data is preserved."));});
+    await new Promise<void>((resolve,reject)=>{const tx=db.transaction(["states","session"],"readwrite"),store=tx.objectStore("states"),session=tx.objectStore("session").get("current");session.onsuccess=()=>{if(session.result?.accountId!==account.accountId||!journalReadCurrent()){tx.abort();return;}store.put({status:response.status,body:value,savedAt:Date.now()},cacheKey);const entries:Array<{key:IDBValidKey;time:number}>=[],cursor=store.openCursor();cursor.onsuccess=()=>{const row=cursor.result;if(row){if(String(row.key).startsWith(`business:${account.accountId}:`))entries.push({key:row.key,time:row.value.savedAt??0});row.continue();}else entries.sort((a,b)=>b.time-a.time).slice(128).forEach(row=>store.delete(row.key));};};tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(new Error("Could not save downloaded data. Cloud data is preserved."));});
   }
-  if(method!=="GET"&&response.ok){
+  const documentDenied=isJournal&&method==="GET"&&[401,403,404].includes(response.status);
+  if(documentDenied||method!=="GET"&&response.ok&&!journalAuxiliaryRequest(path,method)){
+    if(isJournal)journalCacheRevisions.set(account.accountId,(journalCacheRevisions.get(account.accountId)??0)+1);
     const db=await localDatabase(),domain=path.split("/")[2].split("?")[0];
     const affected=domain==="food"||domain==="drinks"?["food","drinks","food-drink"]:domain==="projects"||domain==="project-items"?["projects","project-items"]:[domain];
     await new Promise<void>((resolve,reject)=>{const tx=db.transaction("states","readwrite"),cursor=tx.objectStore("states").openCursor();cursor.onsuccess=()=>{const row=cursor.result;if(row){if(affected.some(name=>new RegExp(`^business:${account.accountId}:/api/${name}(?:/|\\?|$)`).test(String(row.key))))row.delete();row.continue();}};tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(tx.error);}).catch(()=>{/* A cache failure must not turn an acknowledged write into a failed save. */});

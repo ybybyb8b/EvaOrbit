@@ -7,6 +7,8 @@ import { calendarColor, calendarColorInk, timelineCalendarColor } from "@/lib/ca
 import type { FoodLog, TimelineEvent } from "@/lib/types";
 import styles from "@/app/home-calendar-timeline.module.css";
 import { timelineOverlapGroups } from "@/lib/timeline-overlaps";
+import type { HomeLinkProps } from "./home-calendar-timeline";
+import type { ComponentType } from "react";
 
 export function shortDuration(ms: number) {
   if (ms < 60000) return "<1m";
@@ -39,11 +41,15 @@ function hasCalendarContext(item: TimelineEvent) {
   return item.sourceType === "calendar" || Boolean(item.association?.calendar || item.metadata.calendarMeal || item.metadata.calendarEvent);
 }
 
-function TimelineRecord({ item, expanded, onToggle, renderSummary, renderDetails, overlapDetails, standalone, displayedRange }: {
+function TimelineRecord({ item, expanded, onToggle, renderSummary, renderDetails, overlapDetails, standalone, displayedRange, JournalLink }: {
+  JournalLink?: ComponentType<HomeLinkProps>;
   item: TimelineEvent; expanded: boolean; standalone: boolean; displayedRange?: DisplayedRange; onToggle: (id: string, element: HTMLElement) => void;
   renderSummary: () => ReactNode; overlapDetails?: ReactNode; renderDetails: (item: TimelineEvent, showTitle: boolean, displayedRange?: DisplayedRange, overlapDetails?: ReactNode) => ReactNode;
 }) {
   const contentId = useId(), ref = useRef<HTMLDivElement>(null);
+  if (item.sourceType==="journal"&&JournalLink) return <div className={styles.listRecord} data-timeline-card={item.id} data-feature-surface={standalone?item.sourceType:undefined}>
+    <JournalLink href={item.href} className={`${styles.listEntry} ${styles.journalTimelineLink}`}>{renderSummary()}</JournalLink>
+  </div>;
   return <div ref={ref} className={styles.listRecord} data-timeline-card={item.id} data-feature-surface={standalone && !hasCalendarContext(item) ? item.sourceType : undefined} data-expanded={expanded || undefined}>
     <button type="button" className={styles.listEntry} aria-expanded={expanded} aria-controls={contentId} onClick={() => onToggle(item.id, ref.current!)}>{renderSummary()}</button>
     <div id={contentId} className={styles.inlineReveal} inert={!expanded} aria-hidden={!expanded} data-open={expanded}>
@@ -52,7 +58,8 @@ function TimelineRecord({ item, expanded, onToggle, renderSummary, renderDetails
   </div>;
 }
 
-export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry, renderDetails, spectrum = false }: {
+export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry, renderDetails, spectrum = false, JournalLink }: {
+  JournalLink?: ComponentType<HomeLinkProps>;
   date: string; events: TimelineEvent[]; english: boolean; timeLabel: (value: string) => string;
   spectrum?: boolean;
   renderEntry: (item: TimelineEvent, view: TimelineEntryView, displayedRange?: DisplayedRange) => ReactNode;
@@ -85,7 +92,7 @@ export function HomeDayTimeline({ date, events, english, timeLabel, renderEntry,
     retain();
     return () => { stop(); inputs.forEach(type => window.removeEventListener(type, stop)); };
   }, [expanded]);
-  const record = (item: TimelineEvent, untimed = false, displayedRange?: DisplayedRange, overlapDetails?: ReactNode) => <TimelineRecord key={item.id} item={item} standalone={untimed} displayedRange={displayedRange} expanded={expanded === item.id} onToggle={toggle} renderSummary={() => renderEntry(item, untimed ? "untimed" : "list", displayedRange)} renderDetails={renderDetails} overlapDetails={overlapDetails} />;
+  const record = (item: TimelineEvent, untimed = false, displayedRange?: DisplayedRange, overlapDetails?: ReactNode) => <TimelineRecord key={item.id} item={item} standalone={untimed} displayedRange={displayedRange} expanded={expanded === item.id} onToggle={toggle} renderSummary={() => renderEntry(item, untimed ? "untimed" : "list", displayedRange)} renderDetails={renderDetails} overlapDetails={overlapDetails} JournalLink={JournalLink} />;
   const dateOnlyCaption = english ? "Date only" : "仅日期";
   const visibleUntimed = showUntimed ? untimed : untimed.slice(0, 3);
   const isAllDay = (item: TimelineEvent) => item.sourceType === "calendar" && item.metadata.isAllDay === true;

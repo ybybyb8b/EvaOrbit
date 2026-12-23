@@ -3,7 +3,7 @@ import test from "node:test";
 import fs from "node:fs";
 import {generateUnifiedBackup,readUnifiedBackup,jsonBackupPart} from "./unified-backup.ts";
 import {encryptBackupStream,decryptBackupStream,iterableBackupStream} from "./backup-encryption.ts";
-import {BACKUP_TABLES,BACKUP_VERSION,BACKUP_SCHEMA_VERSION,emptyBackupResources} from "./data-backup.ts";
+import {BACKUP_TABLES,BACKUP_VERSION,BACKUP_SCHEMA_VERSION,emptyBackupResources,normalizeBackupRowForSqlite} from "./data-backup.ts";
 import {SUPPLEMENTAL_BACKUP_TABLES,assertBackupCoverage} from "./backup-policy.ts";
 import {generateBackupArchive} from "./backup-archive.ts";
 import {verifyBusinessArchive} from "./backup-archive-verify.ts";
@@ -30,6 +30,16 @@ test("all migration tables require a backup policy; new business tables fail clo
  for(const bucket of buckets)assert((BACKUP_STORAGE_BUCKETS as readonly string[]).includes(bucket),`Storage policy missing: ${bucket}`);
  const nativeRoot="ios/EvaOrbitHost/Sources";
  for(const filename of fs.readdirSync(nativeRoot).filter(name=>name==="TrackerLocalDatabase.swift"||name==="HealthLocalStore.swift"||name.startsWith("AIStore")&&name.endsWith(".swift"))){const source=fs.readFileSync(`${nativeRoot}/${filename}`,"utf8"),scope=filename.startsWith("AIStore")?"AIStore":filename.replace(".swift","");for(const match of source.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?([a-z_][a-z0-9_]*)/g))assert(Object.hasOwn(NATIVE_TABLE_POLICY[scope],match[1]),`Native backup policy missing: ${scope}.${match[1]}`);}
+});
+test("restored Journal content does not requeue Apple Health sharing",()=>{
+ const manual={kind:"mood",source:"manual",score:0.3,energy:0.2,healthKitMirrorId:account};
+ const imported={kind:"mood",source:"apple_health",score:0.2,healthKitSampleId:account};
+ const journal_payload={blocks:[{kind:"markdown",text:"Synthetic note"},manual,imported]};
+ for(const payload of [journal_payload,JSON.stringify(journal_payload)]){
+  const result=normalizeBackupRowForSqlite("daily_journal_entries",{journal_payload:payload});
+  assert.deepEqual(result.journal_payload,{blocks:[journal_payload.blocks[0],{kind:"mood",source:"manual",score:0.3,energy:0.2},imported]});
+ }
+ assert.equal(manual.healthKitMirrorId,account);
 });
 test("age encrypted unified backup authenticates all parts; wrong password, tampering and truncation reject",async()=>{
  const business=await archive();await verifyBusinessArchive(stream(business));

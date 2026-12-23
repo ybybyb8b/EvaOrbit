@@ -108,9 +108,12 @@
 .entryCopy > small { color:var(--text-secondary); font-size:12px; line-height:1.5; white-space:normal; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 .listSource { color:var(--text-secondary); font-size:11px; line-height:16px; }
 .boundaryDay { grid-column:1/-1; padding-right:calc(var(--dot-width) + var(--row-gap)); text-align:right; color:var(--text-secondary); font-size:10px; line-height:14px; }
-.vintageCopy { grid-template-columns:minmax(0,1fr) auto; gap:2px 8px; }
-.vintageCopy > strong:nth-last-child(2) { grid-column:1/-1; }
-.vintageCopy .listSource { grid-column:1/-1; overflow-wrap:anywhere; }
+.vintageCopy { gap:2px 8px; }
+.entryCopy[data-with-metric] { grid-template-columns:minmax(0,1fr) auto; align-items:baseline; column-gap:8px; }
+.entryCopy .listSource { grid-column:1/-1; overflow-wrap:anywhere; }
+.entryCopy[data-journal-preview] > strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.journalTimelineLink { text-decoration:none; }
+:global(html[data-design-theme="spectrum"]) .listEntry.journalTimelineLink::after { display:none; }
 .metric { color:color-mix(in srgb,var(--event-color,var(--accent-primary)) 40%,var(--text-primary)); font:500 13px/22px var(--font-ui); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .listEntry:focus-visible,.untimedToggle:focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
 @media(hover:hover) and (pointer:fine) { .listEntry:hover { color:var(--accent-primary); } }
@@ -226,10 +229,7 @@
 :global(html[data-design-theme="spectrum"]) .listDetails > p:last-child,
 .detailWithAction > div > p:last-child,
 .detailWithAction .relatedRecords p:last-child {margin-block-end:0;}
-:global(html[data-design-theme="spectrum"]) .entryCopy {gap:3px;}
-:global(html[data-design-theme="spectrum"]) .entryCopy[data-inline-duration] {grid-template-columns:minmax(0,max-content) max-content;align-items:baseline;column-gap:8px;}
-:global(html[data-design-theme="spectrum"]) .entryCopy[data-inline-duration] > .listSource {grid-column:1 / -1;}
-:global(html[data-design-theme="spectrum"]) .entryCopy[data-inline-duration] > small {white-space:nowrap;}
+.spectrumCopy {row-gap:3px;}
 :global(html[data-design-theme="spectrum"]) .gapNote {background:transparent;}
 
 :global(html[data-design-theme="spectrum"]) .listEntry::after {

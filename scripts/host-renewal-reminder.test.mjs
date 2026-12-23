@@ -20,6 +20,16 @@ test("Host renewal is six days after successful installation and retry keeps the
   assert.throws(()=>hostRenewalSchedule("invalid"));
 });
 
+test("A reused Personal Team profile does not renew seven days",()=>{
+  const schedule=hostRenewalSchedule("2026-12-22T15:15:00Z","2026-12-25T05:17:02Z");
+  assert.equal(schedule.verifiedExpiresAt,"2026-12-25T05:17:02.000Z");
+  assert.equal(schedule.remindAt,"2026-12-24T05:17:00.000Z");
+  assert.equal(schedule.estimatedExpiresAt,undefined);
+  assert.deepEqual(hostRenewalSchedule(schedule.installedAt,schedule.verifiedExpiresAt),schedule);
+  assert.throws(()=>hostRenewalSchedule("2026-12-22T15:15:00Z","2026-12-22T15:14:59Z"),/Invalid verified/);
+  assert.throws(()=>hostRenewalSchedule("2026-12-22T15:15:00Z","2027-12-22T15:15:00Z"),/Invalid verified/);
+});
+
 test("Host renewal updates one task and projection atomically, preserves Apple ownership and isolates accounts",{skip:process.env.EVENTKIT_PGLITE_PATH?false:"Set EVENTKIT_PGLITE_PATH for isolated SQL validation"},async()=>{
   const {PGlite}=await import(pathToFileURL(process.env.EVENTKIT_PGLITE_PATH).href),db=new PGlite();
   try{

@@ -9,12 +9,23 @@ const receiptPath = path.join(root, "tmp", "ios-host-installation.json");
 const title = "重新签名安装 EO Host";
 const markerTag = "Host 续签";
 
-export function hostRenewalSchedule(installedAt) {
+export function hostRenewalSchedule(installedAt, actualExpiresAt) {
   const installed = new Date(installedAt);
   if (!Number.isFinite(installed.getTime())) throw new Error("Invalid installation time");
-  const remindAt = new Date(installed.getTime() + 6 * 86_400_000);
-  remindAt.setUTCSeconds(0, 0);
-  return { installedAt: installed.toISOString(), remindAt: remindAt.toISOString(), estimatedExpiresAt: new Date(installed.getTime() + 7 * 86_400_000).toISOString(), ...zonedDateParts(remindAt, "Asia/Shanghai") };
+  // Legacy pure helper compatibility for existing callers/tests. The CLI
+  // requires a verified expiration and never writes an estimated reminder.
+  if (actualExpiresAt === undefined) {
+    const remindAt = new Date(installed.getTime() + 6 * 86_400_000);
+    remindAt.setUTCSeconds(0, 0);
+    return {installedAt:installed.toISOString(),remindAt:remindAt.toISOString(),estimatedExpiresAt:new Date(installed.getTime()+7*86_400_000).toISOString(),...zonedDateParts(remindAt,"Asia/Shanghai")};
+  }
+  const expires = new Date(actualExpiresAt);
+  if (typeof actualExpiresAt !== "string" || !Number.isFinite(expires.getTime()) || expires <= installed || expires.getTime()-installed.getTime() > 7*86_400_000+60_000) {
+    throw new Error("Invalid verified Personal Team profile expiration");
+  }
+  const remindAt = new Date(Math.max(installed.getTime(), expires.getTime()-86_400_000));
+  remindAt.setUTCSeconds(0,0);
+  return {installedAt:installed.toISOString(),remindAt:remindAt.toISOString(),verifiedExpiresAt:expires.toISOString(),...zonedDateParts(remindAt,"Asia/Shanghai")};
 }
 
 export async function updateHostRenewalReminder(sql, schedule, ownerEmail) {
@@ -28,7 +39,7 @@ export async function updateHostRenewalReminder(sql, schedule, ownerEmail) {
     await tx`select pg_advisory_xact_lock(hashtext(${`${userId}:eo-host-renewal`}))`;
     const existing = await tx`select id from public.tasks where user_id=${userId} and title=${title} and ${markerTag}=any(tags)`;
     if (existing.length > 1) throw new Error("Multiple Host renewal tasks found; refusing to overwrite them");
-    const notes = `最近安装成功：${schedule.installedAt}\n提醒：${schedule.remindAt}\n预计签名到期：${schedule.estimatedExpiresAt}（安装后 7 天估算，实际以描述文件为准）。\n连接 iPhone 到 Windows 后，使用原 WSL 安装命令重新签名安装；原生代码未变时可沿用可信 IPA。`;
+    const notes = `最近安装成功：${schedule.installedAt}\n提醒：${schedule.remindAt}\n预计签名到期：${schedule.verifiedExpiresAt ?? schedule.estimatedExpiresAt}（${schedule.verifiedExpiresAt?"已验证安装包实际到期":"历史估算"}）。\n连接 iPhone 到 Windows 后，使用原 WSL 安装命令重新签名安装；原生代码未变时可沿用可信 IPA。`;
     const task = existing[0]
       ? (await tx`update public.tasks set notes=${notes},completed=false,completed_at=null,due_date=${schedule.date},due_time=${schedule.time} where user_id=${userId} and id=${existing[0].id} returning id`)[0]
       : (await tx`insert into public.tasks(user_id,title,notes,due_date,due_time,priority,tags) values(${userId},${title},${notes},${schedule.date},${schedule.time},'medium',${['EvaOrbit', markerTag]}) returning id`)[0];
@@ -53,7 +64,10 @@ export async function updateHostRenewalReminder(sql, schedule, ownerEmail) {
 async function main() {
   try { process.loadEnvFile(path.join(root, ".env.local")); } catch (error) { if (error.code !== "ENOENT") throw error; }
   const retry = process.argv.includes("--retry");
-  const schedule = hostRenewalSchedule(retry ? JSON.parse(fs.readFileSync(receiptPath, "utf8")).installedAt : process.argv[2]);
+  const existingReceipt = retry ? JSON.parse(fs.readFileSync(receiptPath, "utf8")) : null;
+  const expiry = retry ? existingReceipt?.verifiedExpiresAt : process.argv[3];
+  if (!expiry) throw new Error("Verified installed profile expiration is required; existing renewal reminder is unchanged");
+  const schedule = hostRenewalSchedule(retry ? existingReceipt.installedAt : process.argv[2], expiry);
   if (!retry) {
     fs.mkdirSync(path.dirname(receiptPath), { recursive: true });
     fs.writeFileSync(`${receiptPath}.tmp`, JSON.stringify(schedule, null, 2));

@@ -11,6 +11,7 @@ import {dateInEvaOrbit} from "@/lib/time";
 import {isPreviewAccount,type LocalAccount,type TrackerPlatform} from "./platform";
 import {requestFailure} from "@/lib/request-diagnostics";
 import {responseError} from "@/lib/response-error";
+import {journalAuxiliaryRequest} from "@/lib/business-request-policy";
 import {syncModules} from "@/lib/sync-modules";
 
 export const onlineBusinessChanged = "eo:online-business-changed";
@@ -27,6 +28,13 @@ function offlineCopy(platform:TrackerPlatform,account:LocalAccount,resource:stri
       if(!navigator.onLine)throw new Error("Offline");
       const response=await platform.businessRequest(account,"/api/important-dates",{cache:"no-store"});
       if(!response.ok)throw new Error("Could not refresh important dates");
+    }};
+    case "journal":return {key:resource,refresh:async()=>{
+      const [list,home]=await Promise.all([
+        platform.businessRequest(account,"/api/journal?sort=desc&search=",{cache:"no-store"}),
+        platform.homeResource(account,"day",dateInEvaOrbit(),true),
+      ]);
+      if(!list.ok||!home)throw new Error("Could not refresh journal copies");
     }};
     case "trackers":return {key:resource,refresh:async()=>{}};
     case "food":return {key:resource,refresh:()=>platform.foodSnapshot(account,true)};
@@ -55,8 +63,8 @@ export function OnlineBusinessProvider({account,platform,children}:{account:Loca
       if(!alive)throw new Error("Account changed. Reopen the form.");
       const response=await platform.businessRequest(account,path,init);
       if(!alive)throw new Error("Account changed. Check the cloud before submitting again.");
-      if(response.ok&&(init?.method??"GET").toUpperCase()!=="GET"&&!((path.startsWith("/api/journal?")||path.includes("/memories?"))&&(path.includes("photo=1")||path.includes("music=1")))){
-        const domain=path.split("/")[2];
+      if(response.ok&&(init?.method??"GET").toUpperCase()!=="GET"&&!journalAuxiliaryRequest(path,(init?.method??"GET").toUpperCase())&&!(path.includes("/memories?")&&path.includes("photo=1"))){
+        const domain=path.split("/")[2].split("?")[0];
         clearClientJsonCache();
         const resource=domain==="food"||domain==="drinks"?"food":domain==="project-items"?"projects":domain==="nutrition"||domain==="preferences"?"health":domain;
         const copy=offlineCopy(platform,account,resource);
