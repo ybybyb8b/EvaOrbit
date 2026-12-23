@@ -35,7 +35,7 @@ index d009ad3..8139b41 100644
          if let existing {
              appID = existing
          } else {
-@@ -98,35 +102,16 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+@@ -98,35 +102,23 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
              uniquingKeysWith: { $1 }
          )
  
@@ -70,7 +70,14 @@ index d009ad3..8139b41 100644
 +        try Task.checkCancellation()
 +        if existing != nil {
 +            guard wantedCapabilities.allSatisfy({ typ, settings in
-+                existingCapabilities[typ] != nil && (existingCapabilities[typ]?.attributes?.settings ?? []) == settings
++                // HealthKit has no requested options. Apple may omit its metadata
++                // or include defaults. Require the actual grants in validatedProfile.
++                if typ.value1 == .healthkit, settings.isEmpty,
++                   newBundleID.hasSuffix(".com.evaorbit.nativehost.trackerspoc"),
++                   ProcessInfo.processInfo.environment["XTL_EVAORBIT_EXPECTED_BUNDLE_ID"] == newBundleID {
++                    return true
++                }
++                return existingCapabilities[typ] != nil && (existingCapabilities[typ]?.attributes?.settings ?? []) == settings
 +            }) else {
 +                throw Error.existingAppCapabilitiesRequireManualReview
              }
@@ -80,7 +87,7 @@ index d009ad3..8139b41 100644
          }
          for (typ, settings) in wantedCapabilities {
              guard existingCapabilities[typ] == nil else { continue }
-@@ -233,7 +218,8 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+@@ -233,7 +225,8 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
          let mobileprovision = try await DeveloperServicesFetchProfileOperation(
              context: self.context,
              bundleID: newBundleID,
