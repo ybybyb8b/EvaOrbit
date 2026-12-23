@@ -1,3 +1,95 @@
+diff --git a/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift b/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift
+index d009ad3..8139b41 100644
+--- a/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift	
++++ b/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift	
+@@ -16,6 +16,7 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+ 
+     public enum Error: LocalizedError, CustomStringConvertible {
+         case invalidApp(URL)
++        case existingAppCapabilitiesRequireManualReview
+         case tooManyAppGroups(bundleID: String, groups: [DeveloperServicesAppGroup.GroupID])
+ 
+         public var errorDescription: String? {
+@@ -26,6 +27,8 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+             switch self {
+             case .invalidApp(let url):
+                 "Invalid app: \(url.path)"
++            case .existingAppCapabilitiesRequireManualReview:
++                "Apple's existing App ID does not have the requested capabilities. Renewal did not modify any capability."
+             case .tooManyAppGroups(let bundleID, let groups):
+                 """
+                 App '\(bundleID)' requests multiple app groups: \(groups.map(\.rawValue).joined(separator: ", ")), \
+@@ -54,13 +57,14 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+ 
+         let existing = try await context.developerAPIClient
+             .bundleIdsGetCollection(query: .init(
+-                filter_lbrack_identifier_rbrack_: [bundleID]
++                filter_lbrack_identifier_rbrack_: [newBundleID]
+             ))
+             .ok.body.json.data
+             // filter[identifier] is a prefix filter so we need to manually upgrade to equality
+             .first(where: { $0.attributes?.identifier == newBundleID })
+ 
+         let appID: Components.Schemas.BundleId
++        try Task.checkCancellation()
+         if let existing {
+             appID = existing
+         } else {
+@@ -98,35 +102,16 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+             uniquingKeysWith: { $1 }
+         )
+ 
+-        for (typ, cap) in existingCapabilities {
+-            if let wantedSettings = wantedCapabilities[typ] {
+-                if wantedSettings != (cap.attributes?.settings ?? []) {
+-                    _ = try await context.developerAPIClient.bundleIdCapabilitiesUpdateInstance(
+-                        path: .init(id: cap.id),
+-                        body: .json(
+-                            .init(
+-                                data: .init(
+-                                    _type: .bundleIdCapabilities,
+-                                    id: cap.id,
+-                                    attributes: .init(
+-                                        capabilityType: typ,
+-                                        settings: wantedSettings
+-                                    )
+-                                )
+-                            )
+-                        )
+-                    )
+-                    .ok
+-                }
+-            } else {
+-                // DeveloperServices doesn't allow deleting these capabilities
+-                let requiredCapabilities: Set<Components.Schemas.CapabilityType.Value1Payload> = [.inAppPurchase]
+-                if let capType = cap.attributes?.capabilityType?.value1, !requiredCapabilities.contains(capType) {
+-                    _ = try await context.developerAPIClient
+-                        .bundleIdCapabilitiesDeleteInstance(path: .init(id: cap.id))
+-                        .noContent
+-                }
++        try Task.checkCancellation()
++        if existing != nil {
++            guard wantedCapabilities.allSatisfy({ typ, settings in
++                existingCapabilities[typ] != nil && (existingCapabilities[typ]?.attributes?.settings ?? []) == settings
++            }) else {
++                throw Error.existingAppCapabilitiesRequireManualReview
+             }
++            // Provisioning should not delete or update a working App ID's
++            // capabilities. Profile validation below checks the issued grants.
++            return appID
+         }
+         for (typ, settings) in wantedCapabilities {
+             guard existingCapabilities[typ] == nil else { continue }
+@@ -233,7 +218,8 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+         let mobileprovision = try await DeveloperServicesFetchProfileOperation(
+             context: self.context,
+             bundleID: newBundleID,
+-            signingInfo: signingInfo
++            signingInfo: signingInfo,
++            requiredEntitlements: entitlements
+         ).perform()
+ 
+         return ProvisioningInfo(
 diff --git a/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift b/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift
 index 610bf81..3039a69 100644
 --- a/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift	
@@ -15,8 +107,407 @@ index 610bf81..3039a69 100644
  extension HomeKitEntitlement: EntitlementWithCapability {
      var capability: DeveloperServicesCapability {
          DeveloperServicesCapability(.homekit, isFree: true)
+diff --git a/Sources/XKit/DeveloperServices/Certificates/DeveloperServicesFetchCertificateOperation.swift b/Sources/XKit/DeveloperServices/Certificates/DeveloperServicesFetchCertificateOperation.swift
+index 2ca1787..3dc500d 100644
+--- a/Sources/XKit/DeveloperServices/Certificates/DeveloperServicesFetchCertificateOperation.swift
++++ b/Sources/XKit/DeveloperServices/Certificates/DeveloperServicesFetchCertificateOperation.swift
+@@ -17,6 +17,7 @@ public struct DeveloperServicesFetchCertificateOperation: DeveloperServicesOpera
+     public enum Error: LocalizedError {
+         case csrFailed
+         case userCancelled
++        case existingCertificateRequiresManualReview
+ 
+         public var errorDescription: String? {
+             switch self {
+@@ -28,6 +29,8 @@ public struct DeveloperServicesFetchCertificateOperation: DeveloperServicesOpera
+                 return NSLocalizedString(
+                     "fetch_certificate_operation.error.user_cancelled", value: "The operation was cancelled", comment: ""
+                 )
++            case .existingCertificateRequiresManualReview:
++                return "Apple lists an existing usable or unclassified certificate without the matching local signing key. No certificate was revoked; review the account's signing identities first."
+             }
+         }
+     }
+@@ -68,54 +71,32 @@ public struct DeveloperServicesFetchCertificateOperation: DeveloperServicesOpera
+         return SigningInfo(privateKey: privateKey, certificate: certificate)
+     }
+ 
+-    private func replaceCertificates(
+-        _ certificates: [DeveloperServicesCertificate],
+-        requireConfirmation: Bool
+-    ) async throws -> SigningInfo {
+-        if try await context.auth.team()?.isFree == true {
+-            if !certificates.isEmpty, requireConfirmation {
+-                guard await confirmRevocation(certificates)
+-                    else { throw CancellationError() }
+-            }
+-            try await withThrowingTaskGroup(of: Void.self) { group in
+-                for certificate in certificates {
+-                    group.addTask {
+-                        _ = try await context.developerAPIClient
+-                            .certificatesDeleteInstance(path: .init(id: certificate.id))
+-                            .noContent
+-                    }
+-                }
+-                try await group.waitForAll()
+-            }
+-        }
+-        let signingInfo = try await createCertificate()
+-        signingInfoManager[self.context.auth.identityID] = signingInfo
+-        return signingInfo
+-    }
+-
+     public func perform() async throws -> SigningInfo {
+-        let certificates = try await context.developerAPIClient.certificatesGetCollection().ok.body.json.data
+-
+-        guard let signingInfo = signingInfoManager[self.context.auth.identityID] else {
+-            return try await self.replaceCertificates(certificates, requireConfirmation: true)
++        let certificates = try await DeveloperAPIPages(\.links.next) {
++            try await context.developerAPIClient.certificatesGetCollection().ok.body.json
+         }
+-
+-        guard let certificate = certificates.first(where: {
+-            $0.attributes?.serialNumber.map(signingInfo.certificate.hasSerialNumber) == true
+-        }) else {
+-            // we need to revoke existing certs, otherwise it doesn't always let us make a new one
+-            return try await self.replaceCertificates(certificates, requireConfirmation: true)
++        .map(\.data)
++        .reduce(into: [], +=)
++        try Task.checkCancellation()
++
++        let now = Date()
++        // Decode errors must not be mistaken for an absent key.
++        if let signingInfo = try signingInfoManager.info(forIdentityID: context.auth.identityID),
++           certificates.contains(where: {
++               $0.attributes?.serialNumber.map(signingInfo.certificate.hasSerialNumber) == true
++                   && ($0.attributes?.expirationDate ?? .distantPast) > now
++           }) {
++            return signingInfo
+         }
+ 
+-        if let date = certificate.attributes?.expirationDate, date > Date() {
+-            return signingInfo
+-        } else {
+-            // we have a certificate for this machine but it's not usable
+-            return try await self.replaceCertificates(
+-                [certificate],
+-                requireConfirmation: false
+-            )
++        guard !certificates.contains(where: { ($0.attributes?.expirationDate ?? .distantFuture) > now }) else {
++            throw Error.existingCertificateRequiresManualReview
+         }
++        // Initial issuance only. Apple's quota or account errors stop here;
++        // never delete a certificate (including an expired one) to make room.
++        let signingInfo = try await createCertificate()
++        try signingInfoManager.setInfo(signingInfo, forIdentityID: context.auth.identityID)
++        return signingInfo
+     }
+ 
+ }
+diff --git a/Sources/XKit/DeveloperServices/DeveloperServicesProvisioningOperation.swift b/Sources/XKit/DeveloperServices/DeveloperServicesProvisioningOperation.swift
+index 6d1d85e..c0a38c4 100644
+--- a/Sources/XKit/DeveloperServices/DeveloperServicesProvisioningOperation.swift
++++ b/Sources/XKit/DeveloperServices/DeveloperServicesProvisioningOperation.swift
+@@ -37,7 +37,22 @@ public struct DeveloperServicesProvisioningOperation: DeveloperServicesOperation
+         self.progress = progress
+     }
+ 
++    public enum Error: LocalizedError {
++        case unexpectedAppIdentity
++        public var errorDescription: String? {
++            "The selected signing identity does not match the existing EvaOrbit installation. No device, certificate, or App ID was modified."
++        }
++    }
++
+     public func perform() async throws -> Response {
++        if let expected = ProcessInfo.processInfo.environment["XTL_EVAORBIT_EXPECTED_BUNDLE_ID"] {
++            let data = try Data(contentsOf: app.appendingPathComponent("Info.plist"))
++            guard let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
++                  let original = plist["CFBundleIdentifier"] as? String,
++                  !expected.isEmpty,
++                  ProvisioningIdentifiers.identifier(fromSanitized: ProvisioningIdentifiers.sanitize(identifier: original), context: context) == expected
++            else { throw Error.unexpectedAppIdentity }
++        }
+         progress(0/3)
+         try await DeveloperServicesAddDeviceOperation(context: context).perform()
+ 
+diff --git a/Sources/XKit/DeveloperServices/Devices/DeveloperServicesAddDeviceOperation.swift b/Sources/XKit/DeveloperServices/Devices/DeveloperServicesAddDeviceOperation.swift
+index 1e2de2a..a348674 100644
+--- a/Sources/XKit/DeveloperServices/Devices/DeveloperServicesAddDeviceOperation.swift
++++ b/Sources/XKit/DeveloperServices/Devices/DeveloperServicesAddDeviceOperation.swift
+@@ -2,15 +2,47 @@ import Foundation
+ import DeveloperAPI
+ 
+ public struct DeveloperServicesAddDeviceOperation: DeveloperServicesOperation {
++    public enum Error: LocalizedError {
++        case inactiveOrAmbiguousDevice
++        case registrationNotConfirmed
++
++        public var errorDescription: String? {
++            switch self {
++            case .inactiveOrAmbiguousDevice:
++                "The connected device has an inactive or ambiguous Apple Developer registration. No registration was changed."
++            case .registrationNotConfirmed:
++                "Apple reported a registration conflict, but the connected device did not appear as enabled. No registration was retried."
++            }
++        }
++    }
++
+     public let context: SigningContext
+     public init(context: SigningContext) {
+         self.context = context
+     }
+ 
++    private func isRegistered(_ targetDevice: SigningContext.TargetDevice) async throws -> Bool {
++        let matches = try await DeveloperAPIPages(\.links.next) {
++            try await context.developerAPIClient.devicesGetCollection(
++                query: .init(filter_lbrack_udid_rbrack_: [targetDevice.udid])
++            ).ok.body.json
++        }
++        .map(\.data)
++        .reduce(into: [], +=)
++        .filter { $0.attributes?.udid?.caseInsensitiveCompare(targetDevice.udid) == .orderedSame }
++        try Task.checkCancellation()
++        guard !matches.isEmpty else { return false }
++        guard matches.count == 1, matches.first?.attributes?.status?.value1 == .enabled else {
++            throw Error.inactiveOrAmbiguousDevice
++        }
++        return true
++    }
++
+     public func perform() async throws {
+         guard let targetDevice = context.targetDevice else { return }
++        if try await isRegistered(targetDevice) { return }
+ 
+-        // try to register the device
++        // Only a successful, exact lookup with no match permits a single create.
+         let response = try await context.developerAPIClient.devicesCreateInstance(
+             body: .json(.init(data: .init(
+                 _type: .devices,
+@@ -22,14 +54,12 @@ public struct DeveloperServicesAddDeviceOperation: DeveloperServicesOperation {
+             )))
+         )
+ 
+-        // we get a 409 CONFLICT if the device was already registered.
+-        // handle this by returning gracefully.
+         if (try? response.conflict) != nil {
++            // A racing registration may have succeeded. Do not treat any other
++            // conflicts as success or resend the creation request.
++            guard try await isRegistered(targetDevice) else { throw Error.registrationNotConfirmed }
+             return
+         }
+-
+-        // otherwise, we should get a 201 CREATED to indicate that the device
+-        // was added. any other case is unexpected, and this will throw.
+         _ = try response.created
+     }
+ 
+diff --git a/Sources/XKit/DeveloperServices/Profiles/DeveloperServicesFetchProfileOperation.swift b/Sources/XKit/DeveloperServices/Profiles/DeveloperServicesFetchProfileOperation.swift
+index d1a8ebd..1938674 100644
+--- a/Sources/XKit/DeveloperServices/Profiles/DeveloperServicesFetchProfileOperation.swift
++++ b/Sources/XKit/DeveloperServices/Profiles/DeveloperServicesFetchProfileOperation.swift
+@@ -12,19 +12,72 @@ import DeveloperAPI
+ 
+ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation {
+ 
+-    public enum Errors: Error {
++    public enum Errors: LocalizedError {
+         case bundleIDNotFound
+         case tooManyMatchingBundleIDs
+         case invalidProfileData
++        case noUsableCertificateOrDevice
++        case renewalRejected
++
++        public var errorDescription: String? {
++            switch self {
++            case .bundleIDNotFound: "The required App ID is not present in Apple Developer Services."
++            case .tooManyMatchingBundleIDs: "More than one matching Apple App ID was returned."
++            case .invalidProfileData: "Apple did not return a usable profile matching this app, device, certificate and entitlements."
++            case .noUsableCertificateOrDevice: "A matching active Apple certificate and enabled device are required. No profile was changed."
++            case .renewalRejected: "Apple did not issue a replacement profile alongside the existing one. No profile was deleted; review Apple provisioning before retrying."
++            }
++        }
+     }
+ 
+     public let context: SigningContext
+     public let bundleID: String
+     public let signingInfo: SigningInfo
+-    public init(context: SigningContext, bundleID: String, signingInfo: SigningInfo) {
++    private let requiredEntitlements: Entitlements?
++    public init(
++        context: SigningContext,
++        bundleID: String,
++        signingInfo: SigningInfo,
++        requiredEntitlements: Entitlements? = nil
++    ) {
+         self.context = context
+         self.bundleID = bundleID
+         self.signingInfo = signingInfo
++        self.requiredEntitlements = requiredEntitlements
++    }
++
++    private func validatedProfile(
++        _ encoded: String?,
++        teamID: String,
++        certificateData: Data,
++        requiredDevices: Set<String>,
++        requiredBooleanEntitlements: [String],
++        now: Date,
++        minimumRemaining: TimeInterval
++    ) throws -> Mobileprovision {
++        guard let encoded, let data = Data(base64Encoded: encoded) else { throw Errors.invalidProfileData }
++        let profile = try Mobileprovision(data: data)
++        let digest = try profile.digest()
++        let entitlements = try Self.entitlementDictionary(digest.entitlements)
++        guard digest.creationDate <= now.addingTimeInterval(300),
++              digest.expirationDate > max(digest.creationDate, now.addingTimeInterval(minimumRemaining)),
++              digest.teamIdentifiers.contains(where: { $0.rawValue == teamID }),
++              entitlements["application-identifier"] as? String == "\(teamID).\(bundleID)",
++              entitlements["com.apple.developer.team-identifier"] as? String == teamID,
++              entitlements["get-task-allow"] as? Bool == true,
++              requiredBooleanEntitlements.allSatisfy({ entitlements[$0] as? Bool == true }),
++              requiredDevices.isSubset(of: Set(digest.devices.map { $0.uppercased() })),
++              digest.certificates.contains(where: { (try? $0.data()) == certificateData })
++        else { throw Errors.invalidProfileData }
++        return profile
++    }
++
++    private static func entitlementDictionary(_ entitlements: Entitlements) throws -> [String: Any] {
++        let data = try PropertyListEncoder().encode(entitlements)
++        guard let dictionary = try PropertyListSerialization.propertyList(
++            from: data, format: nil
++        ) as? [String: Any] else { throw Errors.invalidProfileData }
++        return dictionary
+     }
+ 
+     public func perform() async throws -> Mobileprovision {
+@@ -64,31 +117,73 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
+         .map(\.data)
+         .reduce(into: [], +=)
+         .filter {
+-            $0.attributes?.status?.value1 != .disabled
++            $0.attributes?.status?.value1 == .enabled
+             && $0.attributes?.deviceClass?.value1?.supportsIOSApps == true
+         }
+ 
+-        try Task.checkCancellation()
+-
+-        let profileName = "XTL profile \(bundleID.id)"
+-
+-        let profiles = bundleID.relationships?.profiles?.data ?? []
+-        if !profiles.isEmpty {
+-            // we can't create multiple profiles with the same name, so
+-            // if there's already one delete it first
+-            let matchingProfiles = try await context.developerAPIClient.profilesGetCollection(query: .init(
+-                filter_lbrack_name_rbrack_: [profileName],
+-                filter_lbrack_id_rbrack_: profiles.map(\.id),
+-                fields_lbrack_profiles_rbrack_: [.name],
+-            ))
+-            .ok.body.json.data
+-            .filter { $0.attributes?.name == profileName }
++        let devices = allDevices.filter { device in
++            guard let target = context.targetDevice else { return true }
++            return device.attributes?.udid?.caseInsensitiveCompare(target.udid) == .orderedSame
++        }
++        let requiredDevices = Set(devices.compactMap { $0.attributes?.udid?.uppercased() })
++        guard certs.count == 1, !requiredDevices.isEmpty,
++              context.targetDevice == nil || devices.count == 1 else {
++            throw Errors.noUsableCertificateOrDevice
++        }
+ 
+-            _ = try await matchingProfiles.concurrentMap {
+-                try await context.developerAPIClient.profilesDeleteInstance(path: .init(id: $0.id)).noContent
++        let now = Date()
++        // Optional absolute lower bound from the last actually installed
++        // profile. Explicit renewals must move that expiry forward; a routine
++        // reinstall may reuse a healthy profile without claiming renewal.
++        let minimumRemaining: TimeInterval
++        if let previous = ProcessInfo.processInfo.environment["XTL_EVAORBIT_RENEW_AFTER_UNIX"] {
++            guard let epoch = TimeInterval(previous), epoch.isFinite, epoch > 0,
++                  epoch < now.addingTimeInterval(14 * 86400).timeIntervalSince1970
++            else { throw Errors.invalidProfileData }
++            minimumRemaining = max(24 * 60 * 60, epoch - now.timeIntervalSince1970)
++        } else {
++            minimumRemaining = 24 * 60 * 60
++        }
++        let teamID = try signingInfo.certificate.teamID()
++        let certificateData = try signingInfo.certificate.data()
++        let requiredDictionary = try requiredEntitlements.map(Self.entitlementDictionary) ?? [:]
++        let requestedHealth = [
++            "com.apple.developer.healthkit",
++            "com.apple.developer.healthkit.background-delivery",
++        ].filter { requiredDictionary[$0] as? Bool == true }
++
++        let profileIDs = (bundleID.relationships?.profiles?.data ?? []).map(\.id)
++        if !profileIDs.isEmpty {
++            let candidateProfiles = try await DeveloperAPIPages(\.links.next) {
++                try await context.developerAPIClient.profilesGetCollection(query: .init(
++                    filter_lbrack_id_rbrack_: profileIDs
++                )).ok.body.json
++            }
++            .map(\.data)
++            .reduce(into: [], +=)
++            .filter { $0.attributes?.profileState?.value1 == .active }
++            .sorted { ($0.attributes?.expirationDate ?? .distantPast) > ($1.attributes?.expirationDate ?? .distantPast) }
++
++            for candidate in candidateProfiles {
++                if let profile = try? validatedProfile(
++                    candidate.attributes?.profileContent,
++                    teamID: teamID,
++                    certificateData: certificateData,
++                    requiredDevices: requiredDevices,
++                    requiredBooleanEntitlements: requestedHealth,
++                    now: now,
++                    minimumRemaining: minimumRemaining
++                ) {
++                    return profile
++                }
+             }
+         }
+ 
++        try Task.checkCancellation()
++        // Keep the installed profile intact. A distinct name permits overlap
++        // where Apple allows it; a conflict never authorizes deletion/retry.
++        let profileName = "XTL profile \(bundleID.id) \(UUID().uuidString)"
++
+         let response = try await context.developerAPIClient.profilesCreateInstance(
+             body: .json(
+                 .init(
+@@ -102,7 +197,7 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
+                             bundleId: .init(
+                                 data: .init(_type: .bundleIds, id: bundleID.id)
+                             ),
+-                            devices: .init(data: allDevices.map {
++                            devices: .init(data: devices.map {
+                                 .init(_type: .devices, id: $0.id)
+                             }),
+                             certificates: .init(data: certs.map {
+@@ -113,13 +208,16 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
+                 )
+             )
+         )
+-        .created.body.json.data
+-
+-        guard let contentString = response.attributes?.profileContent,
+-              let contentData = Data(base64Encoded: contentString)
+-              else { throw Errors.invalidProfileData }
+-
+-        return try Mobileprovision(data: contentData)
++        guard let issued = try? response.created.body.json.data else { throw Errors.renewalRejected }
++        return try validatedProfile(
++            issued.attributes?.profileContent,
++            teamID: teamID,
++            certificateData: certificateData,
++            requiredDevices: requiredDevices,
++            requiredBooleanEntitlements: requestedHealth,
++            now: now,
++            minimumRemaining: minimumRemaining
++        )
+     }
+ 
+ }
 diff --git a/Sources/XKit/GrandSlam/Anisette/OmnisetteADIProvider.swift b/Sources/XKit/GrandSlam/Anisette/OmnisetteADIProvider.swift
-index b944401..b2c197e 100644
+index b944401..48efbb3 100644
 --- a/Sources/XKit/GrandSlam/Anisette/OmnisetteADIProvider.swift
 +++ b/Sources/XKit/GrandSlam/Anisette/OmnisetteADIProvider.swift
 @@ -6,7 +6,7 @@ struct OmnisetteADIProvider: RawADIProvider {
@@ -28,6 +519,59 @@ index b944401..b2c197e 100644
              return baseURL
          }
          return baseDefaultURL
+@@ -91,12 +91,47 @@ struct OmnisetteADIProvider: RawADIProvider {
+             identifier: userID.rawBytes,
+             adiPb: provisioningInfo
+         ))
+-        let response = try await client.makeRequest(request, body: body).body
+-        let decoded = try Self.decoder.decode(Response.self, from: response)
+-        if let rinfo = UInt64(decoded.rinfo) {
+-            routingInfo = rinfo
++        // This fetches a header before the Apple API request has been sent.
++        // Retry only a transient header-service error; never replay an Apple
++        // mutation or switch providers/identities automatically.
++        enum HeaderFailure: LocalizedError {
++            case rejected
++            case incomplete
++            var errorDescription: String? {
++                switch self {
++                case .rejected: "Anisette rejected the existing provisioning identity. No Apple Developer API request was sent. Stop and review the selected provider; do not reset or retry authentication automatically."
++                case .incomplete: "Anisette did not return valid authentication headers. No Apple Developer API request was sent; check the selected provider before retrying."
++                }
++            }
++        }
++        struct Envelope: Decodable {
++            let result: String?
++        }
++        // Explicitly opt in to a single pre-request retry, not a sign-in retry.
++        let attempts = ProcessInfo.processInfo.environment["XTL_EVAORBIT_HEADER_RETRY"] == "1" ? 2 : 1
++        for attempt in 0..<attempts {
++            let response: Data
++            do {
++                response = try await client.makeRequest(request, body: body).body
++            } catch let error as HTTPResponseError where (502...504).contains(error.status.code) && attempt + 1 < attempts {
++                try await Task.sleep(for: .seconds(2))
++                continue
++            }
++            if let decoded = try? Self.decoder.decode(Response.self, from: response),
++               !decoded.machineID.isEmpty, !decoded.otp.isEmpty,
++               let rinfo = UInt64(decoded.rinfo) {
++                routingInfo = rinfo
++                return (decoded.machineID, decoded.otp)
++            }
++            if let result = (try? Self.decoder.decode(Envelope.self, from: response))?.result,
++               result != "Headers" {
++                throw HeaderFailure.rejected
++            }
++            if attempt + 1 < attempts {
++                try await Task.sleep(for: .seconds(2))
++            }
+         }
+-        return (decoded.machineID, decoded.otp)
++        throw HeaderFailure.incomplete
+     }
+ }
+ 
 diff --git a/Sources/XKit/HTTPClientProtocol/HTTPClientProtocol.swift b/Sources/XKit/HTTPClientProtocol/HTTPClientProtocol.swift
 index ed3a8cf..c0907fa 100644
 --- a/Sources/XKit/HTTPClientProtocol/HTTPClientProtocol.swift
@@ -41,6 +585,30 @@ index ed3a8cf..c0907fa 100644
          }
          return description
      }
+diff --git a/Sources/XKit/Integration/IntegratedInstaller.swift b/Sources/XKit/Integration/IntegratedInstaller.swift
+index ad07053..760f72a 100644
+--- a/Sources/XKit/Integration/IntegratedInstaller.swift
++++ b/Sources/XKit/Integration/IntegratedInstaller.swift
+@@ -263,6 +263,9 @@ public actor IntegratedInstaller {
+             targetDevice: .init(udid: udid, name: deviceName),
+         )
+ 
++        let installedProfile = try Mobileprovision(data: Data(contentsOf: appDir.appendingPathComponent("embedded.mobileprovision")))
++        let profileExpiry = try installedProfile.digest().expirationDate
++
+         try await self.updateStage(to: "Packaging", initialProgress: nil)
+ 
+         let ipa = try await compressor.compress(
+@@ -286,6 +289,9 @@ public actor IntegratedInstaller {
+                 }
+             }
+         )
++        // This is the actual expiry of the profile embedded into the IPA that
++        // just installed successfully. It contains no account/phone identity.
++        Swift.print("XTL_INSTALLED_PROFILE_EXPIRES_UNIX=\(Int(profileExpiry.timeIntervalSince1970))")
+         return bundleID
+     }
+ 
 diff --git a/Sources/XKit/Model/Entitlements/EntitlementTypes.swift b/Sources/XKit/Model/Entitlements/EntitlementTypes.swift
 index 1ecbcbe..edb089f 100644
 --- a/Sources/XKit/Model/Entitlements/EntitlementTypes.swift
