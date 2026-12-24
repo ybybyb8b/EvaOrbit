@@ -1013,7 +1013,7 @@ function drinkLogResource(operations: NonNullable<ResourceRegistryOperations["dr
     async delete(value) { const id = numericId(value); if (!await operations.delete(id)) throw new ConflictError("Drink record not found."); return { deleted: true, id }; },
   };
 }
-const foodLibraryMap = { food_place_id:"foodPlaceId", drink_type: "drinkType", name: "name", brand: "brand", category: "category", default_portion: "defaultPortion", reference_type: "referenceType", reference_energy_kj: "referenceEnergyKj", reference_kcal: "referenceKcal", serving_weight: "servingWeight", serving_kcal: "servingKcal", data_source: "dataSource", notes: "notes" };
+const foodLibraryMap = { food_place_id:"foodPlaceId", drink_type: "drinkType", name: "name", brand: "brand", category: "category", default_portion: "defaultPortion", default_quantity_unit: "defaultQuantityUnit", reference_type: "referenceType", reference_energy_kj: "referenceEnergyKj", reference_kcal: "referenceKcal", serving_weight: "servingWeight", serving_kcal: "servingKcal", data_source: "dataSource", notes: "notes" };
 function foodLibraryResource(operations: NonNullable<ResourceRegistryOperations["foodLibrary"]>): RegisteredResource {
   const writable = Object.keys(foodLibraryMap);
   return {
@@ -1026,6 +1026,7 @@ function foodLibraryResource(operations: NonNullable<ResourceRegistryOperations[
         drink_type: { type: "string", nullable: true, enum: ["coffee", "milk_tea", "tea", "soda", "juice", "alcohol", "other"], description: "Only for category=drink. Optional stable classification inherited by new/changed drink associations; null is unknown. Does not rewrite historical logs." },
         food_place_id: { type: "integer", nullable: true, description: "Optional single catalog owner. null means common product with no shop; occurrence purchase locations never imply ownership. Selected product auto-fills this owner on new/source-changed logs; historical links remain unchanged." },
         default_portion: { type: "string", max_length: 160, description: "Default portion description." },
+        default_quantity_unit: { type: "string", nullable: true, enum: ["g", "ml", "serving"], description: "Choose on new library entry: g for variable-size fruit/loose foods, serving for fixed packaged portions or meals, ml for volume. Use a supported nutrition basis, never invent serving weight. Null means automatic. Preserve existing user preference unless asked to change it; new portions only." },
         reference_type: { type: "string", enum: ["per_100g", "per_100ml", "per_serving"], description: "Reference unit." },
         reference_energy_kj: { type: "number", nullable: true, description: "Label energy in kJ." },
         reference_kcal: { type: "number", nullable: true, description: "Reference energy in kcal." },

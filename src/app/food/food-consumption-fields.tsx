@@ -4,15 +4,15 @@ import { useId, useState } from "react";
 import { Icon } from "@/components/icons";
 import { useLocale } from "@/components/locale-controller";
 import { translateUiCopy } from "@/lib/ui-copy";
-import { calculateFoodKcal, defaultFoodUnit, foodNutritionReference, foodReferenceKcal } from "@/lib/food-calculation";
+import { calculateFoodKcal, foodEntryUnits, initialFoodPortion, foodNutritionReference, foodReferenceKcal } from "@/lib/food-calculation";
 import type { FoodConsumption, FoodLibraryItem, FoodQuantityUnit } from "@/lib/types";
 import { FoodLibraryPicker } from "./food-library-picker";
 import styles from "./food-consumption-fields.module.css";
 
 export function consumptionFromItem(item: FoodLibraryItem): FoodConsumption {
   const nutritionReference = foodNutritionReference(item);
-  return { foodLibraryId: item.id, packaged:item.dataSource==="package_label"&&item.category!=="dish"&&item.category!=="drink", item: { id: item.id, name: item.name, brand: item.brand, foodPlaceId:item.foodPlaceId??null }, quantity: null,
-    unit: defaultFoodUnit(nutritionReference), nutritionReference, calculatedKcal: null };
+  const portion = initialFoodPortion(item);
+  return { foodLibraryId: item.id, packaged:item.dataSource==="package_label"&&item.category!=="dish"&&item.category!=="drink", item: { id: item.id, name: item.name, brand: item.brand, foodPlaceId:item.foodPlaceId??null }, ...portion, nutritionReference, calculatedKcal: calculateFoodKcal(nutritionReference, portion.quantity, portion.unit) };
 }
 
 export function FoodConsumptionFields({ name, source, value, placeId, dish, shared, onChange, onLoaded, onRemove }: {
@@ -27,10 +27,7 @@ export function FoodConsumptionFields({ name, source, value, placeId, dish, shar
   const reference = value?.nutritionReference;
   const kcal = reference ? foodReferenceKcal(reference) : null;
   const suffix = reference?.referenceType === "per_100g" ? "100 g" : reference?.referenceType === "per_100ml" ? "100 ml" : english ? "serving" : "份";
-  const primaryUnit = reference ? defaultFoodUnit(reference) : value?.unit;
-  const units = new Set([value?.unit, primaryUnit]);
-  if (reference?.servingWeight && reference.referenceType !== "per_100ml") units.add(primaryUnit === "g" ? "serving" : "g");
-  if (reference?.servingKcal != null) units.add("serving");
+  const units = new Set([value?.unit, ...(reference ? foodEntryUnits(reference) : [])]);
   const unitLabel = (unit: FoodQuantityUnit) => unit === "g" ? t("克") : unit === "ml" ? t("毫升") : english ? "srv" : "份";
   function change(quantity: number | null, unit: FoodQuantityUnit) {
     if (value) onChange({ ...value, quantity, unit, calculatedKcal: reference ? calculateFoodKcal(reference, quantity, unit) : null });

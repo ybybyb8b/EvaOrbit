@@ -29,6 +29,41 @@ final class NativeLoadingThemeTests: XCTestCase {
         XCTAssertNotEqual(palette.loadingPrimary.resolvedColor(with: day), palette.loadingPrimary.resolvedColor(with: night))
     }
 
+    func testArtworkPreferenceDefaultsToClassicAndPersistsSeparately() throws {
+        let suite = "NativeArtworkTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(NativeLoadingTheme.artworkStyle(defaults: defaults), .classic)
+        NativeLoadingTheme.storeArtworkStyle(.spectrum, defaults: defaults)
+        let reopened = try XCTUnwrap(UserDefaults(suiteName: suite))
+        XCTAssertEqual(NativeLoadingTheme.artworkStyle(defaults: reopened), .spectrum)
+        XCTAssertFalse(NativeLoadingTheme.store(["light": ["launchOrbit": "invalid"]], defaults: reopened))
+        XCTAssertEqual(NativeLoadingTheme.artworkStyle(defaults: reopened), .spectrum)
+        NativeLoadingTheme.storeArtworkStyle(.classic, defaults: reopened)
+        XCTAssertEqual(NativeLoadingTheme.artworkStyle(defaults: defaults), .classic)
+    }
+
+    @MainActor
+    func testSpectrumArtworkUsesItsOwnWordmarkAndDoesNotHoldReadyLaunch() throws {
+        let spectrum = LoadingOverlayView(launchStyle: .local, artworkStyle: .spectrum)
+        let classic = LoadingOverlayView(launchStyle: .local, artworkStyle: .classic)
+        func descendants(_ view: UIView) -> [UIView] {
+            view.subviews + view.subviews.flatMap(descendants)
+        }
+        XCTAssertEqual(descendants(spectrum).compactMap { $0 as? SpectrumAsciiOrbitView }.count, 2)
+        XCTAssertEqual(descendants(classic).compactMap { $0 as? OrbitArtworkView }.count, 2)
+        let title = try XCTUnwrap(descendants(spectrum).compactMap { $0 as? UILabel }.first { $0.attributedText?.string == "EvaOrbit" })
+        let font = try XCTUnwrap(title.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+        XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace))
+        var introComplete = false
+        spectrum.playIntro { introComplete = true }
+        XCTAssertTrue(introComplete)
+        var dismissed = false
+        spectrum.dismiss { dismissed = true }
+        XCTAssertTrue(dismissed)
+        XCTAssertTrue(spectrum.isHidden)
+    }
+
     func testVintageLoadingColorsResolveInBothAppearances() {
         let names = LoadingThemeToken.allCases.map(\.rawValue)
 

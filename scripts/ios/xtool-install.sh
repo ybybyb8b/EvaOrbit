@@ -9,11 +9,7 @@ fi
 
 script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=xtool-env.sh
-if [[ "$(sha256sum "$HOME/.local/bin/xtool" 2>/dev/null | awk '{ print $1 }')" != "786eadaa0d69ebbc2929674d718cc5daadc51c858833f3bedbd1c525b2ec617d" ]]; then
-  echo "The audited xtool renewal binary is not active; no online install was attempted." >&2
-  exit 1
-fi
-source "$script_directory/xtool-env.sh" --no-next-steps
+source "$script_directory/xtool-env.sh" --require-renewal --no-next-steps
 
 # Identity is provisioned once from the verified installed app, on this
 # computer only; never put it in Git or infer it from a different team.
@@ -52,7 +48,7 @@ install_log="$(mktemp)"
 trap 'rm -f -- "$install_log"' EXIT
 # pipefail keeps an installer failure from updating the reminder. Output is
 # private and transient; only the non-sensitive verified expiry is persisted.
-xtool install "$ipa_path" 2>&1 | tee "$install_log"
+"$HOME/.local/bin/xtool" install "$ipa_path" 2>&1 | tee "$install_log"
 
 if [[ "${EVAORBIT_SKIP_RENEWAL:-0}" == "1" ]]; then
   echo "Host installed; production renewal reminders were left unchanged."

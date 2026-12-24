@@ -156,6 +156,11 @@ test("MCP Food tools support location fields, search and multiple-dish CRUD end 
       assert.equal(retail.scope,"brand");assert.equal(retail.service_type,"both");
       const {item:branch}=await call("eo_update",{resource:"food_place",id:retail.id,data:{scope:"branch",address:"测试街道"}});
       assert.equal(branch.scope,"branch");assert.equal(branch.kind,"retail");assert.equal(branch.address,"测试街道");
+      const {item:measureFood}=await call("eo_create",{resource:"food_library",data:{name:"耙耙柑",reference_type:"per_100g",reference_kcal:50,serving_weight:180,default_quantity_unit:"g"}});
+      assert.equal(measureFood.default_quantity_unit,"g");
+      assert.equal((await call("eo_update",{resource:"food_library",id:measureFood.id,data:{default_quantity_unit:"serving"}})).item.default_quantity_unit,"serving");
+      assert.equal((await call("eo_update",{resource:"food_library",id:measureFood.id,data:{notes:"不改变设置"}})).item.default_quantity_unit,"serving");
+      assert.equal((await call("eo_update",{resource:"food_library",id:measureFood.id,data:{default_quantity_unit:null}})).item.default_quantity_unit,null);
       const {item:retailFood}=await call("eo_create",{resource:"food_library",data:{name:"零售酸奶",category:"drink",data_source:"package_label"}});
       const {item:retailLog}=await call("eo_create",{resource:"food_log",data:{title:"酸奶",scene:"packaged_food",food_place_id:retail.id,food_library_items:[{food_library_id:retailFood.id,quantity:null,unit:"serving"}]}});
       const {item:retailDrink}=await call("eo_create",{resource:"drink_log",data:{name:"酸奶",food_place_id:retail.id,food_library_id:retailFood.id}});

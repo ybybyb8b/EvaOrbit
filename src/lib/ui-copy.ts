@@ -118,7 +118,7 @@ const UI_COPY: CopyPair[] = [
   ["常用食品与饮品的营养参考。", "Nutrition references for your regular foods and drinks."],
   ["添加食品", "Add item"], ["编辑食品", "Edit item"], ["食品信息", "Item details"], ["营养参考", "Nutrition reference"],
   ["食品名称", "Item name"], ["品牌（可选）", "Brand (optional)"], ["归属店铺（通用食品留空）", "Place (leave blank for general items)"],
-  ["热量基准", "Calorie basis"], ["默认份量", "Default portion"], ["基准热量 kcal", "Reference calories kcal"], ["每份热量 kcal", "Calories per serving kcal"],
+  ["热量基准", "Calorie basis"], ["默认计量方式", "Default measurement"], ["自动", "Auto"], ["按克", "Grams"], ["按毫升", "Milliliters"], ["按份", "Servings"], ["每份重量（克）", "Weight per serving (g)"], ["默认份量", "Default portion"], ["份量说明（可选）", "Portion note (optional)"], ["基准热量 kcal", "Reference calories kcal"], ["每份热量 kcal", "Calories per serving kcal"],
   ["每份", "Per serving"], ["每 100 克", "Per 100 g"], ["每 100 毫升", "Per 100 ml"], ["包装营养表", "Nutrition label"], ["官方数据", "Official data"], ["手动填写", "Manual entry"],
   ["搜索食品名称或品牌", "Search items or brands"], ["当前显示", "Showing"], ["项", "items"], ["食品列表", "Library items"], ["食品操作", "Item actions"], ["未填热量", "Calories not set"],
   ["清除搜索", "Clear search"], ["食品库加载失败，请重试", "Could not load the library. Please retry"], ["无法保存食品，请重试", "Could not save this item. Please retry"],

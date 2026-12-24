@@ -68,7 +68,7 @@ final class WebViewController: UIViewController {
         hostConfiguration = configuration
         bridge = nativeBridge
         palette = themePalette
-        loadingOverlay = LoadingOverlayView(palette: NativeLoadingTheme.saved() ?? themePalette, launchStyle: configuration.localTrackers ? .local : .web)
+        loadingOverlay = LoadingOverlayView(palette: NativeLoadingTheme.saved() ?? themePalette, launchStyle: configuration.localTrackers ? .local : .web, artworkStyle: NativeLoadingTheme.artworkStyle())
 
         let userContentController = WKUserContentController()
         userContentController.addUserScript(WKUserScript(

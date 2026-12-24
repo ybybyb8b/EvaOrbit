@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateFoodKcal, foodCalculatedTotal, foodNutritionReference, snapshotFoodConsumptions } from "./food-calculation.ts";
-import { parseFoodLogPatch, parseNewFoodLog } from "./validation.ts";
+import { calculateFoodKcal, foodCalculatedTotal, foodNutritionReference, snapshotFoodConsumptions, initialFoodPortion, foodEntryUnits } from "./food-calculation.ts";
+import { parseFoodLogPatch, parseNewFoodLog, parseFoodLibraryItem, parseFoodLibraryItemPatch } from "./validation.ts";
 import type { FoodLibraryItem } from "./types.ts";
 
 const item: FoodLibraryItem = { id: 1, name: "饼干", brand: "测试", category: "snack", defaultPortion: "", referenceType: "per_100g", referenceEnergyKj: null, referenceKcal: 530, servingWeight: 20, servingKcal: 106, dataSource: "package_label", notes: "", archivedAt: null, updatedAt: "" };
@@ -47,4 +47,23 @@ test("portion validation rejects duplicates, invalid quantities and forged snaps
   for (const quantity of [-1, NaN, Infinity, 1000001]) assert.throws(() => parseFoodLogPatch({ foodLibraryItems: [{ ...input, quantity }] }));
   assert.throws(() => parseFoodLogPatch({ foodLibraryItems: [{ ...input, unit: "kg" }] }));
   assert.throws(() => parseFoodLogPatch({ foodLibraryItems: [{ ...input, foodLibraryId: 1.5 }] }));
+});
+
+test("new entries prefer grams for variable size fruit and fixed servings only when appropriate", () => {
+  const fruit = { ...item, name: "耙耙柑", category: "other" as const, dataSource: "estimated" as const, servingWeight: 180, servingKcal: 90, referenceKcal: 50, defaultPortion: "1 个" };
+  assert.deepEqual(initialFoodPortion(fruit), {unit:"g",quantity:null});
+  assert.deepEqual(initialFoodPortion({...fruit, defaultQuantityUnit:"serving"}), {unit:"serving",quantity:1});
+  const packageItem = {...item, defaultPortion:"1 包（20g）"};
+  assert.deepEqual(initialFoodPortion(packageItem), {unit:"serving",quantity:1});
+  assert.deepEqual(initialFoodPortion({...packageItem,defaultQuantityUnit:"g"}), {unit:"g",quantity:null});
+  assert.deepEqual(initialFoodPortion({...fruit, category:"dish"}), {unit:"serving",quantity:1});
+  assert.deepEqual(initialFoodPortion({...fruit, category:"snack", defaultPortion:"按实际剥皮后可食果肉克数填写（42千卡/100g）", servingWeight:100, servingKcal:42, referenceKcal:42}), {unit:"g",quantity:null});
+  assert.deepEqual(initialFoodPortion({...fruit, category:"dish", defaultPortion:"按实际称重"}), {unit:"g",quantity:null});
+  assert.deepEqual(initialFoodPortion({...fruit, referenceType:"per_100ml",defaultQuantityUnit:"g"}), {unit:"ml",quantity:null});
+  assert.deepEqual(foodEntryUnits({...reference, servingWeight:null}), ["g","serving"]);
+  assert.deepEqual(initialFoodPortion({...fruit, servingWeight:null, servingKcal:null, defaultQuantityUnit:"serving"}), {unit:"g",quantity:null});
+  assert.equal(parseFoodLibraryItem({name:"耙耙柑",defaultQuantityUnit:"g"}).defaultQuantityUnit,"g");
+  assert.equal(parseFoodLibraryItem({name:"耙耙柑"}).defaultQuantityUnit,undefined);
+  assert.deepEqual(parseFoodLibraryItemPatch({defaultQuantityUnit:null}),{defaultQuantityUnit:null});
+  assert.throws(()=>parseFoodLibraryItemPatch({defaultQuantityUnit:"kg"}));
 });

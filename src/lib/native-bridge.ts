@@ -8,6 +8,7 @@ export type NativeBridge = { version: number; call<T>(method: string, params?: R
 export class NativeBridgeError extends Error {readonly code:string;constructor(message:string,code:string){super(message);this.name="NativeBridgeError";this.code=code;}}
 export type NativeHostInfo = {
   launchPaletteVersion?: number;
+  launchArtworkVersion?: number;
   apiOrigin?: string;
   platform?: string;
   bridgeVersion?: number;

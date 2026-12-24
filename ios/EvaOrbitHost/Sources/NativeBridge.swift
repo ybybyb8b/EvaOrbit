@@ -162,7 +162,10 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "host.getInfo":
             var info = hostInfo()
             info["methods"] = allowed.sorted()
-            if allowed.contains("appearance.setPreference") { info["launchPaletteVersion"] = 1 }
+            if allowed.contains("appearance.setPreference") {
+                info["launchPaletteVersion"] = 1
+                info["launchArtworkVersion"] = 1
+            }
             replyHandler(success(id: identifier, result: info), nil)
         case "host.notifyDataChanged":
             guard let domains = Self.dataChangeDomains(parameters["domains"]),
@@ -327,10 +330,20 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
 
+        let artworkStyle: NativeLaunchArtworkStyle?
+        if let rawArtwork = parameters["launchArtwork"] {
+            guard let rawValue = rawArtwork as? String, let style = NativeLaunchArtworkStyle(rawValue: rawValue) else {
+                replyHandler(failure(id: id, code: "invalid_appearance", message: "Invalid launch artwork."), nil)
+                return
+            }
+            artworkStyle = style
+        } else { artworkStyle = nil }
+
         if let palettes = parameters["palettes"], !NativeLoadingTheme.store(palettes) {
             replyHandler(failure(id: id, code: "invalid_appearance", message: "Invalid launch colors."), nil)
             return
         }
+        if let artworkStyle { NativeLoadingTheme.storeArtworkStyle(artworkStyle) }
         NativeLoadingTheme.currentAppearanceMode = mode
         DispatchQueue.main.async {
             UIApplication.shared.connectedScenes

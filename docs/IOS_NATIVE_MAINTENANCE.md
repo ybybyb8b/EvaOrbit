@@ -280,28 +280,17 @@ GitHub Actions 只构建已经提交并 push 的内容；本地未提交文件�
 
 ### 3.4 个人免费签名基线
 
-当前 xtool upstream 固定为：
+当前 Ubuntu 安装使用 xtool 1.26.0，上游固定为 `6aa880a5d767e75980f0cb7e12d02625f45809f5`。从 [xtool 专用分支提交 fddc84e](https://github.com/ybybyb8b/EvaOrbit/tree/fddc84e93d2914586434ea1a6e38d0fc74534453) 的 `tools/xtool/patches/1.26.0-evaorbit.patch` 和对应 workflow 重建。主分支的旧 xtool workflow 不能复现该版本。[构建 51252828901](https://github.com/ybybyb8b/EvaOrbit/actions/runs/51252828901) 的 AppImage 已通过 5.2 → 5.3 真机覆盖安装。重新构建后须重新审计产物及 SHA。
 
-```text
-2d58d987edff728fccebc6df643b1672e3583f00
-```
+旧版 `786eadaa…` 对既有 App ID 的能力设置做严格相等比较，可能报 `Renewal did not modify any capability`。新版仅对本机确认的 Host、无额外设置的 HealthKit 请求，依据签名描述文件判断授权。保留 HealthKit 和后台交付、Team、应用身份、证书、设备及有效期校验。不要修改 Apple 能力或卸载应用来排除此错误。
 
-必须保留并审计：
+安装脚本要求本机 `~/.config/evaorbit/expected-host-bundle-id`（设置 XDG_CONFIG_HOME 时使用该目录下的 evaorbit 子目录）与原安装身份匹配。仅从已核验的原安装获取，不猜测或提交该值。
 
-- `0001-healthkit-background-delivery.patch`：让免费 Team 重签时把 HealthKit background delivery 作为 HealthKit capability 保留。
-- `0002-password-auth-compatibility.patch`：安全诊断、严格受限的 AppTokens 503 重试、token 原子写入和 fresh-TLS compatibility。
-
-2026-09-01 真机走通版本的 AppImage SHA-256 是：
-
-```text
-9f23739f9ca45a7506d3290878853e067706b26f510deefafc9728add3c5a628
-```
-
-`scripts/ios/xtool-env.sh` 默认强制校验这个值。不要随意升级 xtool、换用第三方预编译文件或把 `--skip-sha256` 作为日常参数。升级必须重新审计 patch、CI marker、导出的 entitlements、登录和真机行为，然后更新脚本及两份文档。
+AppImage SHA-256 为 `0e62167366f22aa2b7f1a79a4141db26b99e5af5eb4f57a8d49a4c3dd3ed5228`。安装入口强制使用 `scripts/ios/xtool-env.sh` 中的 renewal_sha256 和已校验的绝对路径。
 
 免费个人 Team 的安装通常约 7 天需要重新签名/安装。不要因此改掉现有构建链，也不要把 Apple ID、密码、2FA、token、cookie、UDID、IMEI 或序列号写入仓库、聊天、issue 或日志。
 
-`xtool-install.sh` 仅在安装成功后调用 `scripts/ios/host-renewal-reminder.mjs`：先把 UTC 安装时间保存到 Git 忽略的 `tmp/ios-host-installation.json`，再通过本地 `.env.local` 的 `DATABASE_URL` 事务更新同一条「重新签名安装 EO Host」Task、Task Reminder 与派生 Reminder。默认安装后 6 天提醒，7 天是安装时刻的估算值，并非读取了重签后的 profile 到期时间。Windows Node.js 24+ 优先，WSL Node.js 24+ 可作替代。数据库连接使用 TLS；多账户时必须配置 `EVAORBIT_ALLOWED_EMAIL`，不猜测账户。提醒写入失败不改变 xtool 的安装成功结果，保留安装记录，可用 `node scripts/ios/host-renewal-reminder.mjs --retry` 重试，重试不会移动安装日期。打开 Host 后由现有 EventKit Tasks 双向同步导出/更新同一条 Apple Reminder；必须启用对应列表的 Tasks 路由，离线或不打开 Host 时不保证即时导出。没有新增 Native capability、entitlement 或 bridge。
+`xtool-install.sh` 仅在安装成功且收到唯一的实际到期回执后调用 `scripts/ios/host-renewal-reminder.mjs`：先把 UTC 安装时间和实际到期时间保存到 Git 忽略的 `tmp/ios-host-installation.json`，再通过本地 `.env.local` 的 `DATABASE_URL` 事务更新同一条「重新签名安装 EO Host」Task、Task Reminder 与派生 Reminder。在实际到期前一天提醒。普通覆盖安装可以复用剩余超过 24 小时的有效 profile，重装不保证延长有效期。Windows Node.js 24+ 优先，WSL Node.js 24+ 可作替代。数据库连接使用 TLS；多账户时必须配置 `EVAORBIT_ALLOWED_EMAIL`，不猜测账户。提醒写入失败不改变 xtool 的安装成功结果，保留安装记录，可用 `node scripts/ios/host-renewal-reminder.mjs --retry` 重试，重试不会移动安装日期。打开 Host 后由现有 EventKit Tasks 双向同步导出/更新同一条 Apple Reminder；必须启用对应列表的 Tasks 路由，离线或不打开 Host 时不保证即时导出。没有新增 Native capability、entitlement 或 bridge。
 
 ### 3.5 Windows → WSL → iPhone 通信
 
@@ -477,6 +466,8 @@ Swift 新方法需要按现有链路构建新 IPA，兼容 Web 可先部署并�
 - Native 权限调用必须由可见的用户操作触发；bridge ready 或 App launch 只允许读状态、恢复已有后台能力或 reconcile 已获授权的项目。
 
 如果同时修改 Web 和 Swift bridge，部署顺序应兼容旧 Host：Web 端先以 capability detection 做无害降级，再安装新 IPA。不要假设所有用户已经更新 Native Host。
+
+- Spectrum 专属开屏：能力 `launchArtworkVersion: 1` 允许同一外观接口附带 `launchArtwork`（`classic` / `spectrum`）；旧 Host 继续只收原字段，未知值拒绝且旧值不丢失。与浅深配色一同在可信页面同步，下一次冷启动生效。字符行星以固定小网格和合并绘制运行，减少动态效果为静态，停留仅取决于已有加载就绪条件；Vintage、签名与静态系统启动图不变。
 
 ### 5.1 原生触感语义
 

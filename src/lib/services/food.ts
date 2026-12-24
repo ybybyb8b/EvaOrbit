@@ -1,6 +1,5 @@
 import "server-only";
-import { catalogServingKcal } from "../food-catalog";
-import { defaultFoodUnit } from "../food-calculation";
+import { foodEntryUnits, initialFoodPortion } from "../food-calculation";
 import { validateLibraryLink } from "./food-library-link";
 import { foodCalculatedTotal, snapshotFoodConsumptions } from "../food-calculation";
 import { canonicalPlace, mergePlaceAddress, placeSupports } from "../place-menu";
@@ -56,7 +55,7 @@ async function applyCatalogFoodLinks(repository:Awaited<ReturnType<typeof getRep
   let libraryId=consumptions?.[0]?.foodLibraryId??input.foodLibraryId as number|null|undefined;
   if(consumptions===undefined && !input.foodLibraryId && menus.some(menu=>menu?.foodLibraryId)){
     const libraries=await Promise.all([...new Set(menus.flatMap(menu=>menu?.foodLibraryId?[menu.foodLibraryId]:[]))].map(id=>repository.getFoodLibraryItem(id)));
-    consumptions=libraries.filter((item):item is FoodLibraryItem=>Boolean(item)).map(item=>({foodLibraryId:item.id,quantity:catalogServingKcal(item)!==null?1:null,unit:catalogServingKcal(item)!==null?"serving":defaultFoodUnit(item)}));
+    consumptions=libraries.filter((item):item is FoodLibraryItem=>Boolean(item)).map(item=>({foodLibraryId:item.id,...initialFoodPortion(item)}));
     libraryId=consumptions[0]?.foodLibraryId??null;inferred=true;
   }
   const library=libraryId?await repository.getFoodLibraryItem(libraryId):null;
@@ -115,15 +114,18 @@ async function validateMenuReference(repository: Awaited<ReturnType<typeof getRe
   if(item.foodPlaceId && item.foodPlaceId!==input.foodPlaceId)throw new ValidationError("物品只能归属一个店铺，请选择本店物品或通用食品");
   if((input.kind==="drink")!==(item.category==="drink"))throw new ValidationError("菜单与营养参考的食品／饮品类型不一致");
 }
-export async function upsertFoodLibraryItem(input: NewFoodLibraryItem) { validateSourceType(input.category, input.drinkType); const repository=await getRepository();await validateLibraryOwner(repository,input);return repository.upsertFoodLibraryItem(input); }
+function validateDefaultQuantityUnit(input: NewFoodLibraryItem) {
+  if (input.defaultQuantityUnit && !foodEntryUnits(input).includes(input.defaultQuantityUnit)) throw new ValidationError("默认计量方式与营养基准不兼容，请补充对应的营养基准或每份重量");
+}
+export async function upsertFoodLibraryItem(input: NewFoodLibraryItem) { validateDefaultQuantityUnit(input); validateSourceType(input.category, input.drinkType); const repository=await getRepository();await validateLibraryOwner(repository,input);return repository.upsertFoodLibraryItem(input); }
 const foodLibraryFields = [
-  "name", "brand", "category", "foodPlaceId", "drinkType", "defaultPortion", "referenceType", "referenceEnergyKj", "referenceKcal",
+  "name", "brand", "category", "foodPlaceId", "drinkType", "defaultPortion", "defaultQuantityUnit", "referenceType", "referenceEnergyKj", "referenceKcal",
   "servingWeight", "servingKcal", "dataSource", "notes",
 ] as const;
 
 export function mergeFoodLibraryItem(item: FoodLibraryItem, patch: Partial<NewFoodLibraryItem>): NewFoodLibraryItem {
   const merged: NewFoodLibraryItem = {
-    name: item.name, brand: item.brand, category: item.category, foodPlaceId:item.foodPlaceId??null, drinkType: item.drinkType ?? null, defaultPortion: item.defaultPortion,
+    name: item.name, brand: item.brand, category: item.category, foodPlaceId:item.foodPlaceId??null, drinkType: item.drinkType ?? null, defaultPortion: item.defaultPortion, defaultQuantityUnit: item.defaultQuantityUnit ?? null,
     referenceType: item.referenceType, referenceEnergyKj: item.referenceEnergyKj, referenceKcal: item.referenceKcal,
     servingWeight: item.servingWeight, servingKcal: item.servingKcal, dataSource: item.dataSource, notes: item.notes,
   };
@@ -140,6 +142,7 @@ export async function updateFoodLibraryItem(id: number, input: Partial<NewFoodLi
   const existing = await repository.getFoodLibraryItem(id);
   if (!existing || existing.archivedAt !== null) return null;
   const merged = mergeFoodLibraryItem(existing, input);
+  if (input.defaultQuantityUnit !== undefined) validateDefaultQuantityUnit(merged);
   validateSourceType(merged.category, merged.drinkType);
   await validateLibraryOwner(repository,merged,existing);
   return repository.updateFoodLibraryItem(id, merged);

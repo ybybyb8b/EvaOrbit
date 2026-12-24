@@ -19,6 +19,7 @@ export function ThemeController() {
       if (!bridge && !local) return;
       const request = ++revision;
       const palettes = api && launchPalettes(api);
+      const launchArtwork = root.dataset.designTheme === "spectrum" ? "spectrum" : "classic";
       if (local && palettes) {
         const active = root.dataset.mode === "dark" ? palettes.dark : palettes.light;
         root.style.setProperty("--local-loading-orbit",active.launchOrbit);
@@ -30,7 +31,11 @@ export function ThemeController() {
       if (request !== revision || bridge !== window.EvaOrbitNative || !response.ok) return;
       const info = response.result;
       if (!info.methods?.includes("appearance.setPreference")) return;
-      await bridge.call("appearance.setPreference", info.launchPaletteVersion === 1 && palettes ? { appearanceMode, palettes } : { appearanceMode });
+      await bridge.call("appearance.setPreference", {
+        appearanceMode,
+        ...(info.launchPaletteVersion === 1 && palettes ? { palettes } : {}),
+        ...(info.launchArtworkVersion === 1 && palettes ? { launchArtwork } : {}),
+      });
     };
     const save = () => { void sync().catch(() => undefined); };
     const apply = () => {

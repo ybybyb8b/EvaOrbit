@@ -85,7 +85,7 @@ Subscriptions 同批增加原版总览/轮播、趋势、详情及表单预览�
 
 新版注册 `evaorbit://open/<页面路径>`，点击 Bark 通知可打开 Host 的对应页面。先部署兼容 Web 与 `202610130002_bark_host_links.sql`，再按原有 CI/xtool 链路构建并安装新版；安装后到「设置 → 通知 → Bark」点击「改为打开 Host」并发送测试通知。旧版保持打开网页，不能仅靠重签旧 IPA 获得此入口。
 
-安装成功后，`xtool-install.sh` 会记录实际安装时间，更新同一条续签 Task 为安装后 6 天提醒；再次安装更新原 Task，不新建重复项。脚本现在使用仓库内公开的 Supabase CA 校验数据库 TLS；失败仍保留安装记录，可用 `node scripts/ios/host-renewal-reminder.mjs --retry` 重试。验证时检查 EO Task 的日期和通知规则，并在 Host 前台同步 Apple 提醒事项；不要把数据库保存成功当作已经收到手机通知。
+安装成功后，`xtool-install.sh` 会记录实际安装时间，更新同一条续签 Task 为实际到期前一天提醒；再次安装更新原 Task，不新建重复项。脚本现在使用仓库内公开的 Supabase CA 校验数据库 TLS；失败仍保留安装记录，可用 `node scripts/ios/host-renewal-reminder.mjs --retry` 重试。验证时检查 EO Task 的日期和通知规则，并在 Host 前台同步 Apple 提醒事项；不要把数据库保存成功当作已经收到手机通知。
 
 > 后续开发会话在修改 Native Host、iOS 权限/capability、bridge、打包或签名之前，还必须先阅读维护契约 [`docs/IOS_NATIVE_MAINTENANCE.md`](./IOS_NATIVE_MAINTENANCE.md)。本文保留已经真机走通的详细安装、续签和故障排查步骤。
 >
@@ -147,19 +147,13 @@ Swift 端是通用触感执行器，具体页面触发点和业务语义仍由 W
 
 ### patched xtool 基线
 
-- xtool upstream 固定为 `2d58d987edff728fccebc6df643b1672e3583f00`。
-- `tools/xtool/patches/0001-healthkit-background-delivery.patch` 必须保留。它让免费 Team 重签时保留 `com.apple.developer.healthkit.background-delivery`。
-- `tools/xtool/patches/0002-password-auth-compatibility.patch` 包含安全诊断、有限 503 重试、token 原子持久化和 fresh-TLS compatibility fix。
-- 不使用未知来源的预编译 xtool，也不随意升级 upstream commit。升级前必须重新审计两份 patch、workflow 校验和真机行为。
+当前 Ubuntu 安装使用 xtool 1.26.0，上游固定为 `6aa880a5d767e75980f0cb7e12d02625f45809f5`。从 [xtool 专用分支提交 fddc84e](https://github.com/ybybyb8b/EvaOrbit/tree/fddc84e93d2914586434ea1a6e38d0fc74534453) 的 `tools/xtool/patches/1.26.0-evaorbit.patch` 和对应 workflow 重建。主分支的旧 xtool workflow 不能复现该版本。[构建 51252828901](https://github.com/ybybyb8b/EvaOrbit/actions/runs/51252828901) 的 AppImage 已通过 5.2 → 5.3 真机覆盖安装。重新构建后须重新审计产物及 SHA。
 
-今天出现过两个容易混淆的 AppImage 版本：
+旧版 `786eadaa…` 对既有 App ID 的能力设置做严格相等比较，可能报 `Renewal did not modify any capability`。新版仅对本机确认的 Host、无额外设置的 HealthKit 请求，依据签名描述文件判断授权。保留 HealthKit 和后台交付、Team、应用身份、证书、设备及有效期校验。不要修改 Apple 能力或卸载应用来排除此错误。
 
-| EvaOrbit 提交 | AppImage SHA-256 | 结论 |
-| --- | --- | --- |
-| `652d234` | `5ec1cec6d5b60bb5d70c122b6f72b0da214f2e5d4831b67da42e507af8e79461` | auth compatibility 的有限 503 重试版本；真实日志中三次 AppTokens 请求仍全部 503，不能作为最终成功基线 |
-| `0bacf52` | `9f23739f9ca45a7506d3290878853e067706b26f510deefafc9728add3c5a628` | 在前者基础上加入 fresh-TLS 修复；2026-09-01 实际完成 `Logged in` 和真机安装，当前复用基线 |
+安装脚本要求本机 `~/.config/evaorbit/expected-host-bundle-id`（设置 XDG_CONFIG_HOME 时使用该目录下的 evaorbit 子目录）与原安装身份匹配。仅从已核验的原安装获取，不猜测或提交该值。
 
-当前 workflow 会按顺序应用 HealthKit patch 和 auth patch，并检查 fresh-TLS marker。推荐把已审计 AppImage 安装为：
+安装已审计 AppImage：
 
 ```bash
 mkdir -p "$HOME/.local/bin"
@@ -170,7 +164,7 @@ sha256sum "$HOME/.local/bin/xtool"
 当前已验证输出必须是：
 
 ```text
-9f23739f9ca45a7506d3290878853e067706b26f510deefafc9728add3c5a628
+0e62167366f22aa2b7f1a79a4141db26b99e5af5eb4f57a8d49a4c3dd3ed5228
 ```
 
 WSL 中运行 AppImage 需要：
@@ -348,7 +342,7 @@ sha256sum EvaOrbitHost-ad-hoc.ipa
 
 ### 2. 安装并确认 patched xtool
 
-从 `Build patched xtool` 的已审计 artifact 取得 AppImage，安装到 `~/.local/bin/xtool`，并确认 SHA 为当前基线 `9f23739f...5a628`。不要从第三方下载预编译二进制。
+从 `Build patched xtool` 的已审计 artifact 取得 AppImage，安装到 `~/.local/bin/xtool`，并确认 SHA 为当前基线 `0e621673...d5228`。不要从第三方下载预编译二进制。
 
 ### 3. 恢复 WSL → iPhone 环境
 
@@ -383,11 +377,11 @@ bash scripts/ios/xtool-install.sh /mnt/d/下载/EvaOrbitHost-ad-hoc.ipa
 
 如果 xtool 询问是否撤销旧的免费 Team certificate，按当前安装提示确认。不要主动 reset pseudo-device。
 
-## 场景 B：7 天后续签 / 重新 install
+## 场景 B：按实际到期时间续签 / 重新 install
 
-安装脚本现在会在 `xtool install` 成功后，自动记录安装时间并更新一条「重新签名安装 EO Host」任务，默认在安装后第 6 天提醒。依赖 Windows 或 WSL 的 Node.js 24+，以及本仓库 `.env.local` 中可连接的 `DATABASE_URL`；多账户需设置 `EVAORBIT_ALLOWED_EMAIL`。提醒写入使用现有任务/提醒表的事务，不改变签名和传输链。
+安装脚本现在会在 `xtool install` 成功后，自动记录安装时间并更新一条「重新签名安装 EO Host」任务，按已安装包的签名描述文件到期前一天提醒。依赖 Windows 或 WSL 的 Node.js 24+，以及本仓库 `.env.local` 中可连接的 `DATABASE_URL`；多账户需设置 `EVAORBIT_ALLOWED_EMAIL`。提醒写入使用现有任务/提醒表的事务，不改变签名和传输链。
 
-安装成功后打开 Host，并保持 Apple Integration 中 Tasks 路由及目标列表的双向同步启用，任务才会自动同步为 Apple 提醒事项。每次重装更新同一条任务及关联的 Apple Reminder，不新增每周重复系列。实际签名有效期从 profile 签发时起算，脚本当前仅按安装后 7 天估算，未读取重签后的真实到期时间。
+安装成功后打开 Host，并保持 Apple Integration 中 Tasks 路由及目标列表的双向同步启用，任务才会自动同步为 Apple 提醒事项。每次重装更新同一条任务及关联的 Apple Reminder，不新增每周重复系列。实际签名有效期从 profile 签发时起算，普通覆盖安装可复用剩余超过 24 小时的有效 profile。需要延长有效期时，在已有 verifiedExpiresAt 回执的前提下，给安装命令加上 `EVAORBIT_FORCE_RENEWAL=1` 前缀，要求新到期时间晚于原值。缺少唯一有效的到期回执时不更新提醒。
 
 数据库暂时不可达时，安装结果仍然成功，安装时间保存在 Git 忽略的 `tmp/ios-host-installation.json`。恢复连接后，在仓库根目录执行 `node scripts/ios/host-renewal-reminder.mjs --retry`；它沿用记录中的安装日期。直接调用 `xtool install` 绕过包装脚本不会记录时间或更新提醒。尚无安装记录时不得用重试当作一次新安装。
 
@@ -457,7 +451,7 @@ Sleep / 只读指标扩展见 [`HEALTHKIT_SLEEP.md`](./HEALTHKIT_SLEEP.md)：新
 
 ### 辅助脚本提示 xtool SHA 不匹配
 
-停止操作，确认 `command -v xtool` 和 `~/.local/bin/xtool`。不要因为方便直接跳过校验。只有来源、固定 upstream、两份 patch 和 workflow 都完成审计后，才使用 `--skip-sha256` 做一次性验证并更新基线。
+停止操作，确认 `command -v xtool` 和 `~/.local/bin/xtool`。不要因为方便直接跳过校验。只有来源、固定 upstream、专用分支补丁和 workflow 都完成审计后，才使用 `--skip-sha256` 做一次性验证并更新基线。
 
 ### TCP 27016 不可达
 
@@ -479,7 +473,7 @@ Sleep / 只读指标扩展见 [`HEALTHKIT_SLEEP.md`](./HEALTHKIT_SLEEP.md)：新
 
 ### AppTokens 返回 503 HTML
 
-确认当前 xtool SHA 是 `9f23739f...5a628`。如果有限重试仍全部失败，停止并等待后再完整登录，不要高频撞 Apple 服务。安全诊断日志不能包含完整响应或任何认证信息。
+确认当前 xtool SHA 是 `0e621673...d5228`。如果有限重试仍全部失败，停止并等待后再完整登录，不要高频撞 Apple 服务。安全诊断日志不能包含完整响应或任何认证信息。
 
 ### Bash 一直显示 `>`
 

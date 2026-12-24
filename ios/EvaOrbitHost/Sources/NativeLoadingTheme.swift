@@ -24,9 +24,22 @@ enum NativeAppearanceMode: String {
     }
 }
 
+enum NativeLaunchArtworkStyle: String, Equatable {
+    case classic, spectrum
+}
+
 enum NativeLoadingTheme {
     static let appearancePreferenceKey = "evaorbit.nativeAppearanceMode"
     private static let paletteKey = "evaorbit.launchPalettes.v1"
+    private static let artworkKey = "evaorbit.launchArtwork.v1"
+
+    static func artworkStyle(defaults: UserDefaults = .standard) -> NativeLaunchArtworkStyle {
+        defaults.string(forKey: artworkKey).flatMap(NativeLaunchArtworkStyle.init(rawValue:)) ?? .classic
+    }
+
+    static func storeArtworkStyle(_ style: NativeLaunchArtworkStyle, defaults: UserDefaults = .standard) {
+        defaults.set(style.rawValue, forKey: artworkKey)
+    }
 
     static func store(_ value: Any, defaults: UserDefaults = .standard) -> Bool {
         guard let palettes = value as? [String: [String: String]],

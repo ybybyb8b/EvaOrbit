@@ -26,7 +26,8 @@ test("only capable Hosts receive both launch palettes, including after save and 
   const source = readFileSync("src/components/theme-controller.tsx","utf8");
   const code = ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const calls = [], events = new EventTarget(), palettes = {light:{},dark:{}};
-  let cleanup, onTheme, version;
+  let cleanup, onTheme, version, artworkVersion;
+  const dataset = {};
   const imports = {
     react:{useEffect:start=>{cleanup=start();}},
     "./locale-controller":{useLocale:()=>({appearanceMode:"system"})},
@@ -36,11 +37,11 @@ test("only capable Hosts receive both launch palettes, including after save and 
   const loaded = {};
   events.matchMedia=()=>new EventTarget();
   events.evaPalette={};
-  new Function("require","exports","window","document",code)(key=>imports[key],loaded,events,{documentElement:{dataset:{}}});
+  new Function("require","exports","window","document",code)(key=>imports[key],loaded,events,{documentElement:{dataset}});
   loaded.ThemeController();
   assert.equal(calls.length,0);
   events.EvaOrbitNative={async call(method,params){
-    if(method==="host.getInfo") return {ok:true,result:{methods:["appearance.setPreference"],launchPaletteVersion:version}};
+    if(method==="host.getInfo") return {ok:true,result:{methods:["appearance.setPreference"],launchPaletteVersion:version,launchArtworkVersion:artworkVersion}};
     assert.equal(method,"appearance.setPreference");
     calls.push(params);
     return {ok:true};
@@ -54,9 +55,16 @@ test("only capable Hosts receive both launch palettes, including after save and 
   onTheme();
   await Promise.resolve();
   assert.deepEqual(calls.slice(1),Array(2).fill({appearanceMode:"system",palettes}));
+  artworkVersion=1;
+  dataset.designTheme="spectrum";
+  onTheme(); await Promise.resolve();
+  assert.deepEqual(calls.at(-1),{appearanceMode:"system",palettes,launchArtwork:"spectrum"});
+  dataset.designTheme="vintage";
+  onTheme(); await Promise.resolve();
+  assert.deepEqual(calls.at(-1),{appearanceMode:"system",palettes,launchArtwork:"classic"});
   onTheme();
   cleanup();
   events.dispatchEvent(new Event("evaorbit:palette-saved"));
   await Promise.resolve();
-  assert.equal(calls.length,3);
+  assert.equal(calls.length,5);
 });

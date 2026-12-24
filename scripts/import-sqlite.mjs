@@ -93,11 +93,11 @@ try {
         confidence=excluded.confidence,image_url=excluded.image_url,attachment_id=excluded.attachment_id,created_at=excluded.created_at,updated_at=excluded.updated_at
       where food_logs.user_id=excluded.user_id`;
     for (const row of foodLibrary) await tx`
-      insert into public.food_library (id,user_id,name,brand,category,default_portion,reference_type,reference_energy_kj,reference_kcal,serving_weight,serving_kcal,data_source,notes,updated_at)
-      values (${row.id},${userId},${row.name},${row.brand},${row.category},${row.default_portion},${row.reference_type},${row.reference_energy_kj},${row.reference_kcal},${row.serving_weight},${row.serving_kcal},${row.data_source},${row.notes},${timestamp(row.updated_at)})
+      insert into public.food_library (id,user_id,name,brand,category,default_portion,reference_type,reference_energy_kj,reference_kcal,serving_weight,serving_kcal,data_source,notes,updated_at,default_quantity_unit)
+      values (${row.id},${userId},${row.name},${row.brand},${row.category},${row.default_portion},${row.reference_type},${row.reference_energy_kj},${row.reference_kcal},${row.serving_weight},${row.serving_kcal},${row.data_source},${row.notes},${timestamp(row.updated_at)},${row.default_quantity_unit??null})
       on conflict (id) do update set name=excluded.name,brand=excluded.brand,category=excluded.category,default_portion=excluded.default_portion,
         reference_type=excluded.reference_type,reference_energy_kj=excluded.reference_energy_kj,reference_kcal=excluded.reference_kcal,
-        serving_weight=excluded.serving_weight,serving_kcal=excluded.serving_kcal,data_source=excluded.data_source,notes=excluded.notes,updated_at=excluded.updated_at
+        serving_weight=excluded.serving_weight,serving_kcal=excluded.serving_kcal,data_source=excluded.data_source,notes=excluded.notes,updated_at=excluded.updated_at,default_quantity_unit=case when ${Object.hasOwn(row,"default_quantity_unit")} then excluded.default_quantity_unit else food_library.default_quantity_unit end
       where food_library.user_id=excluded.user_id`;
     for (const row of drinkLogs) await tx`
       insert into public.drink_logs (id,user_id,occurred_at,name,drink_type,sugar_level,estimated_kcal,kcal_min,kcal_max,confidence,food_library_id,notes,created_at,updated_at)

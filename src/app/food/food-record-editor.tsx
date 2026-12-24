@@ -68,7 +68,7 @@ export function FoodRecordEditor({ date, record, initialMealType, onClose, onSav
   }
   function changeConsumption(index: number, value: FoodConsumption) {
     if (consumptions.some((item, other) => other !== index && item.foodLibraryId === value.foodLibraryId)) { setError("该食品已关联，请修改已有食用量"); return; }
-    // A replacement denotes a different food, so its amount starts blank.
+    // A replacement starts with that food’s preferred entry unit and default amount.
     setError(""); updateSelection(draft.foodDishIds,consumptions.map((item, position) => position === index ? preserveReference(value) : item));
   }
   const [places, setPlaces] = useState<FoodPlace[]>([]);
@@ -138,7 +138,6 @@ export function FoodRecordEditor({ date, record, initialMealType, onClose, onSav
     setError("");setChosen(item);setBrowseQuery("");
     if(item.placeId)setSourceOptions(current=>[...current.filter(place=>place.id!==item.placeId),{id:item.placeId!,name:item.placeName}]);
     const consumption=item.library?preserveReference(consumptionFromItem(item.library)):null;
-    if(consumption && item.servingKcal!==null){consumption.quantity=1;consumption.unit="serving";consumption.calculatedKcal=calculateFoodKcal(consumption.nutritionReference!,1,"serving");}
     const items=consumption&&!duplicateFood?[...consumptions,consumption]:consumptions;
     const ids=item.menu?[...draft.foodDishIds,item.menu.id]:draft.foodDishIds;
     const dishes=item.menu?[...selectedDishes,{id:item.menu.id,name:item.name,foodLibraryId:item.library?.id,foodPlaceId:item.placeId??undefined}]:selectedDishes;

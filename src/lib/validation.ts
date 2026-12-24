@@ -806,6 +806,7 @@ export function parseFoodLibraryItem(value: unknown) {
     name: text(body.name, "食品名称", 200)!, brand: text(body.brand ?? "", "品牌", 120, false) ?? "",
     category: enumValue(body.category, "食品分类", ["staple", "dish", "snack", "drink", "other"] as const, "other"),
     defaultPortion: text(body.defaultPortion ?? "", "默认分量", 160, false) ?? "",
+    ...(body.defaultQuantityUnit === undefined ? {} : { defaultQuantityUnit: body.defaultQuantityUnit === null ? null : enumValue(body.defaultQuantityUnit, "默认计量方式", ["g", "ml", "serving"] as const, "g") }),
     referenceType: enumValue(body.referenceType, "参考类型", ["per_100g", "per_100ml", "per_serving"] as const, "per_serving"),
     referenceEnergyKj: optionalNumber(body.referenceEnergyKj, "参考能量"), referenceKcal: optionalNumber(body.referenceKcal, "参考热量"),
     servingWeight: optionalNumber(body.servingWeight, "份量重量"), servingKcal: optionalNumber(body.servingKcal, "每份热量"),
@@ -822,6 +823,7 @@ export function parseFoodLibraryItemPatch(value: unknown) {
     category: body.category,
     drinkType: body.drinkType,
     defaultPortion: body.defaultPortion,
+    defaultQuantityUnit: body.defaultQuantityUnit,
     referenceType: body.referenceType,
     referenceEnergyKj: body.referenceEnergyKj,
     referenceKcal: body.referenceKcal,
@@ -831,7 +833,7 @@ export function parseFoodLibraryItemPatch(value: unknown) {
     notes: body.notes,
   });
   const keys = [
-    "name", "brand", "category", "foodPlaceId", "drinkType", "defaultPortion", "referenceType", "referenceEnergyKj", "referenceKcal",
+    "name", "brand", "category", "foodPlaceId", "drinkType", "defaultPortion", "defaultQuantityUnit", "referenceType", "referenceEnergyKj", "referenceKcal",
     "servingWeight", "servingKcal", "dataSource", "notes",
   ] as const;
   const result = Object.fromEntries(keys.filter((key) => body[key] !== undefined).map((key) => [key, parsed[key]]));

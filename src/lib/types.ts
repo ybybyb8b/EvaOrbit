@@ -557,6 +557,8 @@ export interface FoodLibraryItem {
   brand: string;
   category: FoodCategory;
   defaultPortion: string;
+  /** null/omitted = automatic; applies to new portions only. */
+  defaultQuantityUnit?: FoodQuantityUnit | null;
   referenceType: FoodReferenceType;
   referenceEnergyKj: number | null;
   referenceKcal: number | null;

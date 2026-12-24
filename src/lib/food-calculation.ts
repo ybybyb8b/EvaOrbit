@@ -10,6 +10,29 @@ export function defaultFoodUnit(reference: FoodNutritionReference): FoodQuantity
   return reference.referenceType === "per_100g" ? "g" : reference.referenceType === "per_100ml" ? "ml" : "serving";
 }
 
+/** Allowed entry units follow the nutrition basis, not the preferred default. */
+export function foodEntryUnits(reference: FoodNutritionReference): FoodQuantityUnit[] {
+  const primary = defaultFoodUnit(reference);
+  const units: FoodQuantityUnit[] = [primary];
+  if (reference.servingWeight != null && reference.servingWeight > 0 && reference.referenceType !== "per_100ml") units.push(primary === "g" ? "serving" : "g");
+  if (reference.servingKcal != null && !units.includes("serving")) units.push("serving");
+  return units;
+}
+
+/** Legacy fallback is conservative: loose foods use grams, fixed package portions and dishes may use servings. */
+export function initialFoodPortion(item: Pick<FoodLibraryItem, "defaultQuantityUnit" | "defaultPortion" | "category" | "dataSource"> & FoodNutritionReference): { unit: FoodQuantityUnit; quantity: number | null } {
+  const available = foodEntryUnits(item);
+  const servingKcal = calculateFoodKcal(item, 1, "serving");
+  const fixedPackage = item.dataSource === "package_label" && /^\s*(?:1|一)\s*(?:包|袋|盒|杯|瓶|罐|条|片|份)(?:\s|[（(／/]|$)/.test(item.defaultPortion);
+  const preferred = item.defaultQuantityUnit;
+  const weighByGrams = available.includes("g") && /按(?:实际|可食|称重|克数|克)|实测|称重/.test(item.defaultPortion);
+  const unit = preferred && available.includes(preferred) ? preferred
+    : weighByGrams ? "g"
+    : servingKcal != null && (item.referenceType === "per_serving" || item.category === "dish" || fixedPackage) ? "serving"
+    : defaultFoodUnit(item);
+  return { unit, quantity: unit === "serving" && servingKcal !== null ? 1 : null };
+}
+
 export function foodReferenceKcal(reference: FoodNutritionReference) {
   return (reference.referenceType === "per_serving" ? reference.servingKcal : null)
     ?? reference.referenceKcal ?? (reference.referenceEnergyKj === null ? null : reference.referenceEnergyKj / 4.184);

@@ -15,7 +15,7 @@ import { SuggestedInput } from "@/components/suggested-input";
 import { ToastNotice } from "@/components/action-toast";
 import { PageLoading } from "@/components/page-loading";
 import { FoodDeleteAction } from "../food-delete-action";
-import { foodReferenceKcal } from "@/lib/food-calculation";
+import { calculateFoodKcal, foodEntryUnits, initialFoodPortion } from "@/lib/food-calculation";
 import { useLocale } from "@/components/locale-controller";
 import { translateUiCopy } from "@/lib/ui-copy";
 import styles from "./food-library.module.css";
@@ -24,9 +24,9 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/icons";
 import { FormSheet } from "@/components/form-sheet";
 import { PageHeading as PageHeader } from "@/components/page-heading";
-import type { ApiError, FoodCategory, FoodDataSource, FoodLibraryItem, FoodReferenceType } from "@/lib/types";
+import type { ApiError, FoodCategory, FoodDataSource, FoodLibraryItem, FoodQuantityUnit, FoodReferenceType } from "@/lib/types";
 
-const empty = { foodPlaceId:"", name: "", brand: "", category: "other" as FoodCategory, drinkType: "" as Exclude<DrinkType,"water"> | "", defaultPortion: "", referenceType: "per_serving" as FoodReferenceType, referenceEnergyKj: "", referenceKcal: "", servingWeight: "", servingKcal: "", dataSource: "manual" as FoodDataSource, notes: "" };
+const empty = { foodPlaceId:"", name: "", brand: "", category: "other" as FoodCategory, drinkType: "" as Exclude<DrinkType,"water"> | "", defaultPortion: "", defaultQuantityUnit: "" as FoodQuantityUnit | "", referenceType: "per_serving" as FoodReferenceType, referenceEnergyKj: "", referenceKcal: "", servingWeight: "", servingKcal: "", dataSource: "manual" as FoodDataSource, notes: "" };
 type Draft = typeof empty;
 
 const categoryLabels:Record<FoodCategory,string>={staple:"主食",dish:"菜品",snack:"零食",drink:"饮品",other:"其他"};
@@ -40,6 +40,7 @@ function draftFromItem(item: FoodLibraryItem): Draft {
     category: item.category,
     drinkType: item.drinkType ?? "",
     defaultPortion: item.defaultPortion,
+    defaultQuantityUnit: item.defaultQuantityUnit ?? "",
     referenceType: item.referenceType,
     referenceEnergyKj: item.referenceEnergyKj === null ? "" : String(item.referenceEnergyKj),
     referenceKcal: item.referenceKcal === null ? "" : String(item.referenceKcal),
@@ -99,7 +100,7 @@ export function FoodLibraryView(){
   async function submit(event: FormEvent) {
     event.preventDefault(); if (previewOnly || saving) return; setError(""); setNotice(""); setSaving(true);
     const optionalNumber = (value: string) => value ? Number(value) : null;
-    const body = { ...draft, foodPlaceId:draft.foodPlaceId?Number(draft.foodPlaceId):null, drinkType: draft.category === "drink" ? draft.drinkType || null : null, referenceEnergyKj: optionalNumber(draft.referenceEnergyKj), referenceKcal: optionalNumber(draft.referenceKcal), servingWeight: optionalNumber(draft.servingWeight), servingKcal: optionalNumber(draft.servingKcal) };
+    const body = { ...draft, defaultQuantityUnit: draft.defaultQuantityUnit && availableUnits.includes(draft.defaultQuantityUnit) ? draft.defaultQuantityUnit : null, foodPlaceId:draft.foodPlaceId?Number(draft.foodPlaceId):null, drinkType: draft.category === "drink" ? draft.drinkType || null : null, referenceEnergyKj: optionalNumber(draft.referenceEnergyKj), referenceKcal: optionalNumber(draft.referenceKcal), servingWeight: optionalNumber(draft.servingWeight), servingKcal: optionalNumber(draft.servingKcal) };
     const editing = editingId;
     try{
       const response = await businessFetch(editing ? `/api/food/library/${editing}` : "/api/food/library", { method: editing ? "PATCH" : "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -122,6 +123,9 @@ export function FoodLibraryView(){
     }finally{setSaving(false);}
   }
 
+  const unitLabels = {g: "按克", ml: "按毫升", serving: "按份"};
+  const draftNutrition = { referenceType: draft.referenceType, referenceKcal: draft.referenceKcal === "" ? null : Number(draft.referenceKcal), referenceEnergyKj: draft.referenceEnergyKj === "" ? null : Number(draft.referenceEnergyKj), servingKcal: draft.servingKcal === "" ? null : Number(draft.servingKcal), servingWeight: draft.servingWeight === "" ? null : Number(draft.servingWeight) };
+  const availableUnits = foodEntryUnits(draftNutrition);
   return <div className="page food-library-page">
     <PageHeader eyebrow="Food & Drink" title="Food Library" action={<PageAction label="添加食品" onClick={openCreate}><Icon name="plus" />添加食品</PageAction>} />
 
@@ -135,8 +139,10 @@ export function FoodLibraryView(){
       </div></section>
       <section className={styles.formSection} aria-labelledby="library-nutrition"><h3 id="library-nutrition">营养参考</h3><div className="form-grid">
         <div className="field wide"><span>热量基准</span><SearchableSelect label="热量基准" searchable={false} value={draft.referenceType} onValueChange={(value) => setDraft({ ...draft, referenceType: value as FoodReferenceType })} options={[{value:"per_serving",label:"每份"},{value:"per_100g",label:"每 100 克"},{value:"per_100ml",label:"每 100 毫升"}]}/></div>
-        <div className="field wide"><span>默认份量</span><SuggestedInput recommendationStyle="chips" suggestionLabel="份量" suggestions={[...items.map(item => item.defaultPortion), "1 份", "1 碗", "1 个"]} value={draft.defaultPortion} onValueChange={nextValue => setDraft({ ...draft, defaultPortion: nextValue })} placeholder="例如：1 杯 / 35 克" /></div>
+        <div className="field wide"><span>默认计量方式</span><SearchableSelect label="默认计量方式" presentation="dropdown" searchable={false} value={availableUnits.includes(draft.defaultQuantityUnit as FoodQuantityUnit)?draft.defaultQuantityUnit:""} onValueChange={value=>setDraft({...draft,defaultQuantityUnit:value as Draft["defaultQuantityUnit"]})} options={[{value:"",label:`${t("自动")} · ${t(unitLabels[initialFoodPortion({...draftNutrition,category:draft.category,dataSource:draft.dataSource,defaultPortion:draft.defaultPortion}).unit])}`},...availableUnits.map(value=>({value,label:t(unitLabels[value])}))]}/></div>
+        <div className="field wide"><span>份量说明（可选）</span><SuggestedInput recommendationStyle="chips" suggestionLabel="份量" suggestions={[...items.map(item => item.defaultPortion), "1 份", "1 碗", "1 个"]} value={draft.defaultPortion} onValueChange={nextValue => setDraft({ ...draft, defaultPortion: nextValue })} placeholder="例如：1 杯 / 35 克" /></div>
         <label className="field"><span>基准热量 kcal</span><input type="number" min={0} step="any" value={draft.referenceKcal} onChange={(event) => setDraft({ ...draft, referenceKcal: event.target.value })} /></label>
+        {draft.referenceType!=="per_100ml"&&<label className="field"><span>每份重量（克）</span><input type="number" min={0} step="any" value={draft.servingWeight} onChange={event=>setDraft({...draft,servingWeight:event.target.value})}/></label>}
         <label className="field"><span>每份热量 kcal</span><input type="number" min={0} step="any" value={draft.servingKcal} onChange={(event) => setDraft({ ...draft, servingKcal: event.target.value })} /></label>
         <div className="field wide"><span>数据来源</span><SearchableSelect label="数据来源" searchable={false} value={draft.dataSource} onValueChange={(value) => setDraft({ ...draft, dataSource: value as FoodDataSource })} options={Object.entries(sourceLabels).map(([value,label])=>({value,label}))}/></div>
       </div></section>
@@ -150,8 +156,9 @@ export function FoodLibraryView(){
     <div className={styles.summary}><span role="status">{loading?t("正在加载…"):english ? `Showing ${items.length} items` : `显示 ${items.length} 项`}</span>{query&&<button type="button" className="text-button" onClick={()=>setQuery("")}>清除搜索</button>}</div>
     {loadError&&<div className={styles.loadError}><ErrorNotice inline as="span">{t(loadError)}</ErrorNotice><button type="button" className="text-button" onClick={()=>void load()}>重试</button></div>}
     {loading&&!items.length?<PageLoading title="食品库" englishTitle="library" inline/>:items.length ? <ul className={styles.list} aria-label={t("食品列表")} aria-busy={loading}>{items.map((item) => {
-      const kcal=item.servingKcal??foodReferenceKcal(item);
-      const basis=item.servingKcal!==null||item.referenceType==="per_serving"?"每份":item.referenceType==="per_100g"?"每 100 克":"每 100 毫升";
+      const {unit}=initialFoodPortion(item);
+      const kcal=calculateFoodKcal(item,unit==="serving"?1:100,unit);
+      const basis=unit==="serving"?"每份":unit==="g"?"每 100 克":"每 100 毫升";
       const owner=places.find(place=>place.id===item.foodPlaceId);
       const context=[item.brand,t(categoryLabels[item.category]),item.foodPlaceId?(owner?[owner.name,owner.branch].filter(Boolean).join(" · "):t("店铺食品")):""].filter(Boolean).join(" · ");
       return <li className={`food-library-card ${styles.row}`} key={item.id}>

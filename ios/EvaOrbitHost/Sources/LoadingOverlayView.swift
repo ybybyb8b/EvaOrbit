@@ -15,8 +15,9 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
 
     private let palette: LoadingThemePalette
     private let launchStyle: LaunchStyle
-    private let artworkView: OrbitArtworkView
-    private let failureArtworkView: OrbitArtworkView
+    private let artworkStyle: NativeLaunchArtworkStyle
+    private let artworkView: UIView & LaunchArtwork
+    private let failureArtworkView: UIView & LaunchArtwork
     private let wordmarkLabel = UILabel()
     private let brandContainer = UIView()
     private let failureContainer = UIStackView()
@@ -25,11 +26,17 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
     private let retryButton = UIButton(type: .system)
     private var animationGeneration = 0
 
-    init(palette: LoadingThemePalette = .current(), launchStyle: LaunchStyle = .web) {
+    init(palette: LoadingThemePalette = .current(), launchStyle: LaunchStyle = .web, artworkStyle: NativeLaunchArtworkStyle = .classic) {
         self.palette = palette
         self.launchStyle = launchStyle
-        artworkView = OrbitArtworkView(palette: palette)
-        failureArtworkView = OrbitArtworkView(palette: palette)
+        self.artworkStyle = artworkStyle
+        if artworkStyle == .spectrum {
+            artworkView = SpectrumAsciiOrbitView(palette: palette)
+            failureArtworkView = SpectrumAsciiOrbitView(palette: palette)
+        } else {
+            artworkView = OrbitArtworkView(palette: palette)
+            failureArtworkView = OrbitArtworkView(palette: palette)
+        }
         super.init(frame: .zero)
         accessibilityViewIsModal = true
         configureBrand()
@@ -55,6 +62,21 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
         brandContainer.isHidden = false
         brandContainer.alpha = 1
         brandContainer.transform = .identity
+        if artworkStyle == .spectrum {
+            let reduceMotion = UIAccessibility.isReduceMotionEnabled
+            artworkView.prepareForIntro()
+            artworkView.playIntro(reduceMotion: reduceMotion)
+            wordmarkLabel.transform = .identity
+            wordmarkLabel.alpha = reduceMotion ? 1 : 0
+            if !reduceMotion {
+                UIView.animate(withDuration: 0.26, delay: 0.08, options: [.curveEaseOut, .beginFromCurrentState]) {
+                    self.wordmarkLabel.alpha = 1
+                }
+            }
+            // Never keep a ready launch waiting for the ASCII animation to finish.
+            completion()
+            return
+        }
         if launchStyle == .local {
             wordmarkLabel.alpha = 1
             wordmarkLabel.transform = .identity
@@ -103,11 +125,11 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
         animationGeneration += 1
         let generation = animationGeneration
         prepareToShow()
-        artworkView.stopAnimations()
+        artworkView.stopAnimations(preservingVisibleState: false)
         failureContainer.isHidden = false
         failureContainer.layoutIfNeeded()
         failureArtworkView.showCompleteArtwork()
-        failureArtworkView.stopAnimations()
+        failureArtworkView.stopAnimations(preservingVisibleState: false)
         if launchStyle == .local {
             brandContainer.isHidden = true
             failureContainer.alpha = 1
@@ -168,13 +190,14 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
         wordmarkLabel.translatesAutoresizingMaskIntoConstraints = false
         wordmarkLabel.textAlignment = .center
         wordmarkLabel.adjustsFontForContentSizeCategory = false
-        let font = UIFont(name: "Didot", size: 15) ?? UIFont(name: "TimesNewRomanPSMT", size: 15) ?? .systemFont(ofSize: 15, weight: .regular)
-        wordmarkLabel.attributedText = NSAttributedString(string: "EvaOrbit", attributes: [.font: font, .kern: 5.5])
+        let spectrum = artworkStyle == .spectrum
+        let font = spectrum ? UIFont.monospacedSystemFont(ofSize: 18, weight: .medium) : (UIFont(name: "Didot", size: 15) ?? UIFont(name: "TimesNewRomanPSMT", size: 15) ?? .systemFont(ofSize: 15, weight: .regular))
+        wordmarkLabel.attributedText = NSAttributedString(string: "EvaOrbit", attributes: [.font: font, .kern: spectrum ? 0.9 : 5.5])
 
         brandContainer.addSubview(artworkView)
         brandContainer.addSubview(wordmarkLabel)
         addSubview(brandContainer)
-        let preferredArtworkWidth = artworkView.widthAnchor.constraint(equalToConstant: 260)
+        let preferredArtworkWidth = artworkView.widthAnchor.constraint(equalToConstant: spectrum ? 310 : 260)
         preferredArtworkWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
             brandContainer.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
@@ -185,10 +208,10 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
             artworkView.centerXAnchor.constraint(equalTo: brandContainer.centerXAnchor),
             artworkView.leadingAnchor.constraint(equalTo: brandContainer.leadingAnchor),
             artworkView.trailingAnchor.constraint(equalTo: brandContainer.trailingAnchor),
-            artworkView.widthAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.widthAnchor, multiplier: 0.68),
+            artworkView.widthAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.widthAnchor, multiplier: spectrum ? 0.82 : 0.68),
             preferredArtworkWidth,
-            artworkView.heightAnchor.constraint(equalTo: artworkView.widthAnchor, multiplier: 0.68),
-            wordmarkLabel.topAnchor.constraint(equalTo: artworkView.bottomAnchor, constant: 15),
+            artworkView.heightAnchor.constraint(equalTo: artworkView.widthAnchor, multiplier: spectrum ? 0.88 : 0.68),
+            wordmarkLabel.topAnchor.constraint(equalTo: artworkView.bottomAnchor, constant: spectrum ? 8 : 15),
             wordmarkLabel.leadingAnchor.constraint(equalTo: brandContainer.leadingAnchor),
             wordmarkLabel.trailingAnchor.constraint(equalTo: brandContainer.trailingAnchor),
             wordmarkLabel.bottomAnchor.constraint(equalTo: brandContainer.bottomAnchor),
@@ -204,7 +227,7 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
 
         failureArtworkView.translatesAutoresizingMaskIntoConstraints = false
         failureTitleLabel.text = "Connection failed"
-        failureTitleLabel.font = UIFont(name: "Didot", size: 25) ?? UIFont(name: "TimesNewRomanPSMT", size: 25) ?? .systemFont(ofSize: 25, weight: .medium)
+        failureTitleLabel.font = artworkStyle == .spectrum ? .systemFont(ofSize: 23, weight: .medium) : (UIFont(name: "Didot", size: 25) ?? UIFont(name: "TimesNewRomanPSMT", size: 25) ?? .systemFont(ofSize: 25, weight: .medium))
         failureTitleLabel.textAlignment = .center
         failureTitleLabel.adjustsFontForContentSizeCategory = true
         failureMessageLabel.text = "Please check your connection\nand try again."

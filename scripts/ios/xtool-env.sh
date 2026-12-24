@@ -12,15 +12,19 @@ fi
 _evaorbit_xtool_env() {
   local verify_sha256=true
   local show_next_steps=true
+  local require_renewal=false
   local xtool_path="${HOME}/.local/bin/xtool"
   local expected_sha256="9f23739f9ca45a7506d3290878853e067706b26f510deefafc9728add3c5a628"
   local candidate_sha256="28b92e6bf0bac73035290e4a34f7f2ee84d310384a37f9bde1917941821be618"
-  local renewal_sha256="786eadaa0d69ebbc2929674d718cc5daadc51c858833f3bedbd1c525b2ec617d"
+  local renewal_sha256="0e62167366f22aa2b7f1a79a4141db26b99e5af5eb4f57a8d49a4c3dd3ed5228"
   local actual_sha256
   local windows_gateway
 
   while (($# > 0)); do
     case "$1" in
+      --require-renewal)
+        require_renewal=true
+        ;;
       --skip-sha256)
         verify_sha256=false
         ;;
@@ -55,11 +59,15 @@ _evaorbit_xtool_env() {
 
   actual_sha256="$(sha256sum "$xtool_path" | awk '{ print $1 }')"
   echo "xtool SHA-256: $actual_sha256"
+  if [[ "$require_renewal" == true && "$actual_sha256" != "$renewal_sha256" ]]; then
+    echo "Host installation requires the audited renewal build ($renewal_sha256). No install attempted." >&2
+    return 1
+  fi
   if [[ "$verify_sha256" == true && "$actual_sha256" != "$expected_sha256" && "$actual_sha256" != "$candidate_sha256" && "$actual_sha256" != "$renewal_sha256" ]]; then
     echo "Unexpected xtool SHA-256; refusing to continue." >&2
     echo "Expected the 2026-09-01 real-device-tested build: $expected_sha256" >&2
     echo "Or the 2026-12-22 CI-audited 1.26.0 candidate: $candidate_sha256" >&2
-    echo "Or the 2026-12-23 CI-built renewal candidate: $renewal_sha256" >&2
+    echo "Or the 2026-12-23 HealthKit renewal build: $renewal_sha256" >&2
     echo "Audit a rebuilt binary before using --skip-sha256." >&2
     return 1
   fi
@@ -74,7 +82,7 @@ _evaorbit_xtool_env() {
   # for the CI-audited candidate only (validated against real Anisette data).
   if [[ "$actual_sha256" == "$candidate_sha256" || "$actual_sha256" == "$renewal_sha256" ]]; then
     export XTL_OMNISETTE_URL="https://ani.sidestore.io"
-    echo "xtool: EvaOrbit 1.26.0 (CI-audited; real-device install pending)"
+    echo "xtool: EvaOrbit 1.26.0 (CI-audited)"
   fi
 
   if [[ "$actual_sha256" == "$renewal_sha256" ]]; then

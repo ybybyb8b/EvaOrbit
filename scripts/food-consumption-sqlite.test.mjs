@@ -29,6 +29,16 @@ test("food portions persist through CRUD, migrations, library updates, summaries
       const old=db.getFoodLog(1);assert.equal(old.estimatedKcal,300);assert.equal(old.kcalMin,250);assert.deepEqual(old.foodLibraryItems,[]);assert.equal(old.foodKcalMode,"manual");
       const place=db.createFoodPlace(parseFoodPlace({name:"超市",kind:"retail"}));
       const a=db.upsertFoodLibraryItem(parseFoodLibraryItem({name:"饼干",referenceType:"per_100g",referenceKcal:530}));
+      const fruit=db.upsertFoodLibraryItem(parseFoodLibraryItem({name:"耙耙柑",referenceType:"per_100g",referenceKcal:50,servingWeight:180,defaultQuantityUnit:"g"}));
+      assert.equal(db.getFoodLibraryItem(fruit.id).defaultQuantityUnit,"g");
+      db.upsertFoodLibraryItem(parseFoodLibraryItem({name:"耙耙柑",referenceType:"per_100g",referenceKcal:50,servingWeight:180}));
+      assert.equal(db.getFoodLibraryItem(fruit.id).defaultQuantityUnit,"g");
+      await food.updateFoodLibraryItem(fruit.id,{defaultQuantityUnit:"serving"});
+      assert.equal(db.getFoodLibraryItem(fruit.id).defaultQuantityUnit,"serving");
+      await food.updateFoodLibraryItem(fruit.id,{notes:"unchanged"});
+      assert.equal(db.getFoodLibraryItem(fruit.id).defaultQuantityUnit,"serving");
+      await food.updateFoodLibraryItem(fruit.id,{defaultQuantityUnit:null});
+      assert.equal(db.getFoodLibraryItem(fruit.id).defaultQuantityUnit,null);
       const b=db.upsertFoodLibraryItem(parseFoodLibraryItem({name:"牛奶",referenceType:"per_100ml",referenceKcal:40}));
       const portions=[{foodLibraryId:a.id,quantity:18.6,unit:"g"},{foodLibraryId:b.id,quantity:250,unit:"ml"}];
       const saved=await food.createFoodLog(parseNewFoodLog({title:"早餐",occurredAt:"2026-10-05T04:00:00.000Z",occurredHasExplicitTime:false,foodPlaceId:place.id,foodLibraryItems:portions,foodKcalMode:"auto",estimatedKcal:999}));
