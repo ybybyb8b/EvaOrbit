@@ -1,5 +1,6 @@
 import sharp from "sharp";
-import {ValidationError} from "./validation.ts";
+import {publicJournalArtworkUrl} from "./journal-artwork-url.ts";
+export {publicJournalArtworkUrl} from "./journal-artwork-url.ts";
 import {configuredR2Store,ownedR2Key,r2Digest} from "./r2-store.ts";
 
 const sourceLimit = 2 * 1024 * 1024;
@@ -7,16 +8,6 @@ const thumbnailLimit = 128 * 1024;
 const supportedTypes = new Set(["image/jpeg","image/png","image/webp"]);
 const active = new Map<string,Promise<string>>();
 
-export function publicJournalArtworkUrl(raw: unknown) {
-  if(typeof raw!=="string"||raw.length>2048)throw new ValidationError("Invalid music cover URL");
-  let url:URL;
-  try{url=new URL(raw);}catch{throw new ValidationError("Invalid music cover URL");}
-  const apple=/^is[1-9](?:-ssl)?\.mzstatic\.com$/.test(url.hostname)&&url.pathname.startsWith("/image/");
-  const spotify=["i.scdn.co","image-cdn-ak.spotifycdn.com"].includes(url.hostname)&&url.pathname.startsWith("/image/");
-  if(url.protocol!=="https:"||url.port||url.username||url.password||url.hash||!(apple||spotify))
-    throw new ValidationError("Music cover host is not supported");
-  return url.href;
-}
 
 async function thumbnail(url:string,fetcher:typeof fetch) {
   const response=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(5000),headers:{Accept:"image/jpeg,image/png,image/webp"}});

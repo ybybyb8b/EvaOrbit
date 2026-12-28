@@ -70,6 +70,8 @@ test('Postgres delivery linking is atomic, scoped and preserves purchase and leg
     await migrate('202611200001_relation_gift_items');
     await migrate('202612170002_relation_gift_progress');
     await migrate('202612170002_relation_gift_progress');
+    await migrate('202612260001_relation_courtesies');
+    await migrate('202612260001_relation_courtesies');
     await db.exec(`select set_config('test.uid','${account}',false); set role authenticated; insert into relation_people(id,name) values(1,'Dani'),(2,'Ruby'),(3,'Other');`);
     const self={key:'self',partyType:'self',personId:null,shareAmountMinor:null,paidAmountMinor:null};
     const member=(id)=>({...self,key:'p'+id,partyType:'person',personId:id});
@@ -84,6 +86,17 @@ test('Postgres delivery linking is atomic, scoped and preserves purchase and leg
     await assert.rejects(save(null,{...meet,sentGiftIds:[gift,otherGift]}),/收礼人/);
     assert.equal((await record(gift)).sent,null);
     assert.equal((await db.query("select * from relation_events where title='Lunch'")).rows.length,0);
+    const exchangeRows=[{personId:1,direction:'in',category:'meal',label:'Dinner',amountMinor:12000},
+      {personId:2,direction:'out',category:'drink',label:'Coffee',amountMinor:null}];
+    const exchange={...meet,sentGiftIds:[],courtesies:exchangeRows};
+    const {rows:[{id:exchangeId}]}=await db.query('select save_relation_courtesies(null,$1::jsonb) as id',[JSON.stringify(exchange)]);
+    const readExchange=async()=> (await db.query('select courtesies from relation_events where id=$1',[exchangeId])).rows[0].courtesies;
+    assert.deepEqual(await readExchange(),exchangeRows);
+    await assert.rejects(save(exchangeId,{...meet,sentGiftIds:[]}),/Update the app/);
+    await assert.rejects(save(exchangeId,{...exchange,courtesies:[{...exchangeRows[0],personId:3}]}),/Invalid courtesy/);
+    assert.deepEqual(await readExchange(),exchangeRows);
+    await save(exchangeId,{...exchange,courtesies:[]});assert.equal(await readExchange(),null);
+    await db.query("delete from relation_events where id=$1",[exchangeId]);
     const meeting=await save(null,meet);
     assert.deepEqual(await record(gift),{bought:'2026-12-15',sent:'2026-12-17',meeting});
     assert.equal((await record(legacy)).sent,null);

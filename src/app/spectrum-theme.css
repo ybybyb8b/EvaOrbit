@@ -3,6 +3,7 @@
 [data-launch-sample="spectrum"],
 html[data-design-theme="spectrum"][data-mode] {
  --browser-theme-color:#f7f8f6;
+ --sp-launch-planet:#22698b;--sp-launch-orbit:#7055ae;
  --surface-canvas:#f2f2f2;--surface-card:#fcfcfc;--surface-raised:#fff;
  --surface-soft:#e9e9e9;--surface-tint:#e1e1e1;--text-primary:#252b30;--text-secondary:#596169;
  --surface-card-rgb:252 252 252;--surface-raised-rgb:255 255 255;--surface-soft-rgb:233 233 233;
@@ -18,6 +19,7 @@ html[data-design-theme="spectrum"][data-mode] {
 [data-launch-sample="spectrum"][data-mode="dark"],
 html[data-design-theme="spectrum"][data-mode="dark"] {
  --browser-theme-color:#101215;
+ --sp-launch-planet:#92dcf6;--sp-launch-orbit:#bea6ff;
  --surface-canvas:#191919;--surface-card:#282828;--surface-raised:#343434;
  --surface-soft:#343434;--surface-tint:#414141;--text-primary:#f1f2ee;--text-secondary:#c1c6cb;
  --surface-card-rgb:40 40 40;--surface-raised-rgb:52 52 52;--surface-soft-rgb:52 52 52;

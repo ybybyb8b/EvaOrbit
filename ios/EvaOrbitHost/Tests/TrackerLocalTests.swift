@@ -5,6 +5,14 @@ import UIKit
 @testable import EvaOrbitHost
 
 final class TrackerLocalTests: XCTestCase {
+    @MainActor func testDaysPhotoSigningPreservesDownloadedRecords() throws {
+        let path = "https://example.invalid/api/important-dates/7/memories"
+        let photo = try XCTUnwrap(URL(string: path + "?%70hoto=1"))
+        XCTAssertTrue(TrackerLocalController.auxiliaryBusinessRequest(photo, method: "POST"))
+        XCTAssertFalse(TrackerLocalController.auxiliaryBusinessRequest(photo, method: "DELETE"))
+        XCTAssertFalse(TrackerLocalController.auxiliaryBusinessRequest(try XCTUnwrap(URL(string: path)), method: "POST"))
+    }
+
     // XCTest's deadline returns even when WebKit never invokes its callback.
     // A racing TaskGroup would still wait for the stuck WebKit child to finish.
     @MainActor private func runJavaScript(_ script: String, in webView: WKWebView, asyncFunction: Bool = false, timeout: TimeInterval = 10) async throws -> Any? {

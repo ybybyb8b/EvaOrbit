@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       console.warn("[mcp-oauth-diagnostic]", {
         stage: "token_rejected",
         reason: error.reason,
-        audience: error.audience,
+        // Keep raw token claims out of diagnostics.
       });
       return mcpUnauthorized();
     }

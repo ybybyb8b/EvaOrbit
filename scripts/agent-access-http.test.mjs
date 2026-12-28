@@ -24,11 +24,11 @@ test("the real MCP route filters discovery and records, honors old-token revocat
     const audit = [], receipts = new Map();
     const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve:"P-256" });
     const jwk = {...publicKey.export({ format:"jwk" }), kid:"only-key", alg:"ES256", key_ops:["verify"]};
-    function token(clientId, sub=owner) {
+    function token(clientId, sub=owner, audience=MCP_RESOURCE) {
       const now=Math.floor(Date.now()/1000);
       const encode=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
       const input = encode({alg:"ES256",kid:jwk.kid,typ:"JWT"})+"."+encode({
-        iss:process.env.SUPABASE_URL+"/auth/v1", aud:MCP_RESOURCE, sub, client_id:clientId,
+        iss:process.env.SUPABASE_URL+"/auth/v1", aud:audience, sub, client_id:clientId,
         exp:now+600, iat:now, role:"authenticated", scope:"openid",
       });
       return input+"."+sign("sha256",Buffer.from(input),{key:privateKey,dsaEncoding:"ieee-p1363"}).toString("base64url");
@@ -59,6 +59,15 @@ test("the real MCP route filters discovery and records, honors old-token revocat
         inbox.push(record);
         return Response.json(record);
       }
+      if (table === "evaorbit_agent_delete_own_food_dish") {
+        const input=await request.json();
+        assert.equal(client_id,codex);
+        assert.equal(sub,owner);
+        assert.deepEqual(Object.keys(input),["p_dish_id"]);
+        if(input.p_dish_id===902)return Response.json({message:"Menu deletion is not allowed",code:"42501"},{status:403});
+        if(input.p_dish_id===903)return Response.json({message:"Menu item has linked food or drink records",code:"23514"},{status:400});
+        return Response.json(input.p_dish_id===901?901:null);
+      }
       const rows = {projects:projectData,project_items:itemData,inbox_items:inbox}[table];
       assert.ok(rows, table);
       const scopeColumn = {projects:"id",project_items:"project_id",inbox_items:"agent_client_id"}[table];
@@ -85,6 +94,17 @@ test("the real MCP route filters discovery and records, honors old-token revocat
       return envelope.result;
     }
     const tool = (jwt,name,args={})=>rpc(jwt,"tools/call",{name,arguments:args});
+    const warnings=[], previousWarn=console.warn;
+    const marker="synthetic-audience-marker";
+    const rejected=token(codex,owner,marker);
+    console.warn=(...args)=>warnings.push(args);
+    try {
+      const response=await POST(new Request(MCP_RESOURCE,{method:"POST",headers:{authorization:"Bearer "+rejected}}));
+      assert.equal(response.status,401);
+      const captured=JSON.stringify(warnings)+await response.text();
+      assert.ok(!captured.includes(marker)&&!captured.includes(rejected));
+      assert.ok(JSON.stringify(warnings).includes("audience_mismatch"));
+    } finally {console.warn=previousWarn;}
     const oldCodex = token(codex), oldHermes = token(hermes), chatgpt = token(CHATGPT_CLIENT);
     const list = async jwt=>(await rpc(jwt,"tools/list")).tools.map(({name})=>name);
     assert.deepEqual(await list(token(pending)),["eo_resources"]);
@@ -118,6 +138,17 @@ test("the real MCP route filters discovery and records, honors old-token revocat
     assert.equal((await tool(token(codex),"eo_get",{resource:"project",id:10})).isError,true);
     assert.equal((await tool(chatgpt,"eo_schema",{resource:"memo"})).structuredContent.schema.canonical_resource,"echo");
     assert.equal((await tool(chatgpt,"eo_create",{resource:"inbox",data:{content:"existing integration call"}})).isError,undefined);
+    assert.equal((await tool(chatgpt,"eo_delete",{resource:"food_dish",id:901})).isError,true);
+    const menuConnection={state:"active",policy:{permissions:["food_dish:get","food_dish:delete"]}};
+    connections.set(owner+codex,menuConnection);
+    assert.ok((await list(oldCodex)).includes("eo_delete"));
+    assert.deepEqual((await tool(oldCodex,"eo_schema",{resource:"food_dish"})).structuredContent.schema.capabilities,["get","delete"]);
+    assert.equal((await tool(oldCodex,"eo_delete",{resource:"food_log",id:901})).isError,true);
+    assert.deepEqual((await tool(oldCodex,"eo_delete",{resource:"food_dish",id:901})).structuredContent,{resource:"food_dish",deleted:true,id:901});
+    for(const id of [902,903,904]) assert.equal((await tool(oldCodex,"eo_delete",{resource:"food_dish",id})).isError,true);
+    menuConnection.policy.permissions=["food_dish:get"];
+    assert.ok(!(await list(oldCodex)).includes("eo_delete"));
+    assert.equal((await tool(oldCodex,"eo_delete",{resource:"food_dish",id:901})).isError,true);
     assert.ok(audit.some(row=>row.p_result==="blocked"));
     assert.ok(audit.some(row=>row.p_result==="allowed"&&row.p_target===String(ownId)));
     assert.doesNotMatch(JSON.stringify(audit),/private Hermes capture|private Web capture|Bearer/);

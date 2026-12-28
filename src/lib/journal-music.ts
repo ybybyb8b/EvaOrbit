@@ -1,5 +1,6 @@
 import {musicLink,parseJournalDraft,type JournalBlock} from "./journal.ts";
 import {dateInEvaOrbit} from "./time.ts";
+import {supportedJournalArtwork} from "./journal-artwork-url.ts";
 import {HttpError} from "./errors.ts";
 type MusicCard=Extract<JournalBlock,{kind:"music"}>;
 type ReadPublic=(url:string,head?:boolean)=>Promise<string>;
@@ -30,10 +31,11 @@ export async function lookupJournalMusic(raw:unknown,read:ReadPublic=publicText)
  const url=musicLink(raw),u=new URL(url);let title="",artist="",artwork="";
  if(u.hostname==="open.spotify.com"){
   const parts=u.pathname.split("/").filter(Boolean),type=parts.at(-2),id=parts.at(-1);
-  const [oembed,html]=await Promise.all([read("https://open.spotify.com/oembed?url="+encodeURIComponent(url)),read("https://open.spotify.com/embed/"+type+"/"+id,true)]);
+  const canonical="https://open.spotify.com/"+type+"/"+id;
+  const [oembed,html]=await Promise.all([read("https://open.spotify.com/oembed?url="+encodeURIComponent(canonical)),read("https://open.spotify.com/embed/"+type+"/"+id,true)]);
   const data=json(oembed),meta=musicPageHead(html),name=spotifyTitle(string(data.title),meta.title);
-  title=name.title;artist=string(data.author_name)||name.artist;artwork=string(data.thumbnail_url)||meta.artwork;
-  if(!title||!artwork||!artist){const page=musicPageHead(await read(url,true));title=title||page.ogTitle;artist=artist||page.artist;artwork=artwork||page.artwork;}
+  title=name.title;artist=string(data.author_name)||name.artist;artwork=supportedJournalArtwork(string(data.thumbnail_url),meta.artwork);
+  if(!title||!artwork||!artist){const page=musicPageHead(await read(canonical,true));title=title||page.ogTitle;artist=artist||page.artist;artwork=artwork||supportedJournalArtwork(page.artwork);}
  }else{
   const trackId=u.searchParams.get("i")??u.pathname.split("/").at(-1)??"",type=u.pathname.split("/")[2],country=u.pathname.split("/")[1];
   if(/^\d+$/.test(trackId)){

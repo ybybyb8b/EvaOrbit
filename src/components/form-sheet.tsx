@@ -71,6 +71,7 @@ export function FormSheet({
   const returnFocusRef = useRef<HTMLElement | null>(typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const closeRef = useRef(onClose);
   const busyRef = useRef(busy);
+  const submitting = useRef<HTMLFormElement | null>(null);
   const phaseRef = useRef<FormSheetPhase>("opening");
 
   useEffect(() => {
@@ -237,6 +238,19 @@ export function FormSheet({
     <div className={className ? `form-sheet-layer ${className}` : "form-sheet-layer"} data-state={phase} role="presentation" ref={panelRef}>
       <button className="form-sheet-backdrop" type="button" aria-label={`${language === "en" ? "Close" : "关闭"} ${copy(title)}`} onClick={requestClose} />
       <div className="form-sheet-panel" style={bare ? { background: "transparent", border: 0, boxShadow: "none", backdropFilter: "none", WebkitBackdropFilter: "none" } : undefined} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-owns="evaorbit-error-banner" tabIndex={-1} onTransitionEnd={finishCloseOnTransition}
+        onSubmitCapture={event => {
+          const form = event.target;
+          if (!(form instanceof HTMLFormElement) || !bodyRef.current?.contains(form)) return;
+          if (busy || discardOpen || (submitDisabled && (!formId || form.id === formId)) || submitting.current === form) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+          // Cover duplicate activations before React commits busy. Validation
+          // failures must still allow a subsequent attempt without reopening.
+          submitting.current = form;
+          queueMicrotask(() => { if (submitting.current === form) submitting.current = null; });
+        }}
         onChangeCapture={event => { if (dirty === undefined && (!(event.target instanceof HTMLInputElement) || event.target.type !== "search")) dirtyRef.current = true; }}
         onClickCapture={event => { if (dirty === undefined && event.target instanceof Element && event.target.closest("[data-form-change]")) dirtyRef.current = true; }}
         onInvalidCapture={event => { if (event.target instanceof HTMLElement) scrollFormSheetField(bodyRef.current, event.target); }}>

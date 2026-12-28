@@ -42,7 +42,7 @@ export default async function HealthPage({ searchParams }: { searchParams: Promi
   // Unused props retain empty values; quick editors load their own inputs when opened.
   const [initialSleep, records, dailyEnergy, energyHistory, training, recentTraining, trainingSuggestions, focusedTraining, weights, weightSettings, focusedWeight, periods, menstrualFlows, medicationPresets, medicationDoses, scheduledNotifications, activePeriods, trainingPlan, trainingPeriods, sleepHistory] = await Promise.all([
     overview || view === "sleep" ? getDailySleepSummary(today) : buildDailySleepSummary(today, [], null),
-    overview ? listHealthRecords({ limit: 100 }) : [],
+    overview ? listHealthRecords({ status: "active", limit: 100 }) : [],
     overview || view === "energy" ? getDailyNutritionSummary(today) : calculateDailyNutrition(today, [], [], { restingEnergyKcal: null, activeEnergyKcal: null, notes: "" }),
     view === "energy" ? listDailyNutritionHistory(7) : [],
     overview || view === "training" ? listTrainingLogs({ date: today, limit: 100 }) : [],

@@ -115,10 +115,11 @@ async function validateMenuReference(repository: Awaited<ReturnType<typeof getRe
   if((input.kind==="drink")!==(item.category==="drink"))throw new ValidationError("菜单与营养参考的食品／饮品类型不一致");
 }
 function validateDefaultQuantityUnit(input: NewFoodLibraryItem) {
+  if(input.drinkVariants?.length && input.category!=="drink")throw new ValidationError("只有饮品支持糖度与冰量规格");
   if (input.defaultQuantityUnit && !foodEntryUnits(input).includes(input.defaultQuantityUnit)) throw new ValidationError("默认计量方式与营养基准不兼容，请补充对应的营养基准或每份重量");
 }
 export async function upsertFoodLibraryItem(input: NewFoodLibraryItem) { validateDefaultQuantityUnit(input); validateSourceType(input.category, input.drinkType); const repository=await getRepository();await validateLibraryOwner(repository,input);return repository.upsertFoodLibraryItem(input); }
-const foodLibraryFields = [
+const foodLibraryFields = [ "drinkVariants",
   "name", "brand", "category", "foodPlaceId", "drinkType", "defaultPortion", "defaultQuantityUnit", "referenceType", "referenceEnergyKj", "referenceKcal",
   "servingWeight", "servingKcal", "dataSource", "notes",
 ] as const;
@@ -142,7 +143,7 @@ export async function updateFoodLibraryItem(id: number, input: Partial<NewFoodLi
   const existing = await repository.getFoodLibraryItem(id);
   if (!existing || existing.archivedAt !== null) return null;
   const merged = mergeFoodLibraryItem(existing, input);
-  if (input.defaultQuantityUnit !== undefined) validateDefaultQuantityUnit(merged);
+  if (input.defaultQuantityUnit !== undefined || input.drinkVariants!==undefined) validateDefaultQuantityUnit(merged);
   validateSourceType(merged.category, merged.drinkType);
   await validateLibraryOwner(repository,merged,existing);
   return repository.updateFoodLibraryItem(id, merged);

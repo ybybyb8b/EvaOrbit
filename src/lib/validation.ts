@@ -2,7 +2,7 @@ import { DRINK_TYPES } from "./drink-types.ts";
 import { normalizeTrackerTimeRange } from "./tracker-time-range.ts";
 import type { ChronicleSource, HealthRecordDetailValue, HealthRecordDetails, HealthRecordStatus, HealthRecordType, MediaRating, MediaStatus, MediaType, MemoStatus, MemoType, ProjectItemStatus, ProjectItemType, ProjectStatus, SubscriptionIntervalUnit, TaskPriority, TrackerFieldType, TrackerGoalOperator, TrackerPeriodType, TrackerReminderMode, TrainingBodyPart, TrainingType } from "./types";
 import { addCalendarInterval, dateInEvaOrbit, zonedDateTimeToUtc } from "./time.ts";
-import { DRINK_KCAL_MODES, MAX_TRAINING_WORKOUTS, ONGOING_HEALTH_RECORD_TYPES, SUGAR_LEVELS, TRAINING_BODY_PARTS } from "./types.ts";
+import { DRINK_TEMPERATURES, DRINK_KCAL_MODES, MAX_TRAINING_WORKOUTS, ONGOING_HEALTH_RECORD_TYPES, SUGAR_LEVELS, TRAINING_BODY_PARTS } from "./types.ts";
 import { normalizeWeightKg } from "./weight.ts";
 import { journalEmotions } from "./journal-emotions.ts";
 import type { DailyJournalEmotion } from "./types";
@@ -798,6 +798,30 @@ export function parseFoodDishPatch(value: unknown) {
   return result;
 }
 
+function parseDrinkVariants(value:unknown):import("./types").DrinkVariant[] {
+  if(!Array.isArray(value)||value.length>30)throw new ValidationError("饮品规格最多 30 项");
+  const seen=new Set<string>();
+  return value.map(raw=>{
+    const row=objectValue(raw);
+    const sugar=row.sugarLevel??row.sugar_level;
+    if(!sugar||!row.temperature)throw new ValidationError("请选择糖度与冰量");
+    const sugarLevel=enumValue(sugar,"糖度",SUGAR_LEVELS,"无糖");
+    const temperature=enumValue(row.temperature,"冰量",DRINK_TEMPERATURES,"normal_ice");
+    const key=sugarLevel+":"+temperature;
+    if(seen.has(key))throw new ValidationError("糖度与冰量组合重复");
+    seen.add(key);
+    const kcal=optionalNumber(row.kcal,"热量");
+    const kcalMin=optionalNumber(row.kcalMin??row.kcal_min,"热量下限");
+    const kcalMax=optionalNumber(row.kcalMax??row.kcal_max,"热量上限");
+    if(kcal===null||(kcalMin!==null&&kcalMin>kcal)||(kcalMax!==null&&kcalMax<kcal))throw new ValidationError("请填写热量并检查范围");
+    const source=row.dataSource??row.data_source;
+    return {sugarLevel,temperature,kcal,kcalMin,kcalMax,
+      servingMl:optionalNumber(row.servingMl??row.serving_ml,"整杯容量",0.01,10000),
+      dataSource:enumValue(source==="package"?"package_label":source,"数据来源",["package_label","official","estimated","manual"] as const,"manual"),
+      confidence:enumValue(row.confidence,"可信度",["high","medium","low"] as const,"low")};
+  });
+}
+
 export function parseFoodLibraryItem(value: unknown) {
   const body = objectValue(value);
   return {
@@ -805,6 +829,7 @@ export function parseFoodLibraryItem(value: unknown) {
     drinkType: body.drinkType == null || body.drinkType === "" ? null : enumValue(body.drinkType, "饮品类型", DRINK_TYPES, "other"),
     name: text(body.name, "食品名称", 200)!, brand: text(body.brand ?? "", "品牌", 120, false) ?? "",
     category: enumValue(body.category, "食品分类", ["staple", "dish", "snack", "drink", "other"] as const, "other"),
+    ...(body.drinkVariants===undefined?{}:{drinkVariants:parseDrinkVariants(body.drinkVariants)}),
     defaultPortion: text(body.defaultPortion ?? "", "默认分量", 160, false) ?? "",
     ...(body.defaultQuantityUnit === undefined ? {} : { defaultQuantityUnit: body.defaultQuantityUnit === null ? null : enumValue(body.defaultQuantityUnit, "默认计量方式", ["g", "ml", "serving"] as const, "g") }),
     referenceType: enumValue(body.referenceType, "参考类型", ["per_100g", "per_100ml", "per_serving"] as const, "per_serving"),
@@ -822,6 +847,7 @@ export function parseFoodLibraryItemPatch(value: unknown) {
     brand: body.brand,
     category: body.category,
     drinkType: body.drinkType,
+    drinkVariants: body.drinkVariants,
     defaultPortion: body.defaultPortion,
     defaultQuantityUnit: body.defaultQuantityUnit,
     referenceType: body.referenceType,
@@ -833,7 +859,7 @@ export function parseFoodLibraryItemPatch(value: unknown) {
     notes: body.notes,
   });
   const keys = [
-    "name", "brand", "category", "foodPlaceId", "drinkType", "defaultPortion", "defaultQuantityUnit", "referenceType", "referenceEnergyKj", "referenceKcal",
+    "name", "brand", "category", "foodPlaceId", "drinkType", "drinkVariants", "defaultPortion", "defaultQuantityUnit", "referenceType", "referenceEnergyKj", "referenceKcal",
     "servingWeight", "servingKcal", "dataSource", "notes",
   ] as const;
   const result = Object.fromEntries(keys.filter((key) => body[key] !== undefined).map((key) => [key, parsed[key]]));
@@ -1147,6 +1173,7 @@ export function parseNewDrinkLog(value: unknown) {
   return {
     occurredAt: timestamp(body.occurredAt ?? new Date().toISOString()), occurredHasExplicitTime: booleanValue(body.occurredHasExplicitTime, "发生时间精度", true), name: text(body.name ?? "", "饮品名称", 200, false) ?? "",
     ...(body.customName === undefined ? {} : { customName: body.customName === null ? null : text(body.customName, "自定义饮品名称", 200, false) || null }),
+    ...(body.libraryBrand===undefined?{}:{libraryBrand:text(body.libraryBrand,"饮品库品牌",120)!}),
     ...(body.drinkKcalMode === undefined ? {} : { drinkKcalMode: enumValue(body.drinkKcalMode, "热量计算方式", DRINK_KCAL_MODES, "auto") }),
     drinkType: enumValue(body.drinkType, "饮品类型", DRINK_TYPES, "other"),
     consumedVolumeMl: consumedAmount(body.consumedVolumeMl, "饮用量（毫升）", 10000), sugarLevel: enumValue(body.sugarLevel, "糖度", ["", ...SUGAR_LEVELS] as const, ""),

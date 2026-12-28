@@ -1,7 +1,7 @@
 import {observeCopyDownload} from "./offline-copy-warnings";
 import {notifySessionExpired} from "./session-events";
 import {allowsSettingsConfiguration} from "../lib/settings-configuration-request";
-import {allowsBusinessRequest,journalAuxiliaryRequest} from "../lib/business-request-policy";
+import {allowsBusinessRequest,auxiliaryBusinessRequest} from "../lib/business-request-policy";
 import {trackerReplicaState,requireReplicaMutations,validateReplicaHandshake} from "../lib/tracker-replica";
 import {allowsAiConfiguration} from "../lib/ai-configuration-request";
 import {workspaceKinds,validateWorkspaceSnapshot,type WorkspaceKind,type WorkspaceReadonlySnapshot} from "../lib/workspace-readonly";
@@ -634,7 +634,7 @@ async function businessRequest(account:LocalAccount,path:string,native:boolean,i
     await new Promise<void>((resolve,reject)=>{const tx=db.transaction(["states","session"],"readwrite"),store=tx.objectStore("states"),session=tx.objectStore("session").get("current");session.onsuccess=()=>{if(session.result?.accountId!==account.accountId||!journalReadCurrent()){tx.abort();return;}store.put({status:response.status,body:value,savedAt:Date.now()},cacheKey);const entries:Array<{key:IDBValidKey;time:number}>=[],cursor=store.openCursor();cursor.onsuccess=()=>{const row=cursor.result;if(row){if(String(row.key).startsWith(`business:${account.accountId}:`))entries.push({key:row.key,time:row.value.savedAt??0});row.continue();}else entries.sort((a,b)=>b.time-a.time).slice(128).forEach(row=>store.delete(row.key));};};tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(new Error("Could not save downloaded data. Cloud data is preserved."));});
   }
   const documentDenied=isJournal&&method==="GET"&&[401,403,404].includes(response.status);
-  if(documentDenied||method!=="GET"&&response.ok&&!journalAuxiliaryRequest(path,method)){
+  if(documentDenied||method!=="GET"&&response.ok&&!auxiliaryBusinessRequest(path,method)){
     if(isJournal)journalCacheRevisions.set(account.accountId,(journalCacheRevisions.get(account.accountId)??0)+1);
     const db=await localDatabase(),domain=path.split("/")[2].split("?")[0];
     const affected=domain==="food"||domain==="drinks"?["food","drinks","food-drink"]:domain==="projects"||domain==="project-items"?["projects","project-items"]:[domain];

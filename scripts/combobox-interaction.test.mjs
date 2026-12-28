@@ -41,6 +41,7 @@ function harness(file, exportName, initialProps, environment = {}) {
       if (name.endsWith("cat-log-picker")) return { CatLogPicker: "cat-log-picker", catRecordTitles: { event: "Record care", medication: "Medication" } };
       if (name.endsWith(".css")) return { default: {} };
       if (name === "next/link") return { default: "link" };
+      if (name === "./drink-variants") return load("src/app/drinks/drink-variants.tsx");
       if (name.endsWith("food-name-input")) return { FoodNameInput: "food-name-input" };
       if (name.endsWith("food-library-picker")) return { FoodLibraryPicker: "library-picker" };
       if (name.endsWith("food-link-picker")) return { FoodLinkPicker: "link-picker" };
@@ -255,7 +256,13 @@ test("time input accepts raw digits and keeps invalid hours or minutes visible w
   let value = "09:41";
   const h = harness("src/components/date-time-field.tsx", "TimeInput", { value, labelledBy: "time", onValueChange: next => { value = next; h.setProps({ value }); } });
   h.render();
-  const type = next => { h.nodes()[0].props.onChange({ target: { value: next } }); h.render(); };
+  const type = (next, inputType = "insertText", start = next.length) => {
+    const input = { value: next, selectionStart: start, selectionEnd: start, selectionDirection: "none",
+      setSelectionRange(a, b, direction) { this.selectionStart = a; this.selectionEnd = b; this.selectionDirection = direction; } };
+    h.nodes()[0].props.onChange({ target: input, currentTarget: input, nativeEvent: { inputType } });
+    h.render();
+    return input;
+  };
   type("１９３７");
   assert.equal(h.nodes()[0].props.value, "19:37");
   assert.equal(value, "19:37");
@@ -263,7 +270,16 @@ test("time input accepts raw digits and keeps invalid hours or minutes visible w
   assert.equal(h.nodes()[0].props.value, "19:77");
   assert.equal(value, "19:37");
   assert.equal(new RegExp(`^${h.nodes()[0].props.pattern}$`).test(h.nodes()[0].props.value), false);
-  type("");
+  const first = type("9:37", "deleteContentBackward", 0);
+  assert.equal(first.selectionStart, 0);
+  assert.equal(h.nodes()[0].props.value, "9:37");
+  assert.equal(value, "19:37");
+  type("1937", "deleteContentBackward", 2);
+  assert.equal(h.nodes()[0].props.value, "1937");
+  assert.equal(value, "19:37");
+  type("0930", "insertFromPaste");
+  assert.equal(value, "09:30");
+  type("", "deleteContentBackward", 0);
   assert.equal(value, "");
 });
 

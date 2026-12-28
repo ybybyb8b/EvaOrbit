@@ -7,6 +7,14 @@ export function allowsBusinessRequest(path: string, method: string): boolean {
   return routes.some(route => new RegExp(route.pattern).test(pathname) && route.methods.includes(method));
 }
 
+/** Signing a preview or staging upload parts does not change a saved memory. */
+export function auxiliaryBusinessRequest(path:string,method:string) {
+  if(method!=="POST")return false;
+  const url=new URL(path,"https://evaorbit.invalid");
+  if(/^\/api\/important-dates\/[1-9]\d*\/memories$/.test(url.pathname))return url.searchParams.has("photo");
+  return journalAuxiliaryRequest(path,method);
+}
+
 /** Preview, upload staging, and music artwork are not Journal document edits. */
 export function journalAuxiliaryRequest(path:string,method:string) {
   if(method!=="POST")return false;

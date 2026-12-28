@@ -4,12 +4,13 @@ import { ErrorNotice } from "@/components/error-notice";
 import { PageLoading } from "@/components/page-loading";
 
 import { useEffect, useState, type ComponentType } from "react";
-import { Droplet, Dumbbell, Health, Pill, Weight, type IconComponent } from "reicon-react";
+import { Bandage, ClipboardHeart, Droplet, Dumbbell, Health, HeartPulse, Hospital, Pill, PillJar, TestTube, Thermometer, Weight, type IconComponent } from "reicon-react";
 import { FormSheet } from "@/components/form-sheet";
 import { useLocale } from "@/components/locale-controller";
 import { loadCachedJson } from "@/lib/client-json-cache";
 import {useHealthData} from "@/components/health-data-context";
-import type { MedicationPreset, MenstrualPeriod, TrainingInputSuggestions, TrainingLog, WeightRecord } from "@/lib/types";
+import styles from "./health-records.module.css";
+import type { HealthRecord, HealthRecordType, MedicationPreset, MenstrualPeriod, TrainingInputSuggestions, TrainingLog, WeightRecord } from "@/lib/types";
 import {periodDayForDate} from "@/lib/timeline";
 import {currentLocalDate} from "@/components/date-time-field";
 import { HealthRecordEditor } from "./health-record-editor";
@@ -17,7 +18,7 @@ import { workoutActivityLabel } from "@/lib/training-workout";
 import { compactDateTimeValue } from "@/components/date-time-field";
 import { TrainingLogEditor } from "./training-log-editor";
 import { WeightEditor } from "./weight-section";
-import { MedicationDoseEditor, PeriodFlowEditor, StartPeriodEditor } from "./period-medication-section";
+import { MedicationPresetEditor, MedicationDoseEditor, PeriodFlowEditor, StartPeriodEditor } from "./period-medication-section";
 
 type HealthQuickLogEditorProps = {
   initialDate: string;
@@ -79,24 +80,31 @@ function WeightQuickLog({ initialDate, onClose, onSaved }: HealthQuickLogEditorP
   return <WeightEditor initialDate={initialDate} previousWeight={request.data[0]?.weightKg} onClose={onClose} onSaved={async () => { await onSaved(); onClose(); }} />;
 }
 
-function HealthRecordQuickLog({ initialDate, onClose, onSaved }: HealthQuickLogEditorProps) {
-  const preview=useFormPreview();
-
-  const { english } = useLocale();
-  const [saving, setSaving] = useState(false);
-  return <FormSheet title={english ? "Add health record" : "新增健康记录"} onClose={onClose} formId="home-health-record-form" submitLabel={english ? "Add record" : "新增记录"} busy={saving} submitDisabled={preview}>
-    <HealthRecordEditor initialDate={initialDate} formId="home-health-record-form" onSavingChange={setSaving} onCancel={onClose} onSaved={async () => { await onSaved(); onClose(); }} />
-  </FormSheet>;
+function HealthRecordQuickLog(props: HealthQuickLogEditorProps) {
+  return <HealthEntrySheet {...props} />;
 }
 
 function PeriodQuickLog({initialDate,onClose,onSaved}:HealthQuickLogEditorProps){const request=useRemoteJson<MenstrualPeriod[]>("/api/health/periods?limit=30");if(!request.data)return <LoadSheet title="记录经期 / 经量" error={request.error} onClose={onClose} onRetry={request.retry}/>;const saved=async()=>{await onSaved();onClose();};return periodDayForDate(request.data,initialDate,currentLocalDate())?<PeriodFlowEditor initialDate={initialDate} periods={request.data} onClose={onClose} onSaved={saved}/>:<StartPeriodEditor initialDate={initialDate} onClose={onClose} onSaved={saved}/>;}
-function MedicationDoseQuickLog({initialDate,onClose,onSaved}:HealthQuickLogEditorProps){const periods=useRemoteJson<MenstrualPeriod[]>("/api/health/periods?limit=30"),presets=useRemoteJson<MedicationPreset[]>("/api/health/medications?limit=100");if(!periods.data||!presets.data)return <LoadSheet title="记录服药" error={periods.error||presets.error} onClose={onClose} onRetry={()=>{periods.retry();presets.retry();}}/>;return <MedicationDoseEditor initialDate={initialDate} periods={periods.data} presets={presets.data} onClose={onClose} onSaved={async()=>{await onSaved();onClose();}}/>;}
+function MedicationDoseQuickLog({initialDate, onClose, onSaved}: HealthQuickLogEditorProps) {
+  const periods = useRemoteJson<MenstrualPeriod[]>("/api/health/periods?limit=30");
+  const presets = useRemoteJson<MedicationPreset[]>("/api/health/medications?limit=100");
+  const [created, setCreated] = useState<MedicationPreset>();
+  if (!periods.data || !presets.data) return <LoadSheet title="记录服药" error={periods.error || presets.error}
+    onClose={onClose} onRetry={() => { periods.retry(); presets.retry(); }} />;
+  if (!presets.data.length && !created) return <MedicationPresetEditor onClose={onClose} onSaved={setCreated} />;
+  return <MedicationDoseEditor initialDate={initialDate} periods={periods.data} presets={created ? [created] : presets.data}
+    onClose={onClose} onSaved={async () => { await onSaved(); onClose(); }} />;
+}
 
-export const HEALTH_QUICK_LOGS = [
+const dailyLogs = [
   { kind: "training", icon: Dumbbell, en: "Training", zh: "训练", Editor: TrainingQuickLog },
   { kind: "weight", icon: Weight, en: "Weight", zh: "体重", Editor: WeightQuickLog },
   { kind: "period", icon: Droplet, en: "Period / Flow", zh: "经期 / 经量", Editor: PeriodQuickLog },
   { kind: "medication-dose", icon: Pill, en: "Medication dose", zh: "服药", Editor: MedicationDoseQuickLog },
+] as const satisfies readonly HealthQuickLogDefinition[];
+
+export const HEALTH_QUICK_LOGS = [
+  ...dailyLogs,
   { kind: "health-record", icon: Health, en: "Health record", zh: "健康记录", Editor: HealthRecordQuickLog },
 ] as const satisfies readonly HealthQuickLogDefinition[];
 
@@ -104,4 +112,54 @@ export type HealthQuickLogKind = typeof HEALTH_QUICK_LOGS[number]["kind"];
 
 export function getHealthQuickLog(kind: unknown) {
   return HEALTH_QUICK_LOGS.find((item) => item.kind === kind);
+}
+
+type RecordScene = { kind: Exclude<HealthRecordType, "note">; icon: IconComponent; en: string; zh: string };
+const symptom = { kind: "symptom", icon: HeartPulse, en: "Symptom", zh: "身体不适" } as const;
+const measurement = { kind: "measurement", icon: Thermometer, en: "Measurement", zh: "身体测量" } as const;
+const medical: RecordScene[] = [
+  { kind: "visit", icon: Hospital, en: "Visit", zh: "就诊" },
+  { kind: "test", icon: TestTube, en: "Test", zh: "检查" },
+  { kind: "treatment", icon: Bandage, en: "Treatment", zh: "治疗" },
+  { kind: "condition", icon: ClipboardHeart, en: "Condition", zh: "健康状况" },
+  { kind: "medication", icon: PillJar, en: "Medication course", zh: "用药疗程" },
+];
+
+type Scene = RecordScene | typeof dailyLogs[number];
+
+export function HealthEntrySheet({ initialDate, onClose, onSaved, includeDaily = false }: {
+  initialDate: string;
+  onClose: () => void;
+  onSaved: (record?: HealthRecord) => void | Promise<void>;
+  includeDaily?: boolean;
+}) {
+  const { english } = useLocale();
+  const preview = useFormPreview();
+  const [saving, setSaving] = useState(false);
+  const [scene, setScene] = useState<Scene>();
+  if (scene && "Editor" in scene) {
+    const Editor = scene.Editor;
+    return <Editor initialDate={initialDate} onClose={onClose} onSaved={async () => onSaved()} />;
+  }
+  if (scene) return <FormSheet key={scene.kind} title={english ? scene.en : scene.zh} onClose={onClose}
+    formId="home-health-record-form" submitLabel={english ? "Save" : "保存"} busy={saving} submitDisabled={preview}>
+    <HealthRecordEditor initialType={scene.kind} initialDate={initialDate} formId="home-health-record-form"
+      onSavingChange={setSaving} onCancel={onClose} onSaved={async record => { await onSaved(record); onClose(); }} />
+  </FormSheet>;
+
+  function group(title: string, items: Scene[]) {
+    return <section className={styles.sceneGroup} aria-label={title}>
+      <h3>{title}</h3>
+      <div className={styles.sceneGrid}>
+        {items.map(item => <button key={item.kind} type="button" onClick={() => setScene(item)}>
+          <item.icon size={23} weight="Outline" aria-hidden="true" />
+          <span>{english ? item.en : item.zh}</span>
+        </button>)}
+      </div>
+    </section>;
+  }
+  return <FormSheet title={english ? "Log health" : "记录健康"} onClose={onClose}>
+    {group(english ? "Daily" : "日常记录", [symptom, ...(includeDaily ? dailyLogs : []), measurement])}
+    {group(english ? "Medical" : "医疗记录", medical)}
+  </FormSheet>;
 }

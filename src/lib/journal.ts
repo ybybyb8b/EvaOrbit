@@ -2,6 +2,7 @@ import {validMemoryDate,type DayPhoto} from "./day-memory.ts";
 import {compactJournalText,journalTimelineExcerpt} from "./journal-preview-text.ts";
 import {parseDayAsset} from "./day-r2-ref.ts";
 import {MOOD_VALENCE,MOOD_ENERGY,MOOD_LABELS,MOOD_ASSOCIATIONS,UUID_PATTERN,type JournalMoodEnergy,type JournalMoodKind,type MoodValenceCode,type MoodLabelCode,type MoodAssociationCode} from "./journal-mood.ts";
+import {isSpotifyJournalArtworkHost} from "./journal-artwork-url.ts";
 import {ValidationError} from "./validation.ts";
 import {dateInEvaOrbit,shiftDate,zonedDateTimeToUtc} from "./time.ts";
 import type {TimelineEvent} from "./types.ts";
@@ -34,7 +35,7 @@ export function musicLink(raw:unknown){
 function musicArtwork(raw:unknown){
  if(raw==null||raw==="")return undefined;let url:URL;try{url=new URL(str(raw,2048));}catch{return fail("Invalid artwork link");}
  const host=url.hostname;
- if(url.protocol!=="https:"||url.username||url.password||url.port||!(host==="is1-ssl.mzstatic.com"||host.endsWith(".mzstatic.com")||host==="i.scdn.co"||host.endsWith(".scdn.co")||host==="image-cdn-ak.spotifycdn.com"))return fail("Invalid artwork link");
+ if(url.protocol!=="https:"||url.username||url.password||url.port||!(host==="is1-ssl.mzstatic.com"||host.endsWith(".mzstatic.com")||isSpotifyJournalArtworkHost(host)||host.endsWith(".scdn.co")))return fail("Invalid artwork link");
  return url.href;
 }
 export function parseJournalDraft(raw:unknown):JournalDraft{

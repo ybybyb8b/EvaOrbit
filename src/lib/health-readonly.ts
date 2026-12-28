@@ -6,8 +6,9 @@ import { parseHealthKitReadChanges } from "./healthkit-read.ts";
 import {parseTrainingSessionDetails,parseTrainingExercises} from "./validation.ts";
 import {parseTrainingLibraryItem,type TrainingLibraryItem} from "./training-library.ts";
 import {trainingRecordsWithoutSources,trainingWorkoutSession} from "./training-workout.ts";
+import {linkKey,relatedItems,validEpisode} from "./symptom-episode.ts";
 
-export type HealthReadonlySnapshot={format:"eo-health-readonly-v1";accountId:string;capturedAt:string;today:string;sleep:DailySleepSummary;sleepHistory?:MeasuredSleepNight[];records:HealthRecord[];energy:DailyNutritionSummary;energyHistory:DailyNutritionSummary[];training:TrainingLog[];recentTraining:TrainingLog[];pendingTraining?:TrainingLog[];trainingLibrary?:TrainingLibraryItem[];suggestions:TrainingInputSuggestions;plan:TrainingPlan|null;weights:WeightRecord[];weightSettings:WeightSettings;periods:MenstrualPeriod[];flows:MenstrualFlowRecord[];presets:MedicationPreset[];doses:MedicationDoseEvent[];reminders:ScheduledNotification[]};
+export type HealthReadonlySnapshot={format:"eo-health-readonly-v1";accountId:string;capturedAt:string;today:string;sleep:DailySleepSummary;sleepHistory?:MeasuredSleepNight[];records:HealthRecord[];olderActive?:HealthRecord[];energy:DailyNutritionSummary;energyHistory:DailyNutritionSummary[];training:TrainingLog[];recentTraining:TrainingLog[];pendingTraining?:TrainingLog[];trainingLibrary?:TrainingLibraryItem[];suggestions:TrainingInputSuggestions;plan:TrainingPlan|null;weights:WeightRecord[];weightSettings:WeightSettings;periods:MenstrualPeriod[];flows:MenstrualFlowRecord[];presets:MedicationPreset[];doses:MedicationDoseEvent[];reminders:ScheduledNotification[]};
 const day=(v:unknown):v is string=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const stamp=(v:unknown)=>typeof v==="string"&&Number.isFinite(Date.parse(v));
 const id=(v:unknown)=>Number.isSafeInteger(v)&&Number(v)>0;
@@ -18,15 +19,16 @@ const bool=(v:unknown)=>typeof v==="boolean";
 const fail=():never=>{throw new Error("Invalid or incomplete Health snapshot; previous cache preserved");};
 export function validateHealthSnapshot(value:HealthReadonlySnapshot,accountId:string){
   if(!value||value.format!=="eo-health-readonly-v1"||value.accountId!==accountId||!stamp(value.capturedAt)||!day(value.today))fail();
-  const groups=[value.records,value.training,value.recentTraining,value.pendingTraining??[],value.weights,value.periods,value.flows,value.presets,value.doses,value.reminders];
-  const limits=[100,100,100,100,1000,31,60,100,60,1000];
+  const groups=[value.records,value.training,value.recentTraining,value.pendingTraining??[],value.weights,value.periods,value.flows,value.presets,value.doses,value.reminders,value.olderActive??[]];
+  const limits=[100,100,100,100,1000,31,60,100,60,1000,100];
   groups.forEach((rows,index)=>{if(!Array.isArray(rows)||rows.length>limits[index])fail();const ids=new Set<number>();for(const row of rows){if(!row||!id(row.id)||ids.has(row.id))fail();ids.add(row.id);}});
+  for(const row of [...value.records,...value.olderActive??[]])if(row.episode!==undefined&&(row.type!=="symptom"||!validEpisode(row.episode)))fail();
   if(value.trainingLibrary!==undefined){
     const items=value.trainingLibrary;
     if(!Array.isArray(items)||new Set(items.map(item=>item?.id)).size!==items.length)fail();
     for(const item of items){if(!item||!id(item.id))fail();parseTrainingLibraryItem(item);}
   }
-  for(const row of value.records)if(!stamp(row.occurredAt)||!bool(row.occurredHasExplicitTime)||!bool(row.startedHasExplicitTime)||!bool(row.endedHasExplicitTime)||!["symptom","medication","visit","test","condition","treatment","measurement","note"].includes(row.type)||!["active","resolved"].includes(row.status)||!text(row.title)||!text(row.summary)||!row.details||typeof row.details!=="object"||Array.isArray(row.details)||(row.startedAt!==null&&!stamp(row.startedAt))||(row.endedAt!==null&&!stamp(row.endedAt)))fail();
+  for(const row of [...value.records,...value.olderActive??[]])if(!stamp(row.occurredAt)||!bool(row.occurredHasExplicitTime)||!bool(row.startedHasExplicitTime)||!bool(row.endedHasExplicitTime)||!["symptom","medication","visit","test","condition","treatment","measurement","note"].includes(row.type)||!["active","resolved"].includes(row.status)||!text(row.title)||!text(row.summary)||!row.details||typeof row.details!=="object"||Array.isArray(row.details)||(row.startedAt!==null&&!stamp(row.startedAt))||(row.endedAt!==null&&!stamp(row.endedAt)))fail();
   for(const row of [...value.training,...value.recentTraining,...value.pendingTraining??[]])if(!stamp(row.occurredAt)||!bool(row.occurredHasExplicitTime)||!["cardio","strength","mixed"].includes(row.trainingType)||!Array.isArray(row.bodyParts)||row.bodyParts.some(part=>!["胸","背","腿","肩","手臂","核心","全身","其他"].includes(part))||!text(row.teacher)||!text(row.course)||!text(row.notes)||!nullableNumber(row.durationMinutes))fail();
   for(const row of [...value.training,...value.recentTraining,...value.pendingTraining??[]]) {
     if(row.planCompleted!==undefined&&!bool(row.planCompleted))fail();
@@ -90,8 +92,12 @@ export function readHealthSnapshot(value:HealthReadonlySnapshot,path:string,init
   const inRange=(when:string)=>(from===null||Date.parse(when)>=from)&&(to===null||Date.parse(when)<to);
   const period=<T extends {periodId:number|null}>(rows:T[],when:(row:T)=>string)=>limit(rows.filter(row=>(!q.has("periodId")||row.periodId===Number(q.get("periodId")))&&inRange(when(row))));
   let data:unknown;
-  if(p==="/api/health/records")data=limit(value.records.filter(row=>(!q.has("type")||row.type===q.get("type"))&&(!q.has("status")||row.status===q.get("status"))));
-  else if(/^\/api\/health\/records\/[1-9][0-9]*$/.test(p))data=value.records.find(row=>row.id===Number(p.split("/").at(-1)));
+  if(p==="/api/health/records")data=limit(value.records.filter(row=>inRange(row.occurredAt)&&(!q.has("type")||row.type===q.get("type"))&&(!q.has("status")||row.status===q.get("status"))));
+  else if(/^\/api\/health\/records\/[1-9][0-9]*$/.test(p)){
+    const record=[...value.records,...value.olderActive??[]].find(row=>row.id===Number(p.split("/").at(-1)));
+    const keys=new Set(record?.episode?.links.map(linkKey));
+    data=record&&q.has("related")?relatedItems(value.records,value.doses).filter(item=>keys.has(linkKey(item))):record;
+  }
   else if(p==="/api/health/sleep")data=!q.has("date")||q.get("date")===value.today?value.sleep:undefined;
   else if(p==="/api/nutrition/daily")data=[value.energy,...value.energyHistory].find(row=>row.date===(q.get("date")??value.today));
   else if(p==="/api/health/weight")data=limit(value.weights.filter(row=>inRange(row.occurredAt)));

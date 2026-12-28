@@ -1,3 +1,4 @@
+import {useLocale} from "@/components/locale-controller";
 import { useWorkspaceScroll } from "./use-workspace-scroll";
 import {registerLocalRefresh} from "./refresh";
 import {useLocalInitialPath} from "./routes";
@@ -36,6 +37,7 @@ export function FoodPreviewEditor({editor,onClose,onSaved=onClose,date=dateInEva
 }
 
 export function FoodWorkspace({account,platform}:{account:LocalAccount;platform:TrackerPlatform}){
+  const {english}=useLocale();
   const initial=new URL(useLocalInitialPath("/food-drink"),"https://offline.invalid");
   const initialPlace=/^\/food\/places\/([1-9][0-9]*)$/.exec(initial.pathname);
   const onlineBusiness=useOnlineBusiness(),canWrite=useCanWriteOnline();
@@ -54,14 +56,18 @@ export function FoodWorkspace({account,platform}:{account:LocalAccount;platform:
       const cached=await platform.foodSnapshot(account);
       if(signal.aborted)return;
       if(cached)setSnapshot(cached);
-      if(cached&&!refresh){setError("");return;}
+      if(cached&&(!refresh||!navigator.onLine)){setError("");return;}
+      if(!navigator.onLine){
+        setError(english?"No downloaded Food & Drink data. Connect to load it.":"本机没有已下载的饮食数据，请联网加载。");
+        return;
+      }
       const fresh=await platform.foodSnapshot(account,true);
       if(signal.aborted)return;
       if(fresh){setSnapshot(fresh);setError("");}
       else if(!cached)setError("Food & Drink has not been downloaded. Connect after the read-only API is available.");
     }catch(reason){if(!signal.aborted)setError(reason instanceof Error?reason.message:"Could not refresh Food & Drink. Cached data is preserved.");}
     finally{if(!signal.aborted)setLoading(false);}
-  },[account,platform]);
+  },[account,platform,english]);
   useEffect(()=>{
     const controller=new AbortController();let running=false;
     const refresh=(event?:Event)=>{const detail=(event as CustomEvent|undefined)?.detail;if(event?.type===onlineBusinessChanged&&detail?.accountId!==account.accountId)return;if(!running){running=true;return load(controller.signal,!(detail?.snapshotUpdated&&detail?.resource==="food")).finally(()=>{running=false;});}};

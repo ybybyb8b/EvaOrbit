@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
+import * as businessPolicy from '../src/lib/business-request-policy.ts';
 
 function load(relative, require, win) {
   const code = ts.transpileModule(readFileSync(new URL(relative, import.meta.url), 'utf8'), {
@@ -39,6 +40,7 @@ function fixture(initial = '/health', responseOk = true) {
   const require = name => ({ react, 'next/navigation': navigation, '@/lib/page-navigation': helpers, '@/lib/data-changed': changed,
     '@/lib/home-cache': { invalidateHomeCache: () => count.invalidated++ },
     '@/lib/cache-policy': policy,
+    '@/lib/business-request-policy': businessPolicy,
     './use-back-scroll-restoration': { useBackScrollRestoration: () => {} },
     '@/lib/client-json-cache': { clearClientJsonCache: () => {} },
     '@/lib/client-data-cache': { cachedClientFetch: (input, init, network) => network(input, init), configureClientCache: () => {}, invalidateClientData: domains => { const event = new Event('cache-change'); event.detail = { domains, reason: 'invalidate' }; win.dispatchEvent(event); }, clientDataChanged: 'cache-change', isClientDataStorageKey: () => false, clientChangeAffects: () => false },

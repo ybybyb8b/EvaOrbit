@@ -18,6 +18,7 @@ export function parseRelationEvent(value:unknown):RelationEventInput{const body=
 if(body.giftTracked!==undefined&&typeof body.giftTracked!=="boolean")throw new ValidationError("礼物进度格式不正确");
 if(body.sentGiftIds!==undefined&&(!Array.isArray(body.sentGiftIds)||body.sentGiftIds.length>100))throw new ValidationError("礼物关联格式不正确");
 const input:RelationEventInput={
+...(body.courtesies!==undefined?{courtesies:body.courtesies as RelationEventInput["courtesies"]}:{}),
 giftTracked:body.giftTracked,giftPurchasedOn:optionalDate("giftPurchasedOn","购买日期"),giftSentOn:optionalDate("giftSentOn","送出日期"),
 giftDayId:body.giftDayId===undefined?undefined:body.giftDayId===null?null:id(body.giftDayId,"Days ID"),
 giftOccasionOn:optionalDate("giftOccasionOn","纪念日"),

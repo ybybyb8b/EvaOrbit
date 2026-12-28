@@ -62,7 +62,7 @@ export function DaysView({ initial, local = false, cachedRequest,navigation }: {
   const alive = useRef(true);
   const readVersion = useRef(0);
   const read = useCallback(async (signal?: AbortSignal, reader = request) => {
-    const [response,definitions]=await Promise.all([reader("/api/important-dates", { cache: "reload", signal }),reader("/api/important-dates/categories",{cache:"reload",signal}).then(async response=>response.ok ? await response.json() as ImportantDateCategory[] : null).catch(()=>null)]);
+    const [response,definitions]=await Promise.all([reader("/api/important-dates", { signal }),reader("/api/important-dates/categories",{signal}).then(async response=>response.ok ? await response.json() as ImportantDateCategory[] : null).catch(()=>null)]);
     if (!response.ok) throw new Error(await responseError(response, english ? "Could not load important dates" : "未能读取重要日子"));
     const next = await response.json() as ImportantDate[];
     if (!Array.isArray(next)) throw new Error("Invalid important dates response");
@@ -87,6 +87,7 @@ export function DaysView({ initial, local = false, cachedRequest,navigation }: {
         try {
           const next = await read(controller.signal, cachedRequest);
           if (current()) { setItems(next.items); setCategoryDefinitions(next.categories); setLoaded(true); setLoading(false); }
+          if (!navigator.onLine) return;
         } catch { /* A first visit or evicted cache still loads from the network. */ }
       }
       if (current()) void reload(controller.signal);

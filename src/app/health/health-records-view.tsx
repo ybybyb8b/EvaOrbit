@@ -1,5 +1,5 @@
 "use client";
-import { useFormPreview } from "@/components/form-preview";
+import { currentLocalDate } from "@/components/date-time-field";
 import { useHealthData } from "@/components/health-data-context";
 import { ErrorNotice } from "@/components/error-notice";
 import { useLocale } from "@/components/locale-controller";
@@ -10,10 +10,9 @@ import { ToastNotice } from "@/components/action-toast";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
-import { FormSheet } from "@/components/form-sheet";
 import { PageHeading as PageHeader } from "@/components/page-heading";
 import type { HealthRecord, HealthRecordStatus } from "@/lib/types";
-import { HealthRecordEditor } from "./health-record-editor";
+import { HealthEntrySheet } from "./health-quick-log";
 import { HealthRecordList, recordStatusLabels } from "./health-record-card";
 import styles from "./health-records.module.css";
 
@@ -21,7 +20,6 @@ type Filter = "" | HealthRecordStatus;
 const filters = ["", "active", "resolved"] as const;
 
 export function HealthRecordsView({ initial }: { initial: HealthRecord[] }) {
-  const preview = useFormPreview();
   const { read } = useHealthData();
   const { english } = useLocale();
   const [filter, setFilter] = useRememberedState<Filter>("HealthRecordsView:filter", "");
@@ -30,7 +28,6 @@ export function HealthRecordsView({ initial }: { initial: HealthRecord[] }) {
   const [failedFilter, setFailedFilter] = useState<Filter | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [message, setMessage] = useState("");
-  const [saving, setSaving] = useState(false);
   const requestId = useRef(0);
   const records = !filter ? allRecords : filtered?.filter === filter ? filtered.records : undefined;
   const closeEditor = () => setEditorOpen(false);
@@ -66,7 +63,6 @@ export function HealthRecordsView({ initial }: { initial: HealthRecord[] }) {
         .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || b.id - a.id)
         .slice(0, 100);
     }
-    closeEditor();
     setMessage(english ? "Health record saved" : "健康记录已保存");
     setAllRecords(withRecord);
     setFiltered(current => current?.filter === record.status
@@ -83,9 +79,8 @@ export function HealthRecordsView({ initial }: { initial: HealthRecord[] }) {
       </PageLogAction>
     } />
     {message && <ToastNotice message={message} onShown={() => setMessage("")} />}
-    {editorOpen && <FormSheet title={english ? "Add health record" : "新增健康记录"} onClose={closeEditor} formId="health-records-form" submitLabel={addLabel} busy={saving} submitDisabled={preview}>
-      <HealthRecordEditor formId="health-records-form" onSavingChange={setSaving} onCancel={closeEditor} onSaved={onSaved} />
-    </FormSheet>}
+    {editorOpen && <HealthEntrySheet initialDate={currentLocalDate()} onClose={closeEditor}
+      onSaved={record => { if (record) onSaved(record); }} />}
     <div className={`health-record-filters ${styles.filters}`} role="group" aria-label={english ? "Filter by status" : "按状态筛选"}>
       {filters.map(value => <button key={value} type="button" className={filter === value ? "active" : ""} aria-pressed={filter === value} onClick={() => setFilter(value)}>
         {value ? recordStatusLabels[value][english ? "en" : "zh"] : english ? "All" : "全部"}

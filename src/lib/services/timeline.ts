@@ -5,6 +5,7 @@ import { cache } from "react";
 import { calculateDailyNutrition } from "../nutrition";
 import { buildCalendarTimelineEvents, readCalendarTimelineRecords } from "../calendar-timeline";
 import { getRepository } from "../repositories";
+import { followUpEvents } from "../symptom-episode";
 import { buildRelationTimelineEvents, buildSubscriptionTimelineEvents, buildTimelineEvents, buildTrainingTimelineEvents, compareTimelineEvents, groupMealTimelineEvents, periodRangesForCalendar, summarizeTimelineDays, timelineEventDate } from "../timeline";
 import { dateInEvaOrbit, dateRange } from "../time";
 import { catTimeline } from "./cats";
@@ -38,6 +39,20 @@ const subscriptionSources = cache(async (repository: Awaited<ReturnType<typeof g
   return { subscriptions, subscriptionPayments };
 });
 
+async function healthInRange(repository: Awaited<ReturnType<typeof getRepository>>, range: { from: string; to: string }) {
+  // Follow-ups have their own dates even when the symptom started months earlier.
+  const collect = async () => {
+    const events: TimelineEvent[] = [];
+    for (let offset = 0; ; offset += 100) {
+      const rows = await repository.listHealthRecords({ type: "symptom", to: range.to, followUpsFrom: range.from, limit: 100, offset });
+      events.push(...followUpEvents(rows, range));
+      if (rows.length < 100) return events;
+    }
+  };
+  const [records, updates] = await Promise.all([repository.listHealthRecords({ ...range, limit: 100 }), collect()]);
+  return { records, updates };
+}
+
 async function loadSources(range: { from: string; to: string }, readOnly = false) {
   if (!readOnly) await catchUpAutomaticSubscriptionPayments();
   const repository = await getRepository();
@@ -46,7 +61,7 @@ async function loadSources(range: { from: string; to: string }, readOnly = false
     repository.listDrinkLogs(range),
     repository.listTrackerEntries(undefined, range),
     repository.listTrackers(),
-    repository.listHealthRecords({ from: range.from, to: range.to, limit: 100 }),
+    healthInRange(repository, range),
     repository.listRelationEvents({ from: range.from, to: range.to, limit: 100 }),
     requestRelationPeople(repository),
     repository.listTrainingLogs({ from: range.from, to: range.to, limit: 100 }),
@@ -66,7 +81,8 @@ async function loadSources(range: { from: string; to: string }, readOnly = false
 
 function mergeTimelineSources(sources: Awaited<ReturnType<typeof loadSources>>, cats: Awaited<ReturnType<typeof catTimeline>>, range: { from: string; to: string }) {
   return projectTimelineAssociations(combineMealTimeline([
-    ...buildTimelineEvents(sources.foods, sources.drinks, sources.trackerEntries, sources.trackers, sources.healthRecords, sources.weightRecords, sources.menstrualFlows, sources.medicationDoses),
+    ...buildTimelineEvents(sources.foods, sources.drinks, sources.trackerEntries, sources.trackers, sources.healthRecords.records, sources.weightRecords, sources.menstrualFlows, sources.medicationDoses),
+    ...sources.healthRecords.updates,
     ...buildTrainingTimelineEvents(sources.trainingLogs),
     ...buildRelationTimelineEvents(sources.relationEvents,sources.relationPeople),
     ...buildSubscriptionTimelineEvents(sources.subscriptionPayments,sources.subscriptions),
@@ -103,7 +119,7 @@ export async function getDailyTimelineOverview(date = dateInEvaOrbit(), options:
     repository.listTrackers(),
     repository.getNutritionSettings(date),
     requestCatTimeline(),
-    repository.listHealthRecords({ from: range.from, to: range.to, limit: 100 }),
+    healthInRange(repository, range),
     repository.listRelationEvents({ from: range.from, to: range.to, limit: 100 }),
     requestRelationPeople(repository),
     repository.listTrainingLogs({ from: range.from, to: range.to, limit: 100 }),
@@ -124,7 +140,7 @@ export async function getDailyTimelineOverview(date = dateInEvaOrbit(), options:
     mealEvents: buildTimelineEvents(effectiveFoods, []),
     calendarEvents,
     calendarInterpretation: settings,
-    events: projectTimelineAssociations(groupMealTimelineEvents(combineMealTimeline([...buildTimelineEvents(effectiveFoods, drinks, trackerEntries, trackers, healthRecords, weightRecords, menstrualFlows, medicationDoses), ...buildTrainingTimelineEvents(trainingLogs), ...buildRelationTimelineEvents(relationEvents,relationPeople), ...buildSubscriptionTimelineEvents(subscriptionPayments,subscriptions), ...catsInRange(cats,range), ...buildCalendarTimelineEvents(calendarEvents,range),...buildJournalTimeline(journalDocs,range)])), associations, range),
+    events: projectTimelineAssociations(groupMealTimelineEvents(combineMealTimeline([...buildTimelineEvents(effectiveFoods, drinks, trackerEntries, trackers, healthRecords.records, weightRecords, menstrualFlows, medicationDoses), ...healthRecords.updates, ...buildTrainingTimelineEvents(trainingLogs), ...buildRelationTimelineEvents(relationEvents,relationPeople), ...buildSubscriptionTimelineEvents(subscriptionPayments,subscriptions), ...catsInRange(cats,range), ...buildCalendarTimelineEvents(calendarEvents,range),...buildJournalTimeline(journalDocs,range)])), associations, range),
     mealTypes: foods.map((item) => item.mealType),
     drinkCount: drinks.length,
     nutrition: calculateDailyNutrition(date, foods, drinks, nutritionSettings),

@@ -15,7 +15,7 @@ test("business choices must use the shared interface, not a visible browser sele
       function walk(node) {
         if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText(source)==="select") {
           const hidden=node.attributes.properties.some(attr=>ts.isJsxAttribute(attr)&&attr.name.getText(source)==="hidden"&&!attr.initializer);
-          if(file!==path.join("src","components","choice-select.tsx")||!hidden) exceptions.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line+1}`);
+          if(file!==path.join("src","components","choice-select.tsx")||!hidden) exceptions.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line+1}`);
         }
         ts.forEachChild(node,walk);
       }

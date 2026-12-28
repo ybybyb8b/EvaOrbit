@@ -537,7 +537,7 @@ export interface FoodPlaceDetail {
 export type FoodCategory = "staple" | "dish" | "snack" | "drink" | "other";
 export type FoodReferenceType = "per_100g" | "per_100ml" | "per_serving";
 export type FoodQuantityUnit = "g" | "ml" | "serving";
-export type FoodNutritionReference = Pick<FoodLibraryItem, "referenceType" | "referenceEnergyKj" | "referenceKcal" | "servingWeight" | "servingKcal">;
+export type FoodNutritionReference = Pick<FoodLibraryItem, "referenceType" | "referenceEnergyKj" | "referenceKcal" | "servingWeight" | "servingKcal"> & { drinkProduct?: {brand:string;name:string;portion:string;variants:DrinkVariant[]} };
 export interface FoodConsumption {
   /** Entry-form hint, not part of a saved nutrition snapshot. */
   packaged?: boolean;
@@ -549,7 +549,18 @@ export interface FoodConsumption {
   calculatedKcal?: number | null;
 }
 export type FoodDataSource = "package_label" | "official" | "estimated" | "manual";
+export interface DrinkVariant {
+  sugarLevel: Exclude<SugarLevel,"">;
+  temperature: DrinkTemperature;
+  servingMl: number|null;
+  kcal: number;
+  kcalMin: number|null;
+  kcalMax: number|null;
+  confidence: EstimateConfidence;
+  dataSource: FoodDataSource;
+}
 export interface FoodLibraryItem {
+  drinkVariants?: DrinkVariant[];
   foodPlaceId?: number | null;
   drinkType?: Exclude<DrinkType, "water"> | null;
   id: number;
@@ -574,7 +585,25 @@ export type HealthRecordType = "symptom" | "medication" | "visit" | "test" | "co
 export type HealthRecordStatus = "active" | "resolved";
 export type HealthRecordDetailValue = string | number | boolean | null;
 export type HealthRecordDetails = Record<string, HealthRecordDetailValue>;
+export type SymptomChange = "better" | "same" | "worse" | "recovered" | "reopened" | "note";
+export type SymptomFollowUp = {
+  id: number;
+  occurredAt: string;
+  hasExplicitTime: boolean;
+  change: SymptomChange;
+  notes: string;
+  severity?: "mild" | "moderate" | "severe";
+};
+export type SymptomLink = { kind: "record" | "dose"; id: number };
+export type SymptomEpisode = {
+  updates: SymptomFollowUp[];
+  links: SymptomLink[];
+  lastAt?: string;
+  nextId?: number;
+  baseline?: Pick<HealthRecord, "status" | "endedAt" | "endedHasExplicitTime">;
+};
 export interface HealthRecord {
+  episode?: SymptomEpisode;
   id: number;
   occurredAt: string;
   occurredHasExplicitTime: boolean;
@@ -1394,6 +1423,7 @@ export interface RelationEventFlow {
 }
 
 export interface RelationEvent {
+  courtesies?: import("./relation-courtesies").Courtesy[];
   id: number;
   eventType: RelationEventType;
   giftDirection?: RelationGiftDirection | null;

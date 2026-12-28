@@ -1,0 +1,8 @@
+.list,.row{display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.row{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;background:var(--surface-soft);border-radius:var(--radius-content)}
+.row label,.row input,.row select{min-width:0;width:100%;max-width:100%}
+.row label{font-size:13px}
+.row input,.row select{font-size:16px;min-height:42px;padding:6px}
+.pick{font:inherit;font-size:14px;text-align:left;color:var(--text-primary);padding:10px 12px;background:var(--surface-soft);border-radius:var(--radius-control);border:1px solid transparent;overflow-wrap:anywhere}
+.pick[aria-pressed=true]{border-color:currentColor}
+.pick small{display:block;margin-top:4px;color:var(--text-secondary)}

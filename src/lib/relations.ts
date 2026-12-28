@@ -4,6 +4,7 @@ export type RelationPartyInput = { key: string; partyType: "self" | "person"; pe
 export type RelationItemInput = { label: string; amountMinor: number | null; sortOrder: number };
 export type RelationFlowInput = { fromKey: string; toKey: string; flowType: RelationFlowType; amountMinor: number; settlesFlowId: number | null; note: string | null };
 export type RelationEventInput = {
+  courtesies?: RelationEvent["courtesies"];
   eventType: RelationEventType; title: string; note: string | null; occurredAt: string; occurredHasExplicitTime: boolean;
   giftDirection?: RelationGiftDirection | null;
   giftTracked?: boolean;
@@ -16,6 +17,8 @@ export type RelationEventInput = {
   currency: "CNY"; totalAmountMinor: number | null; isInPerson: boolean | null;
   parties: RelationPartyInput[]; items: RelationItemInput[]; flows: RelationFlowInput[];
 };
+
+import {validCourtesies} from "./relation-courtesies.ts";
 
 export class RelationRuleError extends Error {}
 const coverageTypes = new Set<RelationFlowType>(["advance", "treat"]);
@@ -46,6 +49,9 @@ export function validateRelationEvent(input: RelationEventInput) {
   const personIds = input.parties.filter((party) => party.partyType === "person").map((party) => party.personId);
   if (personIds.some((id) => id === null || !Number.isSafeInteger(id) || id! <= 0) || new Set(personIds).size !== personIds.length) throw new RelationRuleError("人物参与者必须有效且不能重复");
 
+  if(input.courtesies!==undefined && (input.eventType!=="interaction" || !validCourtesies(input.courtesies,personIds))) {
+    throw new RelationRuleError("请核对往来对象、方向、分类、事项和金额");
+  }
   const isMeeting = input.eventType === "interaction" && input.isInPerson === true;
   if (input.giftTracked !== undefined || input.giftPurchasedOn !== undefined || input.giftSentOn !== undefined || input.giftDayId !== undefined || input.giftOccasionOn !== undefined) {
     if (input.eventType !== "gift" || input.giftDirection !== "out" || typeof (input.giftTracked ?? true) !== "boolean") throw new RelationRuleError("只有送出的礼物可记录准备和送出进度");

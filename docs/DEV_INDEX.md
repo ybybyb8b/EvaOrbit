@@ -108,6 +108,8 @@
 
 ## Health
 
+- **症状历程**：[跟进与关联](../src/app/health/symptom-history.tsx)、[事件排序与投影](../src/lib/symptom-episode.ts)、[写入校验](../src/lib/symptom-write.ts)。每次跟进有独立编号、日期精度、变化、可选程度和备注。症状在 `health_records.details.__eoEpisode` 保存跟进及关联引用，仓库单独映射为 `episode`。经原记录 PATCH 用版本校验同时更新恢复状态，普通详情编辑保留历程。服药关联指向真实服药事件，其他关联指向原健康记录。日历按跟进日期投影，MCP 只读历程。旧摘要保留原文。
+
 - **本地只读阶段**：[HealthWorkspace](../src/local-trackers/health-workspace.tsx) 复用原 Health 内容、各分区及表单；[HealthDataProvider](../src/components/health-data-context.tsx) 注入快照读取与导航。`/api/native/health-readonly` 经 Repository 白名单跳过补账/提醒校准，快照含训练库及其内嵌参考图。独立 SQLite/IndexedDB 缓存上限 8 MiB，超出训练库预算时仍可下载其余健康数据。范围、验收和发布边界见 [Health 本地阶段](HEALTH_LOCAL_READONLY_POC.md)。
 
 - **职责与入口**：[health/](../src/app/health/)、[health-dashboard.ts](../src/lib/health-dashboard.ts)；服务为 [health.ts](../src/lib/services/health.ts)、[sleep.ts](../src/lib/services/sleep.ts)、[weight.ts](../src/lib/services/weight.ts)、[nutrition.ts](../src/lib/services/nutrition.ts)、[period-medication.ts](../src/lib/services/period-medication.ts)。
@@ -284,6 +286,8 @@ Parlor 保留原聊天外观和自动分段气泡。为避免丢失设备偏好�
 - **兼容与清理**：旧表、Repository 和内部报告服务仅保留迁移／备份兼容及历史契约测试；[停用迁移](../supabase/migrations/202610290001_insight_retirement.sql) 撤销旧报告 RPC 的客户端执行权，阻止旧客户端和 Agent 重建报告。旧数据通过 [账户限定清理](../scripts/purge-insight-reports.sql) 删除，不在通用迁移中跨账户清空。详见 [Context 口径](INSIGHTS_CONTEXT.md)。
 
 ## MCP
+
+- [iOS 快捷指令采集契约](IOS_SHORTCUTS_CAPTURE.md) 仅供隔离测试，未开放路由或签发权限。
 
 - **职责与入口**：[route.ts](../src/app/api/mcp/route.ts)、[server.ts](../src/lib/mcp/server.ts)、[resource-registry.ts](../src/lib/mcp/resource-registry.ts)、[服务适配](../src/lib/mcp/resource-registry.server.ts)。
 - **数据与接口**：[AI 访问管理](../src/app/settings/ai-access/) 管理账户内每个 OAuth 连接的权限、暂停、撤销和审计。OAuth 身份经请求级授权后，通过受控的 Data API 通道进入当前用户 Repository。Projects、Tracker、Inbox 的对象范围在读取时生效，外部 OAuth 凭据直连 Data API、RPC 与受保护 Storage 被拒绝。

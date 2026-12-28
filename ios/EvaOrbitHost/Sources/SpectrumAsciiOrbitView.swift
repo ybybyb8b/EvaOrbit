@@ -14,7 +14,128 @@ protocol LaunchArtwork: AnyObject {
 
 extension OrbitArtworkView: LaunchArtwork {}
 
+/// Keep a single spoken label while rendering the lettering in the planet's ink.
+final class SpectrumWordmarkLabel: UILabel {
+    static let rows = [
+        "#####                   +###+         #              ",
+        "#                       #   #         #      #    #  ",
+        "#      #   #   ###+     #   #  #+##   #+##        #  ",
+        "####   #   #       #    #   #  #      #   #  #   ####",
+        "#      #   #   +####    #   #  #      #   #  #    #  ",
+        "#       # #    #   #    #   #  #      #   #  #    #  ",
+        "#####    +     +##+#    +###+  #      ####+  #    +##",
+    ]
+    private(set) var reveal: CGFloat = 1
+
+    func update(elapsed: Double) {
+        let next = CGFloat(min(1, elapsed / 0.52))
+        guard next != reveal else { return }
+        reveal = next
+        setNeedsDisplay()
+    }
+
+    override func drawText(in rect: CGRect) {
+        let columns = CGFloat(Self.rows[0].count)
+        let unit = min(bounds.width * 0.62 / columns, bounds.height / 8)
+        guard unit > 0 else { return }
+        let face = UIFont(name: "Menlo-Bold", size: unit / 0.602) ?? .monospacedSystemFont(ofSize: unit / 0.602, weight: .bold)
+        let x = bounds.midX - columns * unit / 2
+        let y = bounds.midY - 3 * unit - face.lineHeight / 2
+        let attributes: [NSAttributedString.Key: Any] = [.font: face, .foregroundColor: textColor ?? .label]
+        for (row, mask) in Self.rows.enumerated() {
+            let line: String
+            if reveal == 1 {
+                line = mask
+            } else {
+                // A short wave of punctuation resolves into solid strokes.
+                line = String(mask.enumerated().map { column, mark -> Character in
+                    guard mark != " " else { return " " }
+                    let age = reveal - 0.55 * CGFloat(column) / columns - 0.02 * CGFloat(row)
+                    if age < 0 { return "." }
+                    if age < 0.12 { return "+" }
+                    return age < 0.26 ? "x" : mark
+                })
+            }
+            let lettering = NSMutableAttributedString(string: line, attributes: attributes)
+            // The five columns of the O echo the orbit.
+            lettering.addAttribute(.foregroundColor, value: tintColor ?? .label, range: NSRange(location: 24, length: 5))
+            lettering.draw(at: CGPoint(x: x, y: y + CGFloat(row) * unit))
+        }
+    }
+}
+
+/// Sparse clusters live outside the central artwork. Only the five larger
+/// stars change opacity, so the full-screen backing store stays static.
+final class SpectrumStarField: UIView {
+    private let anchors: [CGPoint] = [
+        CGPoint(x: 0.16, y: 0.18), CGPoint(x: 0.81, y: 0.12), CGPoint(x: 0.92, y: 0.35),
+        CGPoint(x: 0.09, y: 0.66), CGPoint(x: 0.76, y: 0.82),
+    ]
+    private let stars: [UILabel]
+
+    init(palette: LoadingThemePalette) {
+        stars = ["+", "*", "+", "*", "+"].map { glyph in
+            let label = UILabel()
+            label.text = glyph
+            label.textColor = palette.brightStar
+            label.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+            label.sizeToFit()
+            return label
+        }
+        super.init(frame: .zero)
+        tintColor = palette.stars
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+        contentMode = .redraw
+        stars.forEach { addSubview($0) }
+        update(elapsed: 0)
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    private func inFocus(_ point: CGPoint) -> Bool {
+        abs(point.x - bounds.midX) < min(154, bounds.width * 0.39) &&
+            abs(point.y - bounds.midY) < 172
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for (star, anchor) in zip(stars, anchors) {
+            star.center = CGPoint(x: bounds.width * anchor.x, y: bounds.height * anchor.y)
+            star.isHidden = inFocus(star.center)
+        }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.hasDifferentColorAppearance(comparedTo: traitCollection) == true {
+            setNeedsDisplay()
+        }
+    }
+
+    func update(elapsed: Double) {
+        for (index, star) in stars.enumerated() {
+            star.alpha = CGFloat(0.48 + 0.21 * sin(elapsed * 1.6 + Double(index) * 2.4))
+        }
+    }
+
+    override func draw(_ rect: CGRect) {
+        let face = UIFont.monospacedSystemFont(ofSize: 10, weight: .medium)
+        // Low-discrepancy positions keep the same sky on every launch.
+        for i in 1...84 {
+            let u = (CGFloat(i) * 0.75487767).truncatingRemainder(dividingBy: 1)
+            let v = (CGFloat(i) * 0.56984029).truncatingRemainder(dividingBy: 1)
+            let point = CGPoint(x: u * (bounds.width - 12), y: v * (bounds.height - 14))
+            guard !inFocus(point), !stars.contains(where: { $0.frame.insetBy(dx: -9, dy: -9).contains(point) }) else { continue }
+            let mark: NSString = i % 11 == 0 ? "+" : (i % 5 == 0 ? ":" : ".")
+            let ink = tintColor.withAlphaComponent(0.22 + 0.08 * CGFloat(i % 4))
+            mark.draw(at: point, withAttributes: [.font: face, .foregroundColor: ink])
+        }
+    }
+}
+
 final class SpectrumAsciiOrbitView: UIView, LaunchArtwork {
+    var onFrame: ((Double) -> Void)?
     @MainActor private final class ClockTarget: NSObject {
         weak var owner: SpectrumAsciiOrbitView?
         @objc func tick(_ link: CADisplayLink) {
@@ -58,6 +179,7 @@ final class SpectrumAsciiOrbitView: UIView, LaunchArtwork {
     func prepareForIntro() {
         stopAnimations(preservingVisibleState: false)
         elapsed = 0
+        onFrame?(elapsed)
         setNeedsDisplay()
     }
     func playIntro(reduceMotion: Bool) {
@@ -74,6 +196,7 @@ final class SpectrumAsciiOrbitView: UIView, LaunchArtwork {
     func showCompleteArtwork() {
         stopAnimations(preservingVisibleState: false)
         elapsed = 1.15
+        onFrame?(elapsed)
         reduced = true
         setNeedsDisplay()
     }
@@ -101,6 +224,7 @@ final class SpectrumAsciiOrbitView: UIView, LaunchArtwork {
         let delta = lastTimestamp.map { min(0.08, max(0, link.timestamp - $0)) } ?? 0
         lastTimestamp = link.timestamp
         elapsed += delta
+        onFrame?(elapsed)
         setNeedsDisplay()
     }
 
@@ -130,26 +254,26 @@ final class SpectrumAsciiOrbitView: UIView, LaunchArtwork {
         let t = reduced ? 1.15 : elapsed
         let q = min(1, max(0, t / 0.52))
         let ease = 1 - pow(1 - q, 3)
-        let phase = (t / 3.8) * 2 * Double.pi
-        let angle = (-19 + 27 * sin(phase - 0.48) - 36 * (1 - ease)) * Double.pi / 180
+        let phase = (t / 6.4) * 2 * Double.pi
+        let angle = (-23 + 5 * sin(phase - 0.48)) * Double.pi / 180
         let ca = cos(angle), sa = sin(angle)
-        let tilt = 0.18 + 0.31 * (0.5 + 0.5 * sin(phase + 1.1)) + 0.05 * ease
+        let tilt = 0.37 + 0.045 * sin(phase + 1.1)
         let cx = width / 2, cy = height / 2
-        let inkColors = [planet, orbit, star, moon]
+        let inkColors = [planet, orbit, star, moon, palette.loadingText.resolvedColor(with: traitCollection)]
         let levels = 8
 
         func plot(_ x: Double, _ y: Double, _ symbol: Int, _ role: Int, _ opacity: Double, assembly: Bool) {
             var px = x, py = y
             var visibility = opacity
-            if assembly {
+            if assembly && ease < 1 {
                 let drift = 1 - ease
                 let seedValue = sin(x * 12.9898 + y * 78.233) * 43758.5453
                 let seed = seedValue - floor(seedValue)
-                let turn = drift * (1.3 + seed * 0.6)
-                let dist = (0.74 + 0.26 * ease) * (1 + drift * (0.15 + 0.28 * seed))
-                px = (x * cos(turn) - y * sin(turn)) * dist + drift * 0.20 * r * sin(seed * 2 * .pi)
-                py = (x * sin(turn) + y * cos(turn)) * dist + drift * 0.16 * r * cos(seed * 2 * .pi)
-                visibility *= 0.18 + 0.82 * ease
+                let turn = -drift * (0.42 + seed * 0.18)
+                let dist = 1 - drift * (0.06 + 0.20 * seed)
+                px = (x * cos(turn) - y * sin(turn)) * dist
+                py = (x * sin(turn) + y * cos(turn)) * dist
+                visibility *= 0.36 + 0.64 * ease
             }
             let level = Int((min(1, max(0, visibility)) * Double(levels - 1)).rounded())
             if level == 0 { return }
@@ -179,30 +303,36 @@ final class SpectrumAsciiOrbitView: UIView, LaunchArtwork {
                 let z = sphere ? sqrt(max(0,1-r2)) : -2
                 let rr = hypot(X, Y/tilt)
                 let ringDepth = Y/tilt*sqrt(1-tilt*tilt)
-                if rr > 1.21 && rr < 1.89 && (!sphere || ringDepth > z) {
-                    if rr > 1.57 && rr < 1.64 { continue }
-                    let band = 0.5+0.5*sin(rr*32+0.2*sin(phase))
-                    let density = (0.34+0.58*band)*(0.70+0.30*(1-min(1,abs(rr-1.53)/0.36)))
-                    plot(x,y,symbol(density),1,0.48+0.5*density,assembly:true)
+                let ringGap = (1.55...1.66).contains(rr)
+                if rr > 1.21 && rr < 1.89 && !ringGap && (!sphere || ringDepth > z) {
+                    let band = 0.5 + 0.5 * cos((rr - 1.40) * 34)
+                    let edge = min(1, min(rr - 1.21, 1.89 - rr) * 12)
+                    let glint = max(0, cos(atan2(Y / tilt, X) - phase * 2))
+                    let density = (0.38 + 0.42 * band + 0.18 * pow(glint, 8)) * (0.55 + 0.45 * edge)
+                    plot(x, y, symbol(density), 1, 0.34 + 0.66 * density, assembly: true)
                 } else if sphere {
                     let longitude = atan2(X,z)+phase
                     let latitude = asin(min(1,max(-1,Y)))
                     let swirl = 0.42*sin(3*longitude+1.2*sin(latitude*5))+0.19*sin(7*longitude+latitude*11)+0.12*cos(13*longitude-latitude*8)
                     let bands = 0.5+0.5*sin(latitude*24+swirl*2.5)
                     let lambert = max(0,-0.49*u-0.44*v+0.75*z)
-                    let brightness = (0.14+0.86*lambert)*(0.73+0.27*bands)
+                    // A narrow cast shadow follows the front ring. The gap
+                    // between the bands still shows the rotating surface.
+                    let shadow = Y > 0 ? max(0, 1 - abs(rr - 1.93) / 0.11) : 0
+                    let brightness = (0.14+0.86*lambert)*(0.73+0.27*bands)*(1-0.72*shadow)
                     let density = dark ? 0.10+0.90*brightness : 0.25+0.68*(1-brightness*0.86)
                     let opacity = dark ? 0.47+0.53*brightness : 0.64+0.36*(1-brightness)
-                    plot(x,y,symbol(max(z<0.28 ? 0.19 : 0,density)),0,opacity,assembly:true)
+                    let ink = lambert < 0.24 && !dark ? 4 : 0
+                    plot(x,y,symbol(max(z<0.28 ? 0.19 : 0,density)),ink,opacity,assembly:true)
                 }
             }
         }
         for k in (0...12).reversed() {
-            let theta = phase*1.12+0.35-Double(k)*0.06
-            let x = 1.98*r*cos(theta), y = 1.98*r*0.52*sin(theta)
+            let theta = phase * 2 + 0.35 - Double(k) * 0.046
+            let x = 2.03*r*cos(theta), y = 2.03*r*(tilt + 0.09)*sin(theta)
             let ox = ca*x-sa*y, oy = sa*x+ca*y
             if hypot(ox,oy)<r && sin(theta)<0 { continue }
-            plot(ox,oy,k == 0 ? 5 : 0,3,ease*(1-Double(k)/13)*(k == 0 ? 1 : 0.66),assembly:false)
+            plot(ox,oy,k == 0 ? 7 : (k < 4 ? 2 : 0),3,ease*(1-Double(k)/13)*(k == 0 ? 1 : 0.78),assembly:false)
         }
         context.saveGState()
         context.translateBy(x: 0, y: bounds.height)
@@ -216,7 +346,8 @@ final class SpectrumAsciiOrbitView: UIView, LaunchArtwork {
             }
             return UIColor(red:br+(sr-br)*amount,green:bgG+(sg-bgG)*amount,blue:bb+(sb-bb)*amount,alpha:1).cgColor
         }
-        for (key, batch) in batches where !batch.glyphs.isEmpty {
+        for key in batches.keys.sorted() {
+            guard let batch = batches[key] else { continue }
             context.setFillColor(mixed(inkColors[key/levels],amount:CGFloat(key%levels)/CGFloat(levels-1)))
             batch.glyphs.withUnsafeBufferPointer { gs in
                 batch.points.withUnsafeBufferPointer { ps in

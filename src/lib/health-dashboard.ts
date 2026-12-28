@@ -7,7 +7,8 @@ export function healthRecordUsesStatus(type: HealthRecord["type"]) {
 
 export function buildHealthDashboard(records: HealthRecord[], currentLimit = 4, recentLimit = 6) {
   const currentRecords = records.filter((record) => record.status === "active" && healthRecordUsesStatus(record.type));
-  const current = currentRecords.slice(0, currentLimit);
+  const progress = (record: HealthRecord) => Date.parse(record.episode?.updates.at(-1)?.occurredAt ?? record.occurredAt);
+  const current = currentRecords.sort((a,b) => progress(b) - progress(a)).slice(0, currentLimit);
   const currentIds = new Set(currentRecords.map((record) => record.id));
   const recent = records.filter((record) => !currentIds.has(record.id)).slice(0, recentLimit);
   return { current, recent };

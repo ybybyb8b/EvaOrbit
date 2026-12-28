@@ -18,8 +18,8 @@ export function launchBase(theme: string, mode: string): Palette {
     const spectrum = theme === "spectrum";
     return {
       canvas: color("surface-canvas"), text: color("text-primary"), muted: color("text-secondary"),
-      accent: color("accent-primary"),
-      hover: color(spectrum && mode === "light" ? "sp-control-solid" : "accent-strong"),
+      accent: color(spectrum ? "sp-launch-orbit" : "accent-primary"),
+      hover: color(spectrum ? "sp-launch-planet" : "accent-strong"),
       button: color(spectrum ? "sp-control-solid" : "action-primary"),
       ink: color(spectrum ? "sp-control-ink" : "action-primary-ink"),
     };

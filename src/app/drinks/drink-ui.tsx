@@ -15,7 +15,8 @@ import { compactDateTimePayload, compactDateTimeValue, currentLocalDate, DateTim
 import { DrinkRecordCard as SharedDrinkRecordCard } from "@/components/drink-record-card";
 import { FormSheet } from "@/components/form-sheet";
 import { invalidateCachedJson } from "@/lib/client-json-cache";
-import { calculateDrinkKcal, foodNutritionReference } from "@/lib/food-calculation";
+import { VariantPicker } from "./drink-variants";
+import { drinkReference, drinkEstimate } from "@/lib/drink-variants";
 import { drinkRecordName, drinkTypeLabels } from "@/lib/drink-display";
 import { DRINK_TYPE_OPTIONS } from "@/lib/drink-types";
 import { temperatureLabels, tasteLabels } from "@/lib/drink-record-labels";
@@ -89,7 +90,7 @@ export function DrinkRecordEditor({ record, initialDate, onClose, onSaved, onDel
       .then(async response => {
         if (!response.ok) return;
         const item = await response.json();
-        if (!controller.signal.aborted) setReference(foodNutritionReference(item));
+        if (!controller.signal.aborted) setReference(drinkReference(item));
       }).catch(() => {});
     return () => controller.abort();
   }, [draft.foodLibraryId, reference, previewOnly, read, local]);
@@ -126,9 +127,10 @@ export function DrinkRecordEditor({ record, initialDate, onClose, onSaved, onDel
   const canonicalName = chosen?.name ?? (draft.drinkMenuId ? record?.drinkMenuName : undefined) ?? draft.name;
   const sourceType = chosen?.menu?.drinkType ?? chosen?.library?.drinkType;
   const amount = draft.consumedVolumeMl === "" ? null : Number(draft.consumedVolumeMl);
-  const servingKcal = calculateDrinkKcal(reference, null, "serving");
+  const spec={sugarLevel:draft.sugarLevel,temperature:draft.temperature||null};
+  const servingKcal = drinkEstimate(reference,spec,null,"serving").estimatedKcal;
   const estimatedKcal = draft.kcalMode === "manual" ? (draft.manualKcal === "" ? null : Number(draft.manualKcal))
-    : calculateDrinkKcal(reference, amount, draft.kcalMode);
+    : drinkEstimate(reference,spec,amount,draft.kcalMode).estimatedKcal;
   const formatNumber = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
   const range = draft.kcalMin != null && draft.kcalMax != null ? `${formatNumber(draft.kcalMin)}–${formatNumber(draft.kcalMax)}`
     : draft.kcalMin != null ? formatNumber(draft.kcalMin) : draft.kcalMax != null ? formatNumber(draft.kcalMax) : null;
@@ -155,7 +157,7 @@ export function DrinkRecordEditor({ record, initialDate, onClose, onSaved, onDel
       return;
     }
     setChosen(item);
-    setReference(item.library ? foodNutritionReference(item.library) : null);
+    setReference(item.library ? drinkReference(item.library) : null);
     setDraft(current => ({
       ...current, name: item.name, customName: "", foodPlaceId: item.placeId?.toString() ?? "",
       drinkMenuId, foodLibraryId, drinkType: item.menu?.drinkType ?? item.library?.drinkType ?? current.drinkType,
@@ -284,6 +286,9 @@ export function DrinkRecordEditor({ record, initialDate, onClose, onSaved, onDel
         </>}
       </div>
 
+      {reference?.drinkProduct&&<VariantPicker rows={reference.drinkProduct.variants} english={language==="en"}
+        selected={reference.drinkProduct.variants.findIndex(row=>row.sugarLevel===draft.sugarLevel&&row.temperature===draft.temperature)}
+        choose={row=>setDraft(current=>({...current,sugarLevel:row.sugarLevel,temperature:row.temperature}))}/>}
       <div className={styles.intake}>
         <div className={styles.intakeMain}>
           <div className="field">

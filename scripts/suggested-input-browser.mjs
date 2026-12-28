@@ -26,7 +26,7 @@ if(location.search==='?health'){
     : Response.json(['Example A','Example B','Example C'].map(title=>({title})));
   createRoot(document.getElementById('root')).render(<LocaleController localOnly defaults={{uiLanguage:'en'}}>
     <HealthDataProvider read={read} Link={ExampleLink}><FormSheet title="Add health record" onClose={()=>{}} formId="health" submitLabel="Add record">
-      <HealthRecordEditor initialDate="2026-12-15" formId="health" onCancel={()=>{}} onSaved={record=>window.savedHealthRecord=record}/>
+      <HealthRecordEditor initialType="symptom" initialDate="2026-12-15" formId="health" onCancel={()=>{}} onSaved={record=>window.savedHealthRecord=record}/>
     </FormSheet></HealthDataProvider>
   </LocaleController>);
 }else if(location.search==='?purchase'){
@@ -124,30 +124,19 @@ try{
         await page.goto(base+'/?health');
         await page.locator('.form-sheet-layer[data-state="open"]').waitFor();
         await page.evaluate(theme=>{document.documentElement.dataset.designTheme=theme;document.documentElement.dataset.mode='dark';},theme);
-        await page.getByRole('button',{name:'Symptom',exact:true}).tap();
-        const symptom=page.getByRole('combobox',{name:'Symptom name',exact:true});
+        const symptom=page.getByRole('textbox',{name:'What’s bothering you?',exact:true});
         await symptom.waitFor();
         await symptom.tap();
-        // Simulate a keyboard-pan offset affecting the top layer but not its anchor.
-        await page.addStyleTag({content:'.form-sheet-layer {padding-top:54px!important} .eo-select-dropdown {translate:0 -72px}'});
-        await page.evaluate(()=>{
-          const v=window.visualViewport;
-          for(const [key,value] of Object.entries({width:402,height:390,offsetTop:40,offsetLeft:0})) Object.defineProperty(v,key,{value,configurable:true});
-          v.dispatchEvent(new Event('resize'));
-        });
-        await bounds();
-        const geometry=await page.locator('.eo-select-dropdown').evaluate(el=>{
-          const r=el.getBoundingClientRect(),layer=document.querySelector('.form-sheet-layer');
-          const anchor=el.parentElement.querySelector('.suggested-input-row').getBoundingClientRect();
-          return {top:r.top,safe:layer.getBoundingClientRect().top+parseFloat(getComputedStyle(layer).paddingTop),gap:Math.max(anchor.top-r.bottom,r.top-anchor.bottom)};
-        });
-        assert(geometry.top>=geometry.safe&&geometry.gap>=5&&geometry.gap<=8, JSON.stringify(geometry));
-        const symptomOption=page.getByRole('option',{name:'Example A',exact:true});
+        const symptomOption=page.getByRole('button',{name:'Example A',exact:true});
+        await symptomOption.waitFor();
+        assert.equal(await page.locator('.eo-select-dropdown').count(),0);
+        await page.getByRole('button',{name:'Moderate',exact:true}).tap();
+        assert.equal(await page.getByRole('button',{name:'Moderate',exact:true}).getAttribute('aria-pressed'),'true');
         // Select by touch, then verify the form's actual save payload.
         await symptomOption.tap();
         await waitValue(symptom,'Example A');
         await page.getByRole('button',{name:'Add record',exact:true}).tap();
-        await page.waitForFunction(()=>window.savedHealthRecord?.title==='Example A');
+        await page.waitForFunction(()=>window.savedHealthRecord?.title==='Example A' && window.savedHealthRecord.details.severity==='moderate');
       }
     }
     assert.deepEqual(errors,[]);await context.close();

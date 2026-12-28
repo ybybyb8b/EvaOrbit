@@ -30,6 +30,9 @@ const {snapshot,catalog,detail,items}=JSON.parse(fixture.stdout.trim()),account=
 const resource=(kind,key,data)=>({format:'eo-food-resource-v1',accountId:account,capturedAt:snapshot.capturedAt,kind,key,data});
 const old={schemaVersion:1,accountId:account,revision:1,records:[],outbox:[{mutationId:"keep-frozen",wire:{payload:{note:"never upload"}}}]};
 const tracker={id:1,name:"Offline Tracker form",groupName:"Acceptance",iconType:"default",iconValue:"",updatedAt:snapshot.capturedAt,quickCaptureEnabled:true};
+import {buildTimelineEvents,summarizeTimelineDays} from "../src/lib/timeline.ts";
+import {defaultCalendarInterpretation} from "../src/lib/calendar-interpretation.ts";
+const entry={id:9,trackerId:1,occurredAt:snapshot.capturedAt,endAt:null,values:{},note:"Offline tracker preview",createdAt:snapshot.capturedAt,updatedAt:snapshot.capturedAt};
 const field={id:10,trackerId:1,key:"acceptance",name:"Acceptance field",type:"text",required:false,defaultValue:null,options:[],unit:"",precision:0,sortOrder:0,config:{},archivedAt:null};
 const availablePort=()=>new Promise((resolve,reject)=>{const probe=createProbe();probe.once("error",reject);probe.listen(0,"127.0.0.1",()=>{const selected=probe.address().port;probe.close(error=>error?reject(error):resolve(selected));});});
 const port=await availablePort();
@@ -51,8 +54,15 @@ async function open(){
     if(url.pathname===`/eo-api/food-readonly/place/${detail.place.id}`)return json(resource("place",String(detail.place.id),detail));
     const library=/^\/eo-api\/food-readonly\/item\/([1-9][0-9]*)$/.exec(url.pathname);
     if(library)return json(resource("item",library[1],items.find(item=>item.id===Number(library[1]))??null));
+    const home=/^\/eo-api\/home-readonly\/(day|month|due)\/([^/]+)$/.exec(url.pathname);
+    if(home){
+      const [,kind,key]=home,events=buildTimelineEvents([],[],[entry],[tracker]);
+      const data=kind==="due"?[]:kind==="month"?{month:key,days:summarizeTimelineDays(events),periods:[]}:
+        {date:key,events,tasks:[],meals:[],journal:[],sleep:null,activities:[],activityRecords:[],calendarInterpretation:defaultCalendarInterpretation()};
+      return json({format:"eo-home-readonly-v1",accountId:account,kind,key,capturedAt:snapshot.capturedAt,data});
+    }
     if(url.pathname==="/eo-api/trackers")return json([tracker]);
-    if(url.pathname==="/eo-api/trackers/1")return json({tracker,fields:[field],entries:[],stats:{total:0},goals:[],reminders:[]});
+    if(url.pathname==="/eo-api/trackers/1")return json({tracker,fields:[field],entries:[entry],stats:{total:1},goals:[],reminders:[]});
     return route.fulfill({status:404,body:'{"error":"Not available in fixture"}'});
   });
   const page=context.pages()[0];page.on("pageerror",error=>errors.push(String(error)));page.on("request",request=>{if(!["GET","HEAD"].includes(request.method()))writes.push(request.url());if(new URL(request.url()).pathname.startsWith("/api/food/"))unexpected.push(request.url());});
@@ -68,10 +78,10 @@ async function checkPreview(page,id,{submit=true}={}){
 async function closeSheet(page){await page.locator(".form-sheet-header button").click();const discard=page.getByRole("button",{name:"Discard and close",exact:true});if(await discard.isVisible())await discard.click();await page.locator(".form-sheet-layer").waitFor({state:"detached"});await fixtureConnection(page,true);}
 try{
   await server.listen();console.log(`Temporary Vite listener: ${server.httpServer.address().port}, PID ${process.pid}`);let page=await open();
-  await page.evaluate(async({account,old,tracker,field,snapshot})=>{
+  await page.evaluate(async({account,old,tracker,field,snapshot,entry})=>{
     const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("eo-tracker-local-v1",1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
-    await new Promise((resolve,reject)=>{const tx=db.transaction(["states","session"],"readwrite");tx.objectStore("session").put({accountId:account,email:"test@example.invalid"},"current");tx.objectStore("states").put(old,account);tx.objectStore("states").put({format:"eo-trackers-readonly-v1",accountId:account,capturedAt:snapshot.capturedAt,details:[{tracker,fields:[field],entries:[],goals:[],reminders:[],stats:{total:0}}]},"readonly:"+account);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();
-  },{account,old,tracker,field,snapshot});
+    await new Promise((resolve,reject)=>{const tx=db.transaction(["states","session"],"readwrite");tx.objectStore("session").put({accountId:account,email:"test@example.invalid"},"current");tx.objectStore("states").put(old,account);tx.objectStore("states").put({format:"eo-trackers-readonly-v1",accountId:account,capturedAt:snapshot.capturedAt,details:[{tracker,fields:[field],entries:[entry],goals:[],reminders:[],stats:{total:1}}]},"readonly:"+account);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();
+  },{account,old,tracker,field,snapshot,entry});
   await page.reload({waitUntil:"networkidle"});
   await dismissErrors(page);await navigateLocal(page,"Food & Drink");
   await page.getByRole("heading",{name:"Food & Drink",exact:true}).waitFor();
@@ -134,17 +144,24 @@ try{
   for(const width of [402,1280]){
     await page.setViewportSize({width,height:874});await page.evaluate(()=>document.fonts.ready);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-    if(width===402)assert(await page.getByRole("navigation",{name:"Mobile navigation"}).isVisible());
+    if(width===402)await page.getByRole("navigation",{name:"Mobile navigation"}).waitFor({state:"visible"});
     await page.screenshot({path:`tmp/food-shared-history-${width}.png`,fullPage:true});
   }
   await page.setViewportSize({width:402,height:874});
   await navigateLocal(page,"Home");
   await dismissErrors(page);
-  await page.locator(".home-quick-log-trigger").click();
-  await page.locator(".home-quick-log-grid").getByRole("button",{name:"Tracker",exact:true}).click();
-  await page.getByRole("button",{name:/Offline Tracker form/}).click();
+  const trackerCard=page.locator("[data-timeline-card]").filter({hasText:"Offline Tracker form"});
+  await trackerCard.locator(":scope > button[aria-expanded=false]").click();
+  await trackerCard.getByRole("link",{name:"Open tracker record",exact:true}).click();
   await page.locator("#tracker-entry-form").waitFor();
-  await checkPreview(page,"tracker-entry-form");
+  assert.equal(await page.locator("#tracker-entry-form textarea").inputValue(),entry.note);
+  const trackerForm=page.locator("#tracker-entry-form");
+  assert(await trackerForm.locator("fieldset").evaluate(field=>field.disabled));
+  assert(await trackerForm.locator("textarea").isDisabled());
+  assert.equal(await page.locator('button[form="tracker-entry-form"]').count(),0);
+  await trackerForm.evaluate(form=>form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+  assert(await trackerForm.isVisible());
+  assert.deepEqual(writes,[]);
   await closeSheet(page);
   await navigateLocal(page,"Food & Drink");
   await page.getByRole("link",{name:"Places",exact:true}).click();
@@ -222,6 +239,7 @@ try{
   assert.equal(writes.length,0,JSON.stringify(writes));assert.equal(errors.length,0,errors.join("\n"));
   assert.equal(unexpected.length,0,JSON.stringify(unexpected));
   assert(!cloudReads.some(url=>url.includes("/api/food/catalog")||url.includes("/api/food/places")));
+  console.log("PASS Food browser checks before packaged preview");
   await context.close();context=null;await server.close();
   // Exercise the shipped connect-src:none bundle with a bridge mock, not Vite's development runtime.
   packagedServer=await preview({configFile:path.resolve("vite.trackers.config.ts"),preview:{host:"127.0.0.1",port:await availablePort(),strictPort:true}});

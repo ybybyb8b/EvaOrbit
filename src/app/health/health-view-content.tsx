@@ -15,7 +15,7 @@ import { useLocale } from "@/components/locale-controller";
 import { PageHeading as PageHeader } from "@/components/page-heading";
 import type { DailyNutritionSummary, HealthRecord, MedicationDoseEvent, MedicationPreset, MenstrualFlowRecord, MenstrualPeriod, ScheduledNotification, TrainingInputSuggestions, TrainingLog, TrainingPlan, WeightRecord, WeightSettings } from "@/lib/types";
 import { DailyEnergyCard } from "./daily-energy-card";
-import { HealthRecordEditor } from "./health-record-editor";
+import { HealthRecordEditor, SymptomUpdate } from "./health-record-editor";
 import { TrainingSection } from "./training-section";
 import { TrainingLibraryManager } from "./training-library";
 import { PageNavigationBackAction } from "@/components/page-navigation-heading";
@@ -24,11 +24,11 @@ import { PeriodMedicationSection } from "./period-medication-section";
 import { SleepSection } from "./sleep-section";
 import type { MeasuredSleepNight, DailySleepSummary } from "@/lib/sleep";
 import { subscribeDataChanged } from "@/lib/data-changed";
+import { followUpText, latestProgress } from "@/lib/symptom-episode";
 import { EVAORBIT_TIME_ZONE } from "@/lib/time";
 import { HealthOverview } from "./health-overview";
-import { HEALTH_QUICK_LOGS, getHealthQuickLog, type HealthQuickLogKind } from "./health-quick-log";
-import { healthRecordTypeLabels } from "./health-record-utils";
-import { translateUiCopy } from "@/lib/ui-copy";
+import { HealthEntrySheet } from "./health-quick-log";
+import { healthRecordTypeLabels, healthRecordTypeLabelsZh } from "./health-record-utils";
 import { trainingRecoveryMode, type TrainingRecoveryMode } from "@/lib/training-period";
 import styles from "./health-detail.module.css";
 
@@ -41,8 +41,6 @@ export function HealthViewContent({ navigation, view = "overview", librarySectio
   const { english } = useLocale();
   const router = navigation;
   const [quickPicker, setQuickPicker] = useState(false);
-  const [quickKind, setQuickKind] = useState<HealthQuickLogKind | null>(null);
-  const QuickEditor = getHealthQuickLog(quickKind)?.Editor;
   const dashboard = initial;
   const [editing, setEditing] = useState<HealthRecord | undefined>();
   const [editorOpen, setEditorOpen] = useState(false);
@@ -54,15 +52,19 @@ export function HealthViewContent({ navigation, view = "overview", librarySectio
   function closeEditor() { setEditorOpen(false); setEditing(undefined); }
   function openEdit(record: HealthRecord) { setError(""); setMessage(""); setEditing(record); setEditorOpen(true); }
 
-  const attention = dashboard.current.length > 0 ? <section className="health-section health-current-section"><div className="section-heading"><div><h2>{english ? "In view now" : "当前关注"}</h2></div><span>{dashboard.current.length}</span></div><div className="health-record-list">{dashboard.current.map((record) => <HealthRecordPreview key={record.id} record={record} onEdit={() => openEdit(record)} />)}</div></section> : null;
+  function recordSaved() {
+    setMessage(english ? "Health record saved" : "健康记录已保存");
+    router.refresh();
+  }
+
+  const attention = dashboard.current.length > 0 ? <section className="health-section health-current-section"><div className="section-heading"><div><h2>{english ? "In view now" : "当前关注"}</h2></div><span>{dashboard.current.length}</span></div><div className="health-record-list">{dashboard.current.map((record) => <HealthRecordPreview key={record.id} record={record} onUpdated={recordSaved} onEdit={() => openEdit(record)} />)}</div></section> : null;
   const titles = { "training-library": librarySection === "video" ? (english ? "Video library" : "视频库") : librarySection === "exercise" ? (english ? "Exercise library" : "动作库") : (english ? "Training library" : "训练库"), overview: "Health", sleep: english ? "Sleep" : "睡眠", weight: english ? "Weight" : "体重", training: english ? "Training" : "训练", energy: english ? "Energy" : "能量", cycle: english ? "Period & medication" : "经期与用药" };
   return <div className={`page health-page health-refined${view !== "overview" ? ` ${styles.detail}` : ""}`} data-view={view} data-has-current={dashboard.current.length > 0}>
-    {view !== "training" && <PageHeader eyebrow="" title={titles[view]} action={view === "overview" ? <PageLogAction label="记录健康" className="button primary" onClick={() => setQuickPicker(true)}><Icon name="plus" />{english ? "Log" : "记录"}</PageLogAction> : undefined} />}
-    {quickPicker && <FormSheet title={english ? "Log health" : "记录健康"} onClose={() => setQuickPicker(false)}><div className="health-log-choices">{HEALTH_QUICK_LOGS.map(item => <button type="button" key={item.kind} onClick={() => { setQuickPicker(false); setQuickKind(item.kind); }}><item.icon /><span>{english ? item.en : item.zh}</span></button>)}</div></FormSheet>}
-    {QuickEditor && <QuickEditor initialDate={today} onClose={() => setQuickKind(null)} onSaved={async () => { router.refresh(); }} />}
+    {view !== "training" && <PageHeader eyebrow="" title={titles[view]} action={view === "overview" ? <PageLogAction label={english ? "Log health" : "记录健康"} className="button primary" onClick={() => setQuickPicker(true)}><Icon name="plus" />{english ? "Log" : "记录"}</PageLogAction> : undefined} />}
+    {quickPicker && <HealthEntrySheet includeDaily initialDate={today} onClose={() => setQuickPicker(false)} onSaved={recordSaved} />}
     {message && <ToastNotice message={message} onShown={() => setMessage("")} />}
     {error && <ErrorNotice>{error}</ErrorNotice>}
-    {editorOpen && <FormSheet title={editing ? (english ? "Edit health record" : "编辑健康记录") : (english ? "Add health record" : "新增健康记录")} onClose={closeEditor} formId="health-record-form" submitLabel={english ? "Save" : "保存"} busy={saving} submitDisabled={preview}><HealthRecordEditor key={editing ? `edit-${editing.id}` : "new"} formId="health-record-form" editing={editing} onSavingChange={setSaving} onCancel={closeEditor} onSaved={() => { closeEditor(); setMessage(english ? "Health record saved" : "健康记录已保存"); router.refresh(); }} /></FormSheet>}
+    {editorOpen && <FormSheet title={editing ? (english ? "Edit health record" : "编辑健康记录") : (english ? "Add health record" : "新增健康记录")} onClose={closeEditor} formId="health-record-form" submitLabel={english ? "Save" : "保存"} busy={saving} submitDisabled={preview}><HealthRecordEditor key={editing ? `edit-${editing.id}` : "new"} formId="health-record-form" editing={editing} onSavingChange={setSaving} onCancel={closeEditor} onSaved={() => { closeEditor(); recordSaved(); }} /></FormSheet>}
     {view === "overview" && <HealthOverview initialSleepHistory={initialSleepHistory} initialSleep={initialSleep} initialEnergy={initialEnergy} initialTraining={initialTraining} initialWeights={initialWeights} initialPeriods={initialPeriods} initialMedicationReminders={initialMedicationReminders} today={today}>{attention}</HealthOverview>}
     {view === "cycle" && <PeriodMedicationSection initialPeriods={initialPeriods} initialFlows={initialMenstrualFlows} initialPresets={initialMedicationPresets} initialDoses={initialMedicationDoses} initialReminders={initialMedicationReminders}/>}
     {view === "weight" && <WeightSection initialRecords={initialWeights} initialSettings={initialWeightSettings} initialFocused={initialFocusedWeight} />}
@@ -83,7 +85,9 @@ function TrainingLibraryActions({ english }: { english: boolean }) {
   </nav>;
 }
 
-function HealthRecordPreview({ record, onEdit }: { record: HealthRecord; onEdit: () => void }) {
-  const { english, language } = useLocale();
-  return <article className="health-current-card"><Link href={`/health/records/${record.id}`} className="health-current-main"><span><strong>{record.title}</strong><small>{translateUiCopy(healthRecordTypeLabels[record.type], language)} · {new Date(record.occurredAt).toLocaleDateString(english ? "en-US" : "zh-CN", { month: "short", day: "numeric", timeZone: EVAORBIT_TIME_ZONE })}</small></span></Link><button className="text-button" onClick={onEdit}>{english ? "Edit" : "编辑"}</button></article>;
+function HealthRecordPreview({ record, onEdit, onUpdated }: { record: HealthRecord; onUpdated: () => void; onEdit: () => void }) {
+  const { english } = useLocale();
+  const latest = latestProgress(record);
+  const date = (at: string) => new Date(at).toLocaleDateString(english ? "en-US" : "zh-CN", { month: "short", day: "numeric", timeZone: EVAORBIT_TIME_ZONE });
+  return <article className="health-current-card"><Link href={`/health/records/${record.id}`} className="health-current-main"><span><strong>{record.title}</strong><small>{latest ? `${date(latest.occurredAt)} · ${followUpText(latest, english).slice(0, 50)}` : `${english ? healthRecordTypeLabels[record.type] : healthRecordTypeLabelsZh[record.type]} · ${date(record.occurredAt)}`}</small></span></Link><SymptomUpdate record={record} onSaved={onUpdated} /><button className="text-button" onClick={onEdit}>{record.type === "symptom" ? (english ? "Edit symptom" : "编辑症状") : (english ? "Edit" : "编辑")}</button></article>;
 }

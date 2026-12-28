@@ -301,7 +301,7 @@ final class TrackerLocalController: NSObject, URLSessionTaskDelegate {
         }
         // A cache failure cannot turn an acknowledged cloud write into a failed save.
         let deniedJournal = journal && method == "GET" && [401, 403, 404].contains(http.statusCode)
-        let changed = method != "GET" && (200..<300).contains(http.statusCode) && !Self.journalAuxiliaryRequest(endpoint, method: method)
+        let changed = method != "GET" && (200..<300).contains(http.statusCode) && !Self.auxiliaryBusinessRequest(endpoint, method: method)
         if changed || deniedJournal {
             if journal { journalCacheRevision += 1 }
             try? await database.invalidateOnlineCache(accountId: accountId, module: String(path.split(separator: "?")[0].split(separator: "/")[1]))
@@ -310,11 +310,13 @@ final class TrackerLocalController: NSObject, URLSessionTaskDelegate {
         guard expectedGeneration == generation else { throw TrackerLocalError.account }
         return result
     }
-    static func journalAuxiliaryRequest(_ url: URL, method: String) -> Bool {
-        guard method == "POST", url.path == "/api/journal" else { return false }
-        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains {
-            $0.name == "photo" || $0.name == "music"
-        } == true
+    static func auxiliaryBusinessRequest(_ url: URL, method: String) -> Bool {
+        guard method == "POST", let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
+        if url.path == "/api/journal" {
+            return items.contains { $0.name == "photo" || $0.name == "music" }
+        }
+        return url.path.range(of: #"^/api/important-dates/[1-9][0-9]*/memories$"#, options: .regularExpression) != nil
+            && items.contains { $0.name == "photo" }
     }
     static func businessConfiguration(echo: Bool) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral

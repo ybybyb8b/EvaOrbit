@@ -82,8 +82,7 @@ and Fact delete are intentionally unavailable.
 
 Known implementation limits remain visible in schema metadata, not fixed by this
 documentation change: Relation Event update requires complete input; bounded
-post-filtered keyword searches can miss records; Food Dish archive reports
-`deleted: true`; formal Graph writes use the Candidate transaction; direct Fact create is rejected. Reminder delete
+post-filtered keyword searches can miss records; owner Web Food Dish removal may archive referenced rows. External Food Dish delete requires the explicit own-menu grant, only removes a verified creator's unreferenced new item, and refuses archived/referenced/unknown creators; formal Graph writes use the Candidate transaction; direct Fact create is rejected. Reminder delete
 dispatches by owner (Cat Routine skips one occurrence). Subscription reads can
 catch up automatic payments and advance renewal dates. These need separate
 business/contract decisions rather than documentation pretending different behavior.

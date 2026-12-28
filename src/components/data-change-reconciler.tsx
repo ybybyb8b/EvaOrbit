@@ -6,7 +6,7 @@ import { dataChangedDomains, dataChangedEvent } from "@/lib/data-changed";
 import { createPageFreshness, isAppDataMutation } from "@/lib/page-navigation";
 import { invalidateHomeCache } from "@/lib/home-cache";
 import { affectsData, dataDomain } from "@/lib/cache-policy";
-import { journalAuxiliaryRequest } from "@/lib/business-request-policy";
+import { auxiliaryBusinessRequest } from "@/lib/business-request-policy";
 import { cachedClientFetch, clientChangeAffects, clientDataChanged, configureClientCache, invalidateClientData, isClientDataStorageKey } from "@/lib/client-data-cache";
 import { clearClientJsonCache } from "@/lib/client-json-cache";
 import { useBackScrollRestoration } from "./use-back-scroll-restoration";
@@ -39,7 +39,7 @@ export function DataChangeReconciler({ cacheScope }: { cacheScope: string | null
       if (active && mutation && response.ok) {
         const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
         const method=(init?.method??(input instanceof Request?input.method:"GET")).toUpperCase();
-        if (!journalAuxiliaryRequest(url.pathname+url.search,method)) invalidate(url.pathname.startsWith("/api/") ? [dataDomain(url.pathname)] : ["*"]);
+        if (!auxiliaryBusinessRequest(url.pathname+url.search,method)) invalidate(url.pathname.startsWith("/api/") ? [dataDomain(url.pathname)] : ["*"]);
       }
       return response;
     };
@@ -64,7 +64,7 @@ export function DataChangeReconciler({ cacheScope }: { cacheScope: string | null
     };
     let lastActive = Date.now();
     const visible = () => {
-      if (document.visibilityState !== "visible" || Date.now() - lastActive < 30_000) return;
+      if (document.visibilityState !== "visible" || navigator.onLine === false || Date.now() - lastActive < 30_000) return;
       lastActive = Date.now(); invalidate(["*"]);
     };
     const online = () => { if (document.visibilityState === "visible") invalidate(["*"]); };

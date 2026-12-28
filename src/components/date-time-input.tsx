@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type Ref } from "react";
 import { DatePicker } from "./date-picker";
-import { currentLocalTime, formatTimeEntry } from "./date-time-field";
+import { currentLocalTime, readTimeEdit } from "./date-time-field";
 import { useLocale } from "./locale-controller";
 import "./date-time-input.css";
 
@@ -78,6 +78,9 @@ export function DateTimeInput({
     const field = sink.current;
     setError("");
     if (!field || next === value) return;
+    // A blocked sink already tracks "". Restore the committed value before
+    // clearing so React can observe the final deletion in controlled forms.
+    if (blocked && !next && value) field.value = value;
     // Set through the native setter so React's change tracking sees a real input event.
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, next);
     field.dispatchEvent(new Event("input", {bubbles:true}));
@@ -96,8 +99,7 @@ export function DateTimeInput({
       }
     }
   }
-  function setTime(text: string) {
-    const next = formatTimeEntry(text);
+  function setTime(next: string) {
     setError("");
     if (!next || fullTime.test(next)) {
       setPartial(null);
@@ -161,7 +163,7 @@ export function DateTimeInput({
         className="eva-time-entry" value={timeText} placeholder="HH:MM" disabled={editingDisabled}
         aria-label={combined ? timeCaption(english) : label} aria-invalid={Boolean(error) || undefined}
         aria-describedby={error ? id : native["aria-describedby"]}
-        onFocus={()=>setEditingTime(true)} onChange={event=>setTime(event.currentTarget.value)}
+        onFocus={()=>setEditingTime(true)} onChange={event=>setTime(readTimeEdit(event.currentTarget, timeText, event.nativeEvent))}
         onBlur={()=>{if (partial?.base === value) setError(t("Enter a valid 24-hour time.", "请输入有效的 24 小时时间。"));}}
         onKeyDown={event=>{
           if(event.key==="Escape"&&partial?.base === value){event.preventDefault();event.stopPropagation();setPartial(null);setError("");}

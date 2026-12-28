@@ -52,7 +52,27 @@ final class NativeLoadingThemeTests: XCTestCase {
         }
         XCTAssertEqual(descendants(spectrum).compactMap { $0 as? SpectrumAsciiOrbitView }.count, 2)
         XCTAssertEqual(descendants(classic).compactMap { $0 as? OrbitArtworkView }.count, 2)
-        let title = try XCTUnwrap(descendants(spectrum).compactMap { $0 as? UILabel }.first { $0.attributedText?.string == "EvaOrbit" })
+        let title = try XCTUnwrap(descendants(spectrum).compactMap { $0 as? SpectrumWordmarkLabel }.first)
+        XCTAssertEqual(title.attributedText?.string, "EvaOrbit")
+        XCTAssertEqual(Set(SpectrumWordmarkLabel.rows.map(\.count)), [53])
+        let field = try XCTUnwrap(descendants(spectrum).compactMap { $0 as? SpectrumStarField }.first)
+        XCTAssertTrue(field.accessibilityElementsHidden)
+        XCTAssertFalse(descendants(classic).contains { $0 is SpectrumStarField || $0 is SpectrumWordmarkLabel })
+        let orbit = try XCTUnwrap(descendants(spectrum).compactMap { $0 as? SpectrumAsciiOrbitView }.first { $0.onFrame != nil })
+        orbit.prepareForIntro()
+        XCTAssertEqual(title.reveal, 0)
+        orbit.playIntro(reduceMotion: true)
+        XCTAssertEqual(title.reveal, 1)
+        for size in [CGSize(width: 320, height: 568), CGSize(width: 402, height: 874), CGSize(width: 812, height: 320)] {
+            spectrum.frame = CGRect(origin: .zero, size: size)
+            spectrum.layoutIfNeeded()
+            XCTAssertTrue(field.frame.contains(title.convert(title.bounds, to: spectrum)))
+            XCTAssertGreaterThan(title.bounds.height, 20)
+            let brand = try XCTUnwrap(orbit.superview)
+            XCTAssertTrue(field.frame.contains(brand.frame))
+            let expectedCenterY = max(field.frame.midY - 32, field.frame.minY + 8 + brand.frame.height / 2)
+            XCTAssertEqual(brand.frame.midY, expectedCenterY, accuracy: 0.5)
+        }
         let font = try XCTUnwrap(title.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
         XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace))
         var introComplete = false

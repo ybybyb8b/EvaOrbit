@@ -14,6 +14,7 @@ import { DateTimeInput } from "@/components/date-time-input";
 import { Icon } from "@/components/icons";
 import { Gift } from "reicon-react";
 import { importantDateBirthdayDates, nextImportantDate, type ImportantDate } from "@/lib/important-dates";
+import { CourtesyEditor, type CourtesyDraft } from "./courtesy-items";
 import { RelationPeoplePicker } from "./relation-people-picker";
 import { SearchableSelect } from "@/components/searchable-select";
 import { giftPriceSummary, minorFromDecimal, personOpenAdvances, validateRelationEvent, type RelationEventInput, type RelationFlowInput, type RelationPartyInput } from "@/lib/relations";
@@ -72,6 +73,7 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
   const t = (en: string, zh: string) => english ? en : zh;
   const [type, setType] = useState<RelationEventType>(editing?.eventType ?? "interaction");
   const [selectedPeople, setSelected] = useState(() => editing ? editing.parties.flatMap(party => party.personId === null ? [] : [party.personId]) : initialPersonId ? [initialPersonId] : []);
+  const [courtesies,setCourtesies]=useState<CourtesyDraft[]>(()=>editing?.courtesies?.map(({amountMinor,...row})=>({...row,amount:money(amountMinor)}))??[]);
   const [giftPerson, setGiftPerson] = useState(() => selectedPeople.length === 1 ? selectedPeople[0] : undefined);
   const [giftRecipients, setGiftRecipients] = useState(() => editing?.giftDirection === "out" ? selectedPeople : []);
   const [giftMulti, setGiftMulti] = useState(() => editing?.giftDirection === "out" && selectedPeople.length > 1);
@@ -171,6 +173,9 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
   }).filter((row, index, all) => all.findIndex(item => item.value === row.value) === index) : [];
 
   function changePeople(ids: number[]) {
+    if(courtesies.some(row=>!ids.includes(row.personId))){
+      setError(t("Remove this person’s exchange items first.","请先移除该人物的人情明细。"));return;
+    }
     setSelected(ids);
     if (giftChoices) { const next = eligible(giftChoices, ids).map(gift => gift.id); if (meetingGifts.some(id => !next.includes(id))) setSentGifts(meetingGifts.filter(id => next.includes(id))); }
     setAdvanceId(undefined);
@@ -286,6 +291,9 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
         else if (type !== "expense" && type !== "interaction") flows = partyRows.slice(1).map(party => newTransfer(party.key, value));
         const [occasionId, occasionOn] = occasion.split(":");
         body = validateRelationEvent({
+          ...(type==="interaction"&&(courtesies.length||editing?.courtesies?.length)?{
+            courtesies:courtesies.map(({amount,...row})=>({...row,label:row.label.trim(),amountMinor:amount.trim()?minorFromDecimal(amount):null}))
+          }:{}),
           ...common, eventType: type, giftDirection: itemizedGift ? direction : null,
           title: title.trim() || (itemizedGift ? gifts[0]?.label.slice(0, 200) : undefined) || (meeting ? t("Meetup", "见面") : t(...eventLabels[type])),
           currency: "CNY", isInPerson: outgoing ? editing?.isInPerson ?? null : inPerson,
@@ -314,6 +322,9 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
       : [t("Outgoing", "送礼"), t("Received", "收礼")];
   function changeDirection(event: ChangeEvent<HTMLSelectElement>) { setDirection(event.target.value === "in" ? "in" : "out"); if (event.target.value === "in") setOccasion(""); }
   function changeType(next: RelationEventType) {
+    if(next!=="interaction"&&(courtesies.length||editing?.courtesies?.length)){
+      setError(t("Remove the exchange items and save first.","请先移除人情明细并保存。"));return;
+    }
     if (next === "gift" && giftPerson === undefined && selectedPeople.length === 1) setGiftPerson(selectedPeople[0]);
     setType(next);
     setAdvanceId(undefined);
@@ -391,6 +402,8 @@ export function RelationEventEditor({ people, editing, initialPersonId, initialD
       </div>}
       {linkedEdit ? <div className="field"><span>{personLabel}</span><div className={styles.summary}>{partyRows.slice(1).map(party => name(party.key)).join(t(", ", "、"))}</div></div>
         : <RelationPeoplePicker label={personLabel} value={selected.map(String)} options={personOptions} onValueChange={values => changePeople(values.map(Number))}/>}
+      {type==="interaction"&&selectedPeople.length>0&&<CourtesyEditor english={english} rows={courtesies} change={setCourtesies}
+        people={selectedPeople.map(id=>({id,name:name(personKey(id))}))}/>}
       {meeting && selectedPeople.length > 0 && <Disclosure className={styles.optionalPanel} title={t("Gifts sent at this meetup", "这次见面送出的礼物")}
         trailing={meetingGifts.length || undefined}
         onOpenChange={open => { if (open && !giftChoices) void loadMeetingGifts(); }}>

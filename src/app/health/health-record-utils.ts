@@ -16,7 +16,7 @@ export const healthRecordTypeLabels = Object.fromEntries(healthRecordTypes.map((
 export const healthRecordStatusLabels: Record<HealthRecordStatus, string> = { active: "Active", resolved: "Resolved" };
 
 export const healthRecordTypeLabelsZh: Record<HealthRecordType, string> = {
-  symptom: "症状", medication: "用药", visit: "就诊", test: "检查",
+  symptom: "症状", medication: "用药疗程", visit: "就诊", test: "检查",
   condition: "健康状况", treatment: "治疗", measurement: "测量", note: "笔记",
 };
 export const healthRecordStatusLabelsZh: Record<HealthRecordStatus, string> = { active: "进行中", resolved: "已结束" };

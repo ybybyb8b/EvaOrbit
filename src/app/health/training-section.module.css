@@ -49,6 +49,7 @@
 
 .recordRow:global(.training-log-row) {grid-template-columns:minmax(0,1fr);border:0}
 .recordRow :global(.training-log-main) {width:100%;min-height:52px;padding:9px 5px;border-radius:var(--radius-control);font-family:var(--font-ui)}
+.recordRow :global(.training-log-main) {align-items:baseline}
 .recordRow :global(.training-log-main strong) {font-size:15px;overflow-wrap:anywhere}
 .recordRow :global(.training-log-main small),.recordRow :global(.training-log-meta) {font-size:12px;color:var(--text-secondary)}
 .recordRow :global(.training-log-meta) {flex:none;font-variant-numeric:tabular-nums}

@@ -182,6 +182,35 @@ try{
  assert.ok(imported?.healthKitSampleId);assert.equal(imported.healthKitMirrorId,undefined);assert.equal(imported.energy,undefined);
  await button("更多").click();await button("删除").click();await button("删除").click();
  await page.waitForFunction(()=>window.operations.filter(x=>x.method==="healthkit.syncJournalMood").length===4);
+ // Real shared Journal editor: simulate a mobile viewport resizing and the
+ // WebView moving to the document end while its keyboard dismisses.
+ for(const width of [402,320]){
+  await page.setViewportSize({width,height:874});
+  await page.goto(url+"?web");
+  await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},width===402?"vintage":"spectrum");
+  const body=page.getByRole("textbox",{name:"Markdown 正文"});
+  const before="Before insertion\n\n",after=Array.from({length:50},(_,i)=>"Long paragraph "+i+" with enough words to wrap on mobile.").join("\n\n");
+  await body.fill(before+after);
+  await body.evaluate((el,offset)=>{el.setSelectionRange(offset,offset);el.dispatchEvent(new Event("select",{bubbles:true}));},before.length);
+  await button("插入音乐").click();
+  await page.getByLabel("分享链接").fill("https://open.spotify.com/track/synthetic");
+  await page.getByLabel("歌曲／专辑").fill("Insertion regression");
+  await page.setViewportSize({width,height:510});
+  await button("插入").click();
+  const inserted=page.locator("[data-journal-block]").filter({hasText:"Insertion regression"});
+  await inserted.waitFor();
+  const hidden=await page.evaluate(()=>{window.scrollTo(0,document.documentElement.scrollHeight);return document.querySelector("[data-journal-block='1']").getBoundingClientRect().bottom<0;});
+  assert.equal(hidden,true,"fixture must reproduce the card hidden above the viewport");
+  await page.setViewportSize({width,height:874});
+  await page.waitForFunction(()=>{const card=[...document.querySelectorAll("[data-journal-block]")].find(el=>el.textContent.includes("Insertion regression"));const bar=document.querySelector("[data-journal-writing-toolbar]");if(!card||!bar)return false;const rect=card.getBoundingClientRect();return rect.top>=0&&rect.bottom<=bar.getBoundingClientRect().top;});
+  assert.equal(await page.locator("[data-journal-block='0']").innerText(),"Before insertion");
+  assert.ok((await page.locator("[data-journal-block='2']").innerText()).startsWith("Long paragraph 0"));
+  assert.equal(await page.evaluate(()=>document.activeElement?.tagName==="TEXTAREA"),false);
+  await page.waitForTimeout(850);
+  assert.equal(await page.evaluate(()=>{const card=[...document.querySelectorAll("[data-journal-block]")].find(el=>el.textContent.includes("Insertion regression"));return card.getBoundingClientRect().bottom<=document.querySelector("[data-journal-writing-toolbar]").getBoundingClientRect().top;}),true);
+ }
+ await page.setViewportSize({width:402,height:874});
+ console.log("PASS Journal insertion: middle-of-document card stays visible after simulated keyboard resize and bottom jump in Vintage 402px / Spectrum 320px; text remains intact and keyboard is not focused.");
  // Journal keeps raw Markdown but displays soft breaks and deliberate larger paragraph spacing.
  await page.goto(url+"?web");
  const markdown="第一行\n第二行 **加粗** 和 [链接](https://example.org/)\n\n\n\n下一段\n\n- 列表甲\n- 列表乙\n\n> 引用甲\n> 引用乙\n\n```txt\nkeep\n\n  code\n```";

@@ -153,7 +153,7 @@ function Editor({ connection, permissions, projects, trackers, onSaved, onHistor
         <div className={styles.featureGrid}>{moreFeatures.map(feature)}</div>
       </Disclosure>
       </Disclosure>
-      <p className={styles.quiet}>永久删除、付款和正式记忆写入由你在 EvaOrbit 中操作。</p>
+      <p className={styles.quiet}>助手只能删除获授权的自建未关联菜单；其他永久删除、付款和正式记忆写入由你操作。</p>
       {(anyProjects || anyTrackers || anyInbox) && <Disclosure className={styles.disclosure} title="数据范围" description="项目、Tracker 与收件访问范围">
         {anyProjects && <ScopePicker title="项目" choices={projects} selected={draft.projectIds} all={draft.allProjects}
           change={(projectIds, allProjects) => patch({ projectIds, allProjects })} locked={pending} />}

@@ -77,6 +77,36 @@ test('itemized gifts round-trip optional prices and direction without changing l
  assert.throws(()=>parseRelationEvent({...sent,flows:[sent.flows[0],sent.flows[0]]}),/不一致/);
 `));
 
+test('A meetup keeps independent social items, including unknown values, across edits and deletion',()=>run(String.raw`
+ const {alice,bob}=await seedRelations();
+ const {parseRelationEvent}=await import('./src/lib/relations-validation.ts');
+ const {createRelationEvent,getRelationEvent,updateRelationEvent,deleteRelationEvent,getRelationPersonDetail}=await import('./src/lib/services/relations.ts');
+ const {recentCourtesies}=await import('./src/lib/relation-courtesies.ts');
+ const {buildRelationTimelineEvents}=await import('./src/lib/timeline.ts');
+ const self={key:'self',partyType:'self',personId:null,shareAmountMinor:null,paidAmountMinor:null};
+ const base={eventType:'interaction',isInPerson:true,title:'Dinner',occurredAt:'2026-12-22T04:00:00Z',occurredHasExplicitTime:false,
+  parties:[self,...[alice,bob].map(p=>({...self,key:'p'+p.id,partyType:'person',personId:p.id}))],items:[],flows:[],totalAmountMinor:null};
+ const rows=[{personId:alice.id,direction:'in',category:'meal',label:'Lunch',amountMinor:12000},
+   {personId:alice.id,direction:'out',category:'drink',label:'Coffee',amountMinor:2800},
+   {personId:bob.id,direction:'out',category:'gift',label:'Book',amountMinor:null}];
+ for(const bad of [{personId:999999},{category:'cash'},{direction:'none'},{amountMinor:-1},{label:' '}])
+   assert.throws(()=>parseRelationEvent({...base,courtesies:[{...rows[0],...bad}]}));
+ const before=(await getRelationPersonDetail(alice.id)).balance;
+ const saved=await createRelationEvent(parseRelationEvent({...base,courtesies:rows}));
+ const found=await getRelationEvent(saved.id);
+ assert.deepEqual(found.courtesies,rows);
+ assert.deepEqual((await getRelationPersonDetail(alice.id)).balance,before);
+ assert.deepEqual(recentCourtesies([found],alice.id)[0].rows,rows.slice(0,2));
+ assert.deepEqual(recentCourtesies([found],bob.id)[0].rows,[rows[2]]);
+ const timeline=buildRelationTimelineEvents([found],[alice,bob]);
+ assert.equal(timeline.length,1);assert.match(timeline[0].detail,/Lunch.*Coffee.*Book/);
+ assert.match(timeline[0].metadata.exchangeEn,/treated me.*I treated.*Gift to/);
+ await assert.rejects(updateRelationEvent(saved.id,parseRelationEvent(base)));
+ await updateRelationEvent(saved.id,parseRelationEvent({...base,courtesies:[rows[0]]}));
+ assert.deepEqual((await getRelationEvent(saved.id)).courtesies,[rows[0]]);
+ await deleteRelationEvent(saved.id);assert.equal(await getRelationEvent(saved.id),null);
+`));
+
 function run(program){
  const dir=mkdtempSync(path.join(tmpdir(),'eo-relations-regression-'));
  try{

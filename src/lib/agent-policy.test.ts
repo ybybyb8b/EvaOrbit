@@ -33,6 +33,21 @@ test("the legacy ChatGPT migration contains the current explicit compatibility g
   assert.equal(allowsAgentCall(policy, catalog, { resource: "relation_event", operation: "action", action: "settle" }), false);
 });
 
+test("menu deletion is a separate explicitly granted permission, not a default or generic delete grant", () => {
+  const grant = catalog.find(item => item.key === "food_dish:delete");
+  assert.ok(grant?.writes);
+  assert.equal(catalog.filter(item => item.operations.includes("delete")).length, 1);
+  const readWrite = parseAgentPolicy({ permissions: ["food_dish:search", "food_dish:get", "food_dish:create", "food_dish:update"] }, catalog);
+  const call = { resource: "food_dish", operation: "delete" as const, id: 123 };
+  assert.equal(allowsAgentCall(readWrite, catalog, call), false);
+  assert.equal(allowsAgentCall(legacyChatGptPolicy(catalog), catalog, call), false);
+  const restricted = parseAgentPolicy({permissions: [...readWrite.permissions, "food_dish:delete"]}, catalog);
+  assert.equal(allowsAgentCall(restricted, catalog, call), true);
+  for (const resource of ["food_log", "drink_log", "food_place", "food_library", "memory_fact", "task"]) {
+    assert.equal(allowsAgentCall(restricted, catalog, { ...call, resource }), false);
+  }
+});
+
 test("project and Tracker object restrictions, aliases, and aggregate access are independent", () => {
   const policy = parseAgentPolicy({ permissions: ["project:search", "project:get", "project_item:search", "project_item:update",
     "echo:search", "tracker:action:create_entry"], projectIds: [18], trackerIds: [31], projectFields: ["next_step"] }, catalog);

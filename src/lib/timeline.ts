@@ -1,3 +1,4 @@
+import { courtesyText } from "./relation-courtesies.ts";
 import { trainingSessionsForSummary, workoutActivityLabel, workoutStatus } from "./training-workout.ts";
 import { trainingSessionTitle } from "./training-session.ts";
 import { drinkRecordName } from "./drink-display.ts";
@@ -168,8 +169,9 @@ export function buildRelationTimelineEvents(events:RelationEvent[],relationPeopl
     const selfShareAmountMinor=event.eventType==="expense"?(event.parties.find(party=>party.partyType==="self")?.shareAmountMinor??null):null;
     const displayedAmountMinor=selfShareAmountMinor??event.totalAmountMinor;
     const amount=displayedAmountMinor===null?null:`¥${(displayedAmountMinor/100).toFixed(2)}`;
-    const detail=[personNames.join("、"),amount?(selfShareAmountMinor===null?amount:`AA ${amount}`):null,event.note].filter(Boolean).join(" · ")||event.eventType;
-    return{id:`relation:${event.id}`,eventType:`relation.${event.eventType}`,sourceType:"person" as const,sourceId:event.id,title:event.title,detail,occurredAt:giftDay?`${giftDay}T12:00:00.000+08:00`:event.occurredAt,hasExplicitTime:giftDay?false:event.occurredHasExplicitTime,endAt:null,href:people[0]?`/relations/${people[0]}`:"/relations",relatedPeople:people,relatedPets:[],metadata:{relationEventType:event.eventType,currency:event.currency,totalAmountMinor:event.totalAmountMinor,selfShareAmountMinor,personNames,note:event.note,partyCount:event.parties.length}};
+    const exchange=(english:boolean)=>event.courtesies?.map(row=>courtesyText(row,namesById.get(row.personId)??("#"+row.personId),english)).join(" · ");
+    const detail=[personNames.join("、"),exchange(false),amount?(selfShareAmountMinor===null?amount:`AA ${amount}`):null,event.note].filter(Boolean).join(" · ")||event.eventType;
+    return{id:`relation:${event.id}`,eventType:`relation.${event.eventType}`,sourceType:"person" as const,sourceId:event.id,title:event.title,detail,occurredAt:giftDay?`${giftDay}T12:00:00.000+08:00`:event.occurredAt,hasExplicitTime:giftDay?false:event.occurredHasExplicitTime,endAt:null,href:people[0]?`/relations/${people[0]}`:"/relations",relatedPeople:people,relatedPets:[],metadata:{...(event.courtesies?.length?{exchangeZh:exchange(false),exchangeEn:exchange(true)}:{}),relationEventType:event.eventType,currency:event.currency,totalAmountMinor:event.totalAmountMinor,selfShareAmountMinor,personNames,note:event.note,partyCount:event.parties.length}};
   }).sort(compareTimelineEvents);
 }
 export function buildSubscriptionTimelineEvents(payments:SubscriptionPayment[],subscriptions:Subscription[]):TimelineEvent[]{const names=new Map(subscriptions.map(item=>[item.id,item.name]));return payments.map(payment=>({id:`subscription:${payment.id}`,eventType:"subscription.paid",sourceType:"subscription" as const,sourceId:payment.id,title:names.get(payment.subscriptionId)??"Subscription",detail:`${payment.currency} ${(payment.amountMinor/100).toFixed(2)}${payment.note?` · ${payment.note===AUTO_RENEWAL_PAYMENT_NOTE?"自动记账":payment.note}`:""}`,occurredAt:`${payment.paidOn}T12:00:00.000Z`,hasExplicitTime:false,endAt:null,href:`/subscriptions/${payment.subscriptionId}`,relatedPeople:[],relatedPets:[],metadata:{subscriptionId:payment.subscriptionId,amountMinor:payment.amountMinor,currency:payment.currency,scheduledFor:payment.scheduledFor}})).sort(compareTimelineEvents);}

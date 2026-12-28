@@ -5,6 +5,7 @@ import ts from "typescript";
 import * as warnings from "../src/local-trackers/offline-copy-warnings.ts";
 import {requestFailure} from "../src/lib/request-diagnostics.ts";
 import {syncModules} from "../src/lib/sync-modules.ts";
+import * as businessPolicy from "../src/lib/business-request-policy.ts";
 
 // Exercise the provider's actual write and notification paths, with deferred downloads.
 const source=readFileSync(new URL("../src/local-trackers/online-business.tsx",import.meta.url),"utf8");
@@ -23,6 +24,7 @@ function session(accountId){
     "@/lib/client-json-cache":{clearClientJsonCache(){}},
     "@/lib/request-diagnostics":{requestFailure},
     "@/lib/sync-modules":{syncModules},
+    "@/lib/business-request-policy":businessPolicy,
     "./platform":{isPreviewAccount:()=>false},"./offline-copy-warnings":warnings,
   };
   let cleanup;

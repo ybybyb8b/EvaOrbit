@@ -11,7 +11,7 @@ import {dateInEvaOrbit} from "@/lib/time";
 import {isPreviewAccount,type LocalAccount,type TrackerPlatform} from "./platform";
 import {requestFailure} from "@/lib/request-diagnostics";
 import {responseError} from "@/lib/response-error";
-import {journalAuxiliaryRequest} from "@/lib/business-request-policy";
+import {auxiliaryBusinessRequest} from "@/lib/business-request-policy";
 import {syncModules} from "@/lib/sync-modules";
 
 export const onlineBusinessChanged = "eo:online-business-changed";
@@ -63,7 +63,7 @@ export function OnlineBusinessProvider({account,platform,children}:{account:Loca
       if(!alive)throw new Error("Account changed. Reopen the form.");
       const response=await platform.businessRequest(account,path,init);
       if(!alive)throw new Error("Account changed. Check the cloud before submitting again.");
-      if(response.ok&&(init?.method??"GET").toUpperCase()!=="GET"&&!journalAuxiliaryRequest(path,(init?.method??"GET").toUpperCase())&&!(path.includes("/memories?")&&path.includes("photo=1"))){
+      if(response.ok&&(init?.method??"GET").toUpperCase()!=="GET"&&!auxiliaryBusinessRequest(path,(init?.method??"GET").toUpperCase())){
         const domain=path.split("/")[2].split("?")[0];
         clearClientJsonCache();
         const resource=domain==="food"||domain==="drinks"?"food":domain==="project-items"?"projects":domain==="nutrition"||domain==="preferences"?"health":domain;

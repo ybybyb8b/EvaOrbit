@@ -46,7 +46,9 @@ test("Home keeps quick capture in the universal Log without favorite shortcuts",
   assert.match(quickLog, /tracker\.quickCaptureEnabled/);
   assert.match(quickLog, /\/api\/trackers\/\$\{tracker\.id\}\/entries/);
   assert.match(quickLog, /if \(!tracker\.quickCaptureEnabled\) \{ setSelectedTracker\(tracker\); return; \}/);
-  assert.equal(healthQuickLog.match(/initialDate=\{initialDate\}/g)?.length, 6);
+  assert.match(healthQuickLog, /<Editor initialDate=\{initialDate\}/);
+  assert.match(healthQuickLog, /<HealthRecordEditor initialType=\{scene.kind\} initialDate=\{initialDate\}/);
+  assert.equal(healthQuickLog.match(/initialDate=\{initialDate\}/g)?.length, 7);
   assert.match(healthQuickLog, /\/api\/health\/weight\?limit=1/);
   assert.doesNotMatch(healthQuickLog, /AppleHealthSection|WeightSettingsSheet|DailyEnergyCard/);
 });

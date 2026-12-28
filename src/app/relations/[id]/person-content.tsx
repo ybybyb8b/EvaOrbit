@@ -13,7 +13,7 @@ import { useUiCopyScope } from "@/components/ui-copy-scope";
 import { showActionToast } from "@/components/action-toast";
 
 
-import { useState,useEffect,useRef,type FormEvent } from "react";
+import { useState,useEffect,useRef,useMemo,type FormEvent } from "react";
 import { currentLocalDate,dateTimePayload,DateTimeField } from "@/components/date-time-field";
 import { FormSheet } from "@/components/form-sheet";
 import { Icon } from "@/components/icons";
@@ -22,6 +22,8 @@ import { useLocale } from "@/components/locale-controller";
 import { giftPriceSummary,minorFromDecimal,personOpenAdvances } from "@/lib/relations";
 import { relationLabelSuggestions,relationPersonDisplayName } from "@/lib/relation-people-view";
 import type { RelationEvent,RelationEventFlow,RelationPersonSummary } from "@/lib/types";
+import { PersonCourtesies } from "../courtesy-items";
+import { courtesyText } from "@/lib/relation-courtesies";
 import { RelationEventEditor } from "../relation-event-editor";
 import { RelationPersonEditor } from "../relation-person-editor";
 import exchangeStyles from "../relation-event-editor.module.css";
@@ -65,14 +67,43 @@ export function RelationPersonContent({initial,people,navigate,displayPhoto,focu
  const copyScope=useUiCopyScope<HTMLDivElement>();
 
   const[data,setData]=useServerDataState(initial),[panel,setPanel]=useState<"profile"|"event"|"note"|"settle"|null>(null),[editing,setEditing]=useState<RelationEvent>(),[settling,setSettling]=useState<{flow:RelationEventFlow;outstanding:number}>(),[busy,setBusy]=useState(false),[note,setNote]=useState("");
-  const [focusedEvent,setFocusedEvent]=useState<RelationEvent|null>(null),[focusMissing,setFocusMissing]=useState(false),lastFocused=useRef<number|null>(null);
-  useEffect(()=>{if(!focusEventId||data.events.some(e=>e.id===focusEventId))return;let active=true;void read("/api/relations/events/"+focusEventId).then(async response=>response.ok?await response.json() as RelationEvent:null).then(event=>{if(!active)return;if(event&&event.parties.some(p=>p.personId===data.person.id)){setFocusedEvent(event);setFocusMissing(false);}else setFocusMissing(true);}).catch(()=>{if(active)setFocusMissing(true);});return()=>{active=false;};},[focusEventId,data.events,data.person.id,read]);
-  const visibleEvents=focusedEvent&&focusedEvent.id===focusEventId&&!data.events.some(e=>e.id===focusedEvent.id)?[...data.events,focusedEvent]:data.events;
-  useEffect(()=>{if(!focusEventId||lastFocused.current===focusEventId||!visibleEvents.some(e=>e.id===focusEventId))return;let frame=requestAnimationFrame(()=>{const node=document.getElementById("relation-event-"+focusEventId);if(node){lastFocused.current=focusEventId;node.scrollIntoView({block:"center",behavior:"auto"});node.focus({preventScroll:true});}});return()=>cancelAnimationFrame(frame);},[focusEventId,visibleEvents]);
-  async function load(){const response=await read(`/api/relations/people/${data.person.id}`);if(response.ok)setData(await response.json());}
+  const [focusedEvent,setFocusedEvent]=useState<RelationEvent|null>(null),[missingId,setMissingId]=useState<number|null>(null),lastFocused=useRef<number|null>(null);
+  useEffect(()=>{if(!focusEventId||data.events.some(e=>e.id===focusEventId))return;let active=true;void read("/api/relations/events/"+focusEventId).then(async response=>response.ok?await response.json() as RelationEvent:null).then(event=>{if(!active)return;if(event&&event.parties.some(p=>p.personId===data.person.id)){setFocusedEvent(event);setMissingId(null);}else{setFocusedEvent(null);setMissingId(focusEventId);}}).catch(()=>{if(active)setMissingId(focusEventId);});return()=>{active=false;};},[focusEventId,data.events,data.person.id,read]);
+  const focusMissing=missingId===focusEventId&&!data.events.some(e=>e.id===focusEventId);
+  const visibleEvents=useMemo(()=>{
+    if(!focusedEvent||focusedEvent.id!==focusEventId||focusMissing||
+      !focusedEvent.parties.some(p=>p.personId===data.person.id)||data.events.some(e=>e.id===focusEventId))return data.events;
+    return [...data.events,focusedEvent];
+  },[focusedEvent,focusEventId,focusMissing,data.person.id,data.events]);
+  useEffect(()=>{if(!focusEventId||lastFocused.current===focusEventId||!visibleEvents.some(e=>e.id===focusEventId))return;const frame=requestAnimationFrame(()=>{const node=document.getElementById("relation-event-"+focusEventId);if(node){lastFocused.current=focusEventId;node.scrollIntoView({block:"center",behavior:"auto"});node.focus({preventScroll:true});}});return()=>cancelAnimationFrame(frame);},[focusEventId,visibleEvents]);
+  const loadRevision=useRef(0);
+  useEffect(()=>()=>{loadRevision.current++},[data.person.id]);
+  async function load(){
+    const revision=++loadRevision.current;
+    const response=await read(`/api/relations/people/${data.person.id}`);
+    if(!response.ok)return;
+    const next=await response.json() as RelationsPersonDetail;
+    if(revision===loadRevision.current)setData(next);
+  }
   function openEvent(event?:RelationEvent){setEditing(event);setPanel("event");}
-  async function removeEvent(id:number){if(previewOnly)return;if(!(await confirmDestructive("Delete this exchange?")))return;const response=await read(`/api/relations/events/${id}`,{method:"DELETE"});if(response.ok){showActionToast("Exchange deleted","deleted");void load();}}
-  async function addNote(){if(previewOnly)return;setBusy(true);const response=await read(`/api/relations/people/${data.person.id}/notes`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content:note})});setBusy(false);if(response.ok){setNote("");setPanel(null);void load();}}
+  async function removeEvent(id:number){if(previewOnly)return;if(!(await confirmDestructive("Delete this exchange?")))return;const response=await read(`/api/relations/events/${id}`,{method:"DELETE"});if(response.ok){if(id===focusEventId)setFocusedEvent(null);showActionToast("Exchange deleted","deleted");void load();}}
+  const [noteFailed,setNoteFailed]=useState(false);
+  async function addNote(){
+    if(previewOnly||busy)return;
+    setBusy(true);
+    setNoteFailed(false);
+    try{
+      const response=await read(`/api/relations/people/${data.person.id}/notes`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content:note})});
+      if(!response.ok){setNoteFailed(true);return;}
+      setNote("");
+      setPanel(null);
+      void load();
+    }catch{
+      setNoteFailed(true);
+    }finally{
+      setBusy(false);
+    }
+  }
   async function archive(){if(previewOnly)return;if(!(await confirmDestructive(`Archive ${data.person.name}?`, "archive")))return;const response=await read(`/api/relations/people/${data.person.id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({archivedAt:new Date().toISOString()})});if(response.ok){showActionToast("Person archived","deleted");navigate("/relations");}}
   const openAdvances=personOpenAdvances(data.events,data.person.id);
   const displayName=relationPersonDisplayName(data.person),relationshipSuggestions=relationLabelSuggestions(people);
@@ -127,17 +158,18 @@ export function RelationPersonContent({initial,people,navigate,displayPhoto,focu
   </div>}
   </header>
   <section className="relation-summary" data-settlement={data.balance.settlementMinor!==0}><article><span>Social balance</span><strong>{money(data.balance.socialMinor)}</strong> </article>{data.balance.settlementMinor!==0&&<article className="relation-settlement-alert"><span>{data.balance.settlementMinor>0?"To collect":"To repay"}</span><strong>{moneyPlain(Math.abs(data.balance.settlementMinor))}</strong> </article>}</section>
+  <PersonCourtesies events={data.events} personId={data.person.id} name={displayName} english={english}/>
   {openAdvances.length>0&&<Disclosure className={styles.advances} title={english?"Open advances":"未结清垫款"} trailing={openAdvances.length}>
     <div className="relation-open-advances">{openAdvances.map(({flow,outstanding})=><article key={flow.id}><span>Outstanding {moneyPlain(outstanding)}</span><button className="button secondary compact" onClick={()=>{setSettling({flow,outstanding});setPanel("settle")}}>Record repayment</button></article>)}</div>
   </Disclosure>}
   {giftsSection}
-  <section className={`relation-section ${styles.history}`}><div className="section-heading"><div><h2>Timeline</h2></div></div>{focusMissing&&focusEventId&&<ErrorNotice>{english?"This exchange is not available.":"这条往来暂不可用。"}</ErrorNotice>}{history.length?<><div className="relation-timeline" id="person-timeline">{history.slice(0,displayLimit).map(event=>{if(event.giftTracked)return trackedGiftRow(event);const self=event.parties.find(party=>party.partyType==="self"),person=event.parties.find(party=>party.personId===data.person.id),relevant=event.flows.filter(flow=>self&&person&&((flow.fromPartyId===self.id&&flow.toPartyId===person.id)||(flow.fromPartyId===person.id&&flow.toPartyId===self.id)));const gift=event.giftDirection?giftPriceSummary(event.items):null;const total=gift?.total??event.totalAmountMinor;const actions=<div className="relation-event-actions"><button onClick={()=>openEvent(event)}><Icon name="edit"/>Edit</button><button className="danger" disabled={previewOnly} onClick={()=>void removeEvent(event.id)} data-delete="action"><Icon name="trash"/>Delete</button></div>;return <article key={event.id} id={"relation-event-"+event.id} tabIndex={-1}><div className="relation-time"><time>{dateLabel(event)}</time><span className={event.eventType==="gift"?styles.giftDirection:undefined}>{event.eventType==="gift"?giftDirectionLabel(event,relevant,self?.id,english):event.eventType==="interaction"&&event.isInPerson?(english?"Meetup":"见面"):labels[event.eventType]}</span></div><div className="relation-event-card"><div><h3 className="user-content">{event.title}</h3>{total!==null&&<span className="relation-event-total"><small>{gift&&gift.total!==null?giftAmountLabel(gift.complete,event.parties.length>2,english):(english?"Total":"合计")}</small><b>{moneyPlain(total)}</b></span>}</div>{event.isInPerson&&event.parties.length>2&&<p className="user-content">{event.parties.flatMap(party=>{const p=people.find(item=>item.id===party.personId);return p?[relationPersonDisplayName(p)]:[]}).join(english?", ":"、")}</p>}{event.note&&<p>{event.note}</p>}{gift ? <Disclosure className={styles.timelineDetail} action={actions} title={english?"Gift items":"礼物明细"}>
+  <section className={`relation-section ${styles.history}`}><div className="section-heading"><div><h2>Timeline</h2></div></div>{focusMissing&&focusEventId&&<ErrorNotice>{english?"This exchange is not available.":"这条往来暂不可用。"}</ErrorNotice>}{history.length?<><div className="relation-timeline" id="person-timeline">{history.slice(0,displayLimit).map(event=>{if(event.giftTracked)return trackedGiftRow(event);const self=event.parties.find(party=>party.partyType==="self"),person=event.parties.find(party=>party.personId===data.person.id),relevant=event.flows.filter(flow=>self&&person&&((flow.fromPartyId===self.id&&flow.toPartyId===person.id)||(flow.fromPartyId===person.id&&flow.toPartyId===self.id)));const gift=event.giftDirection?giftPriceSummary(event.items):null;const total=gift?.total??event.totalAmountMinor;const actions=<div className="relation-event-actions"><button onClick={()=>openEvent(event)}><Icon name="edit"/>Edit</button><button className="danger" disabled={previewOnly} onClick={()=>void removeEvent(event.id)} data-delete="action"><Icon name="trash"/>Delete</button></div>;return <article key={event.id} id={"relation-event-"+event.id} tabIndex={-1}><div className="relation-time"><time>{dateLabel(event)}</time><span className={event.eventType==="gift"?styles.giftDirection:undefined}>{event.eventType==="gift"?giftDirectionLabel(event,relevant,self?.id,english):event.eventType==="interaction"&&event.isInPerson?(english?"Meetup":"见面"):labels[event.eventType]}</span></div><div className="relation-event-card"><div><h3 className="user-content">{event.title}</h3>{total!==null&&<span className="relation-event-total"><small>{gift&&gift.total!==null?giftAmountLabel(gift.complete,event.parties.length>2,english):(english?"Total":"合计")}</small><b>{moneyPlain(total)}</b></span>}</div>{event.isInPerson&&event.parties.length>2&&<p className="user-content">{event.parties.flatMap(party=>{const p=people.find(item=>item.id===party.personId);return p?[relationPersonDisplayName(p)]:[]}).join(english?", ":"、")}</p>}{event.courtesies?.filter(row=>row.personId===data.person.id).map((row,i)=><p className="user-content" key={i}>{courtesyText(row,displayName,english)}</p>)}{event.note&&<p>{event.note}</p>}{gift ? <Disclosure className={styles.timelineDetail} action={actions} title={english?"Gift items":"礼物明细"}>
     <div className={exchangeStyles.giftHistory}><ul>{event.items.map(item=><li key={item.id}><span className="user-content">{item.label}</span><b>{item.amountMinor===null?"—":moneyPlain(item.amountMinor)}</b></li>)}</ul></div>
   </Disclosure> : event.eventType==="interaction" ? actions : <Disclosure className={styles.timelineDetail} action={actions} title={english?"Amounts and flows":"金额和往来"}>{event.eventType==="expense"&&<dl>{event.parties.map(party=>{const relatedPerson=people.find(item=>item.id===party.personId);return <div key={party.id}><dt>{party.partyType==="self"?"Me":relatedPerson?relationPersonDisplayName(relatedPerson):`#${party.personId}`}</dt><dd>Share {moneyPlain(party.shareAmountMinor!)} · Paid {moneyPlain(party.paidAmountMinor!)}</dd></div>})}</dl>}{event.items.length>0&&<ul>{event.items.map(item=><li key={item.id}>{item.label}<b>{moneyPlain(item.amountMinor ?? 0)}</b></li>)}</ul>}<ul>{relevant.map(flow=><li key={flow.id}>{flow.fromPartyId===self?.id?"Me":displayName} {labels[flow.flowType]??flow.flowType} {flow.toPartyId===self?.id?"me":displayName}<b>{moneyPlain(flow.amountMinor)}</b></li>)}</ul></Disclosure>}</div></article>})}</div>{history.length>RECENT_HISTORY_COUNT&&<button type="button" className={`text-button ${styles.historyMore}`} aria-controls="person-timeline" onClick={()=>setHistoryLimit(current=>current<history.length?current+OLDER_HISTORY_BATCH:RECENT_HISTORY_COUNT)}>{historyLimit<history.length?(english?"Show older exchanges":"查看更早往来"):(english?"Show recent only":"只看最近 6 条")}</button>}</>:<p className="project-empty-line">No exchanges yet.</p>}</section>
-  <section className="relation-section"><div className="section-heading"><div><h2>Notes</h2></div><button className="text-button" onClick={()=>setPanel("note")}><Icon name="plus"/>Add note</button></div><div className="relation-note-list">{!data.memoryNotes.length&&<p className="project-empty-line">{english?"No notes yet.":"还没有笔记。"}</p>}{data.memoryNotes.map(item=><article key={item.id}><p>{item.content}</p><time>{new Date(item.createdAt).toLocaleDateString()}</time></article>)}</div></section>
+  <section className="relation-section"><div className="section-heading"><div><h2>Notes</h2></div><button className="text-button" onClick={()=>{setNoteFailed(false);setPanel("note")}}><Icon name="plus"/>Add note</button></div><div className="relation-note-list">{!data.memoryNotes.length&&<p className="project-empty-line">{english?"No notes yet.":"还没有笔记。"}</p>}{data.memoryNotes.map(item=><article key={item.id}><p>{item.content}</p><time>{new Date(item.createdAt).toLocaleDateString()}</time></article>)}</div></section>
   <button className="text-button danger relation-archive" disabled={previewOnly} onClick={()=>void archive()}>Archive person</button>
   {panel==="profile"&&<FormSheet title="Edit profile" onClose={()=>setPanel(null)} submitLabel="Save profile" busy={busy} submitDisabled={previewOnly}><RelationPersonEditor editing={data.person} relationshipSuggestions={relationshipSuggestions} onBusy={setBusy} onSaved={()=>{setPanel(null);void load();}}/></FormSheet>}
   {panel==="event"&&<FormSheet title={editing?"Edit exchange":"Record an exchange"} onClose={()=>{setPanel(null);setEditing(undefined)}} submitLabel={editing?"Save changes":"Save exchange"} busy={busy} submitDisabled={previewOnly}><RelationEventEditor people={people} editing={editing} initialPersonId={data.person.id} onBusy={setBusy} onSaved={()=>{setPanel(null);setEditing(undefined);void load();}}/></FormSheet>}
-  {panel==="note"&&<FormSheet title="Memory note" onClose={()=>setPanel(null)} submitLabel="Save note" busy={busy} submitDisabled={previewOnly}><form onSubmit={event=>{event.preventDefault();if(previewOnly)return;void addNote()}}>{previewOnly&&<FormPreviewNotice/>}<label className="field"><span>What should you remember?</span><textarea required rows={6} value={note} onChange={event=>setNote(event.target.value)}/></label></form></FormSheet>}
+  {panel==="note"&&<FormSheet title="Memory note" onClose={()=>setPanel(null)} submitLabel="Save note" busy={busy} submitDisabled={previewOnly}><form onSubmit={event=>{event.preventDefault();if(previewOnly)return;void addNote()}}>{previewOnly&&<FormPreviewNotice/>}<label className="field"><span>What should you remember?</span><textarea required rows={6} value={note} onChange={event=>setNote(event.target.value)}/></label>{noteFailed&&<ErrorNotice>{english?"Could not save note. Please try again.":"笔记保存失败，请重试。"}</ErrorNotice>}</form></FormSheet>}
   {panel==="settle"&&settling&&<FormSheet title="Record repayment" onClose={()=>setPanel(null)} submitLabel="Save repayment" busy={busy} submitDisabled={previewOnly}><SettleEditor {...settling} onBusy={setBusy} onSaved={()=>{setPanel(null);setSettling(undefined);void load();}}/></FormSheet>}</div>;
 }

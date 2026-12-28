@@ -29,6 +29,7 @@ import { catAgeLabel, latestCatRecords } from "@/lib/cat-presentation";
 import { CatLogPicker, catRecordTitles } from "./cat-log-picker";
 import { CatRecordEditor } from "./cat-record-editor";
 import { ReminderEditor } from "./reminder-editor";
+import { CareStatus } from "./care-status";
 import { RoutineEditor } from "./routine-editor";
 
 
@@ -219,6 +220,7 @@ export function CatsView({ initialDashboard, foodSummary }: { initialDashboard: 
         <p className="cat-section-copy">No care scheduled. Plan a one-time task or a repeating routine.</p>
       </>}
     </section>
+    <CareStatus dashboard={dashboard} english={english}/>
     <Link href="/cats/food" className="cats-food-library-entry"><span className="cats-food-library-copy"><small>CAT FOOD</small><strong>猫咪食品库</strong><p>{foodSummary.items ? `${foodSummary.items} 款猫咪食品，家里还有 ${foodSummary.packages} 包` : "从第一款买过的猫粮开始记录"}</p>{foodSummary.lowStock > 0 && <em>{foodSummary.lowStock} 款需要留意</em>}</span><span className="cats-food-library-visual"><span className="cats-food-library-icon"><Icon name="catFood"/></span></span></Link>
     {records.length > 0 && <Disclosure className="cats-history-disclosure"
         title={english ? "Recent history" : "近期记录"} open={historyExpanded} onOpenChange={setHistoryExpanded}

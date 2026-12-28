@@ -52,6 +52,8 @@ export function buildAgentPermissions(resources: ResourceInfo[]): AgentPermissio
       resource === "inbox" ? "投递收件记录" : resource === "food_library" ? "添加或覆盖同名食品" : "添加" + name, true);
     if (capabilities.includes("update") && !ownerOnlyUpdates.has(resource)) add("update", ["update"],
       resource === "project_item" ? "更新项目进度" : resource === "task" ? "修改任务内容与排期" : "修改" + name, true);
+    // This is the sole external delete grant; the database independently checks creator and references.
+    if (resource === "food_dish" && capabilities.includes("delete")) add("delete", ["delete"], "删除自己新建且未关联的菜单", true);
     for (const action of actions) {
       const label = actionNames[resource + ":" + action];
       if (label) add("action:" + action, ["action"], label, true, action);
@@ -125,7 +127,7 @@ export function canChangeProjectStatus(from: string, to?: string) {
 
 export function legacyChatGptPolicy(permissions: AgentPermission[]): AgentPolicy {
   // The historical compatibility migration did not authorize newly introduced Days resources.
-  return { ...emptyPolicy, permissions: permissions.filter(item=>!["important_date","important_date_category"].includes(item.resource)).map(({ key }) => key),
+  return { ...emptyPolicy, permissions: permissions.filter(item=>!["important_date","important_date_category"].includes(item.resource) && item.key !== "food_dish:delete").map(({ key }) => key),
     allProjects: true, allTrackers: true, inboxOwn: false };
 }
 

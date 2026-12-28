@@ -25,6 +25,7 @@ import type { FoodLog, CalendarEvent, TimelineEvent, TimelineMonthSummary } from
 import { homeCacheChanged, readHomeSnapshot as cachedRead, saveHomeSnapshot as cachedSave } from "@/lib/home-cache";
 import { HomeDatePill } from "./home-date-pill";
 import capsuleStyles from "@/app/home-calendar-timeline.module.css";
+import { symptomTimelineCopy } from "@/lib/symptom-episode";
 
 const sourceMeta: Record<TimelineEvent["sourceType"], { en: string; zh: string }> = {
   journal:{en:"Journal",zh:"日记"},
@@ -74,12 +75,15 @@ function relationNames(item: TimelineEvent) {
   return Array.isArray(raw) ? [...new Set(raw.flatMap(name=>typeof name==="string"&&name.trim()?[name.trim()]:[]))] : [];
 }
 function detailFor(item: TimelineEvent, english: boolean) {
+  const symptom = symptomTimelineCopy(item, english);
+  if (symptom) return symptom.detail;
   if (item.sourceType !== "person") return item.detail;
   const names = relationNames(item);
   const selfShare = typeof item.metadata.selfShareAmountMinor === "number" ? item.metadata.selfShareAmountMinor : null, total = typeof item.metadata.totalAmountMinor === "number" ? item.metadata.totalAmountMinor : null, amount = selfShare ?? total;
   const amountLabel = amount === null ? null : selfShare === null ? `¥${(amount / 100).toFixed(2)}` : `${english ? "Your share" : "你的份额"} ¥${(amount / 100).toFixed(2)}`;
   const note = typeof item.metadata.note === "string" ? item.metadata.note : null;
-  return [amountLabel, note].filter(Boolean).join(" · ") || (names.length ? "" : item.detail);
+  const exchange=english?item.metadata.exchangeEn:item.metadata.exchangeZh;
+  return [amountLabel, typeof exchange==="string"?exchange:null, note].filter(Boolean).join(" · ") || (names.length ? "" : item.detail);
 }
 
 export type HomeLinkProps = {href:string} & Pick<ComponentProps<"a">, "className" | "children" | "aria-label" | "title">;
@@ -271,7 +275,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
     const dateSpan=item.sourceType==="journal"&&typeof meta.journalStart==="string"&&typeof meta.journalEnd==="string"
       ? `${meta.journalStart.slice(5).replace("-","/")} – ${(meta.journalStart.slice(0,4)===meta.journalEnd.slice(0,4)?meta.journalEnd.slice(5):meta.journalEnd).replaceAll("-","/")}` : "";
     const names=item.sourceType==="person"?relationNames(item):[];
-    const context=[english?source.en:source.zh, names.join(english?", ":"、"), foodMealLabel(item,english),
+    const context=[english?source.en:source.zh, symptomTimelineCopy(item,english)?.summary, names.join(english?", ":"、"), foodMealLabel(item,english),
       item.association?.type==="calendar_training"&&(english?"Training":"运动"),
       calendar&&meta.status==="tentative"&&(english?"Tentative":"待定"),place,dateSpan];
     return {title,metric,place,context:[...new Set(context.filter(value=>value&&value!==title))].join(" · ")};
@@ -362,7 +366,7 @@ export function HomeCalendarTimeline({ initialDay, initialSummary, dueItems:init
       calendar?calendarTimelineRangeLabel(item,english,selected,()=> ""):range(start,end,item.hasExplicitTime||Boolean(meal),false);
     const notes=String(item.metadata.notes??item.metadata.note??'');
     const showLocation=Boolean(location.trim()&&!repeatsSummary(location));
-    const showNotes=Boolean(notes.trim()&&!repeatsSummary(notes)&&notes!==detail&&notes!==location);
+    const showNotes=Boolean(notes.trim()&&!repeatsSummary(notes)&&notes!==detail&&notes!==location&&!(item.sourceType==="person"&&detail.endsWith(" · "+notes)));
     const rule=!spectrum&&calendar&&day?matchingCalendarRule(item.title,day.calendarInterpretation,true):null;
     const category=day?.calendarInterpretation.categories.find(category=>category.id===rule?.categoryId);
     const calendarMealEvent=meal ? item.metadata.calendarEvent as TimelineEvent|undefined : undefined;

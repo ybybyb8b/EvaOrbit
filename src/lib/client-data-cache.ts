@@ -57,7 +57,15 @@ export async function cachedClientFetch(input: RequestInfo | URL, init: (Request
   if (token !== revision(path)) {
     if(cacheOnly)return unavailable();
     if(journal)throw new DOMException("Journal changed while loading","AbortError");
-    return network(input, init);
+    // A write during IndexedDB lookup invalidated this snapshot. The fallback
+    // request is still bound to the original account and the newer revision.
+    const retryToken = revision(path);
+    const response = await network(input, init);
+    signal?.throwIfAborted();
+    if (scope !== account || epoch !== generation || retryToken !== revision(path)) {
+      throw new DOMException("Data changed while loading", "AbortError");
+    }
+    return response;
   }
   const valid = snapshot && snapshot.data !== undefined && snapshot.revision === token && snapshot.savedAt > Date.now() - 7 * 86400000;
   const responseFromCache = () => Response.json(snapshot!.data);
@@ -86,7 +94,7 @@ export async function cachedClientFetch(input: RequestInfo | URL, init: (Request
     return work.then(response => { signal?.throwIfAborted(); return response.clone(); });
   };
   if (valid&&!waitForFresh) {
-    if (snapshot.savedAt <= Date.now() - policy.ttl) void refresh().catch(() => undefined);
+    if (globalThis.navigator?.onLine !== false && snapshot.savedAt <= Date.now() - policy.ttl) void refresh().catch(() => undefined);
     return responseFromCache();
   }
   const result = await refresh();

@@ -17,7 +17,8 @@ import { FoodNameInput } from "./food-name-input";
 import type { FoodCatalogItem } from "@/lib/food-catalog";
 import { consumptionFromItem, FoodConsumptionFields } from "./food-consumption-fields";
 import { Icon } from "@/components/icons";
-import { calculateDrinkKcal, calculateFoodKcal, foodCalculatedTotal, foodNutritionReference } from "@/lib/food-calculation";
+import { drinkReference as snapshotDrink, drinkEstimate } from "@/lib/drink-variants";
+import { calculateFoodKcal, foodCalculatedTotal } from "@/lib/food-calculation";
 import type { FoodConsumption } from "@/lib/types";
 import { FoodLinkPicker } from "./food-link-picker";
 import { FormSheet } from "@/components/form-sheet";
@@ -85,10 +86,10 @@ export function FoodRecordEditor({ date, record, initialMealType, onClose, onSav
   const [drinkLink,setDrinkLink]=useState<FoodCatalogItem>();
   const [drinkVolume,setDrinkVolume]=useState("");
   const [drinkManualKcal,setDrinkManualKcal]=useState("");
-  const drinkReference=drinkLink?.library?foodNutritionReference(drinkLink.library):null;
+  const drinkReference=drinkLink?.library?snapshotDrink(drinkLink.library):null;
   const drinkAmount=drinkVolume===""?null:Number(drinkVolume);
   const drinkMode=drinkAmount===null?"serving":"auto";
-  const drinkCalculated=calculateDrinkKcal(drinkReference,drinkAmount,drinkMode);
+  const drinkCalculated=drinkEstimate(drinkReference,{sugarLevel:"",temperature:null},drinkAmount,drinkMode).estimatedKcal;
   const drinkEnergy=drinkManualKcal!==""?Number(drinkManualKcal):drinkCalculated;
   function clearDrink(){setDrinkOpen(false);setDrinkPicked(false);setDrinkDetails(false);setDrinkName("");setDrinkLink(undefined);setDrinkVolume("");setDrinkManualKcal("");}
   const [sourceOptions,setSourceOptions]=useState<{id:number;name:string}[]>(record?.foodPlaces??[]);

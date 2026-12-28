@@ -18,7 +18,7 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
     private let artworkStyle: NativeLaunchArtworkStyle
     private let artworkView: UIView & LaunchArtwork
     private let failureArtworkView: UIView & LaunchArtwork
-    private let wordmarkLabel = UILabel()
+    private let wordmarkLabel: UILabel
     private let brandContainer = UIView()
     private let failureContainer = UIStackView()
     private let failureTitleLabel = UILabel()
@@ -31,9 +31,11 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
         self.launchStyle = launchStyle
         self.artworkStyle = artworkStyle
         if artworkStyle == .spectrum {
+            wordmarkLabel = SpectrumWordmarkLabel()
             artworkView = SpectrumAsciiOrbitView(palette: palette)
             failureArtworkView = SpectrumAsciiOrbitView(palette: palette)
         } else {
+            wordmarkLabel = UILabel()
             artworkView = OrbitArtworkView(palette: palette)
             failureArtworkView = OrbitArtworkView(palette: palette)
         }
@@ -67,12 +69,7 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
             artworkView.prepareForIntro()
             artworkView.playIntro(reduceMotion: reduceMotion)
             wordmarkLabel.transform = .identity
-            wordmarkLabel.alpha = reduceMotion ? 1 : 0
-            if !reduceMotion {
-                UIView.animate(withDuration: 0.26, delay: 0.08, options: [.curveEaseOut, .beginFromCurrentState]) {
-                    self.wordmarkLabel.alpha = 1
-                }
-            }
+            wordmarkLabel.alpha = 1
             // Never keep a ready launch waiting for the ASCII animation to finish.
             completion()
             return
@@ -196,12 +193,37 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
 
         brandContainer.addSubview(artworkView)
         brandContainer.addSubview(wordmarkLabel)
+        if let orbit = artworkView as? SpectrumAsciiOrbitView, let title = wordmarkLabel as? SpectrumWordmarkLabel {
+            title.tintColor = palette.loadingPrimary
+            let field = SpectrumStarField(palette: palette)
+            field.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(field)
+            NSLayoutConstraint.activate([
+                field.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+                field.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
+                field.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
+                field.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
+                title.heightAnchor.constraint(equalTo: artworkView.widthAnchor, multiplier: 0.10),
+                artworkView.heightAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.heightAnchor, multiplier: 0.78),
+            ])
+            orbit.onFrame = { [weak title, weak field] elapsed in
+                title?.update(elapsed: elapsed)
+                field?.update(elapsed: elapsed)
+            }
+        }
         addSubview(brandContainer)
         let preferredArtworkWidth = artworkView.widthAnchor.constraint(equalToConstant: spectrum ? 310 : 260)
         preferredArtworkWidth.priority = .defaultHigh
+        let brandCenterY = brandContainer.centerYAnchor.constraint(equalTo: safeAreaLayoutGuide.centerYAnchor, constant: spectrum ? -32 : -8)
+        if spectrum {
+            // Raise the planet and wordmark together without moving the sky.
+            // In compact landscape, preserve artwork size and keep the brand inside the safe area.
+            brandCenterY.priority = UILayoutPriority(749)
+            brandContainer.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 8).isActive = true
+        }
         NSLayoutConstraint.activate([
             brandContainer.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
-            brandContainer.centerYAnchor.constraint(equalTo: safeAreaLayoutGuide.centerYAnchor, constant: -8),
+            brandCenterY,
             brandContainer.leadingAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor, constant: 28),
             brandContainer.trailingAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor, constant: -28),
             artworkView.topAnchor.constraint(equalTo: brandContainer.topAnchor),
@@ -211,7 +233,7 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
             artworkView.widthAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.widthAnchor, multiplier: spectrum ? 0.82 : 0.68),
             preferredArtworkWidth,
             artworkView.heightAnchor.constraint(equalTo: artworkView.widthAnchor, multiplier: spectrum ? 0.88 : 0.68),
-            wordmarkLabel.topAnchor.constraint(equalTo: artworkView.bottomAnchor, constant: spectrum ? 8 : 15),
+            wordmarkLabel.topAnchor.constraint(equalTo: artworkView.bottomAnchor, constant: spectrum ? -8 : 15),
             wordmarkLabel.leadingAnchor.constraint(equalTo: brandContainer.leadingAnchor),
             wordmarkLabel.trailingAnchor.constraint(equalTo: brandContainer.trailingAnchor),
             wordmarkLabel.bottomAnchor.constraint(equalTo: brandContainer.bottomAnchor),

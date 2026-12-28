@@ -19,7 +19,10 @@ export function RelationsWorkspace({account,platform}:{account:LocalAccount;plat
   const [snapshot,setSnapshot]=useState<RelationsReadonlySnapshot|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(true),[path,setPath]=useState(useLocalInitialPath("/relations")),[attempt,setAttempt]=useState(0);
   useEffect(()=>{
     let alive=true,running=false;
-    async function refresh(){if(running)return;running=true;if(alive)setBusy(true);try{const value=await platform.relationsSnapshot(account,true);if(alive&&value){setSnapshot(value);setError("");}}catch(e){if(alive)setError(e instanceof Error?e.message:"Could not refresh Relations; cache preserved");}finally{running=false;if(alive)setBusy(false);}}
+    async function refresh(){
+      if(running||!alive)return;
+      if(!navigator.onLine){setBusy(false);return;}
+      running=true;setBusy(true);try{const value=await platform.relationsSnapshot(account,true);if(alive&&value){setSnapshot(value);setError("");}}catch(e){if(alive)setError(e instanceof Error?e.message:"Could not refresh Relations; cache preserved");}finally{running=false;if(alive)setBusy(false);}}
     void platform.relationsSnapshot(account).then(value=>{if(alive)setSnapshot(value);}).catch(e=>{if(alive)setError(String(e));}).finally(()=>{if(alive)void refresh();});
     const stopPullRefresh=registerLocalRefresh(refresh);
   const active=(event:Event)=>{const detail=(event as CustomEvent).detail;if(event.type===onlineBusinessChanged&&detail?.accountId!==account.accountId)return;if(event.type===onlineBusinessChanged&&detail?.snapshotUpdated&&detail?.resource==="relations"){void platform.relationsSnapshot(account).then(value=>{if(alive&&value){setSnapshot(value);setError("");}}).catch(()=>{});return;}if(alive&&navigator.onLine)void refresh();};

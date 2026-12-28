@@ -1,13 +1,13 @@
 "use client";
 import {HealthLink as Link} from "@/components/health-data-context";
 import { ChevronRight } from "reicon-react";
+import { latestProgress, followUpText, severityText } from "@/lib/symptom-episode";
 import { useLocale } from "@/components/locale-controller";
 import { dateInEvaOrbit, EVAORBIT_TIME_ZONE } from "@/lib/time";
 import type { HealthRecord } from "@/lib/types";
-import { healthRecordTypeLabels, healthRecordUsesStatus, recordSummary } from "./health-record-utils";
+import { healthRecordTypeLabelsZh, healthRecordTypeLabels, healthRecordUsesStatus, recordSummary } from "./health-record-utils";
 import styles from "./health-records.module.css";
 
-const chineseTypes = { symptom: "症状", medication: "用药", visit: "就诊", test: "检查", condition: "健康状况", treatment: "治疗", measurement: "测量", note: "笔记" };
 export const recordStatusLabels = {
   active: { en: "Active", zh: "进行中" },
   resolved: { en: "Resolved", zh: "已结束" },
@@ -33,7 +33,8 @@ export function HealthRecordList({ records }: { records: HealthRecord[] }) {
       <ul className={styles.rows}>
         {group.map(record => {
           const date = new Date(record.occurredAt);
-          const summary = recordSummary(record);
+          const latest = latestProgress(record);
+          const summary = latest ? followUpText(latest, english) : record.type === "symptom" ? [severityText(record.details.severity, english), record.summary].filter(Boolean).join(" · ") : recordSummary(record);
           return <li key={record.id}>
             <Link className={styles.record} href={`/health/records/${record.id}`}>
               <div className={styles.date}>
@@ -43,10 +44,10 @@ export function HealthRecordList({ records }: { records: HealthRecord[] }) {
               <div className={styles.copy}>
                 <h3 className="user-content">{record.title}</h3>
                 <div className={styles.meta}>
-                  <span>{english ? healthRecordTypeLabels[record.type] : chineseTypes[record.type]}</span>
+                  <span>{english ? healthRecordTypeLabels[record.type] : healthRecordTypeLabelsZh[record.type]}</span>
                   {healthRecordUsesStatus(record.type) && <span className={styles.status} data-status={record.status}>{recordStatusLabels[record.status][english ? "en" : "zh"]}</span>}
                 </div>
-                {summary && <p className="user-content">{summary}</p>}
+                {summary && summary !== record.title && <p className="user-content">{summary}</p>}
               </div>
               <ChevronRight className="icon" aria-hidden="true" />
             </Link>

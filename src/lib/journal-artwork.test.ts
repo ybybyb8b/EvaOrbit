@@ -10,9 +10,10 @@ const a="00000000-0000-4000-8000-000000000001",b="00000000-0000-4000-8000-000000
 test("music artwork only accepts known public image origins; blocked input does not fetch",async()=>{
  assert.equal(publicJournalArtworkUrl(apple),apple);
  assert.equal(publicJournalArtworkUrl(spotify),spotify);
+ for(const host of ["image-cdn-ak.spotifycdn.com","image-cdn-fa.spotifycdn.com"]){const url="https://"+host+"/image/synthetic-demo";assert.equal(publicJournalArtworkUrl(url),url);}
  let requests=0;
  const transport:typeof fetch=async()=>{requests++;throw Error("unexpected");};
- for(const invalid of ["http://i.scdn.co/image/x","https://i.scdn.co.example.test/image/a","https://unsafe.scdn.co/image/a","https://i.scdn.co:8080/image/a","https://i.scdn.co/sign-in","data:image/svg+xml,no","https://is1-ssl.mzstatic.com@127.0.0.1/image/x"]){
+ for(const invalid of ["http://i.scdn.co/image/x","https://i.scdn.co.example.test/image/a","https://unsafe.scdn.co/image/a","https://image-cdn-fa.spotifycdn.com.example.test/image/a","https://evil.spotifycdn.com/image/a","https://image-cdn-fa.spotifycdn.com/sign-in","https://i.scdn.co:8080/image/a","https://i.scdn.co/sign-in","data:image/svg+xml,no","https://is1-ssl.mzstatic.com@127.0.0.1/image/x"]){
   await assert.rejects(journalArtwork(a,invalid,{store:null,fetcher:transport}),/Invalid|not supported/);
  }
  assert.equal(requests,0);
@@ -47,4 +48,14 @@ test("artwork decoding and body lengths are bounded, independent of the Journal 
  }
  const bytes=await sharp({create:{width:2200,height:2200,channels:3,background:"#000"}}).png().toBuffer();
  await assert.rejects(journalArtwork(a,spotify,{store:null,fetcher:async()=>new Response(new Uint8Array(bytes),{headers:{"Content-Type":"image/png"}})}),/limit/);
+});
+
+test("Spotify FA cover is fetched through the same bounded JPEG thumbnail pipeline",async()=>{
+ const url="https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e02b371250629349773a7b123d6";
+ const png=await sharp({create:{width:300,height:300,channels:3,background:"#caf"}}).png().toBuffer();
+ let requests=0;
+ const fetcher:typeof fetch=async(input,options)=>{requests++;assert.equal(String(input),url);assert.equal(options?.redirect,"error");return new Response(png,{headers:{"content-type":"image/png"}});};
+ const image=await journalArtwork(a,url,{store:null,fetcher});
+ assert.equal(requests,1);assert.match(image,/^data:image\/jpeg;base64,/);
+ const actual=await sharp(Buffer.from(image.split(",")[1],"base64")).metadata();assert.equal(actual.width,144);assert.equal(actual.height,144);
 });

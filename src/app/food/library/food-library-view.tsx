@@ -26,7 +26,9 @@ import { FormSheet } from "@/components/form-sheet";
 import { PageHeading as PageHeader } from "@/components/page-heading";
 import type { ApiError, FoodCategory, FoodDataSource, FoodLibraryItem, FoodQuantityUnit, FoodReferenceType } from "@/lib/types";
 
-const empty = { foodPlaceId:"", name: "", brand: "", category: "other" as FoodCategory, drinkType: "" as Exclude<DrinkType,"water"> | "", defaultPortion: "", defaultQuantityUnit: "" as FoodQuantityUnit | "", referenceType: "per_serving" as FoodReferenceType, referenceEnergyKj: "", referenceKcal: "", servingWeight: "", servingKcal: "", dataSource: "manual" as FoodDataSource, notes: "" };
+import {VariantFields,type VariantDraft} from "@/app/drinks/drink-variants";
+
+const empty = { drinkVariants:undefined as VariantDraft[]|undefined, foodPlaceId:"", name: "", brand: "", category: "other" as FoodCategory, drinkType: "" as Exclude<DrinkType,"water"> | "", defaultPortion: "", defaultQuantityUnit: "" as FoodQuantityUnit | "", referenceType: "per_serving" as FoodReferenceType, referenceEnergyKj: "", referenceKcal: "", servingWeight: "", servingKcal: "", dataSource: "manual" as FoodDataSource, notes: "" };
 type Draft = typeof empty;
 
 const categoryLabels:Record<FoodCategory,string>={staple:"主食",dish:"菜品",snack:"零食",drink:"饮品",other:"其他"};
@@ -39,6 +41,7 @@ function draftFromItem(item: FoodLibraryItem): Draft {
     brand: item.brand,
     category: item.category,
     drinkType: item.drinkType ?? "",
+    drinkVariants:item.drinkVariants,
     defaultPortion: item.defaultPortion,
     defaultQuantityUnit: item.defaultQuantityUnit ?? "",
     referenceType: item.referenceType,
@@ -137,6 +140,9 @@ export function FoodLibraryView(){
         {draft.category === "drink" && <div className="field"><span>饮品类型</span><SearchableSelect label="饮品类型" searchable={false} value={draft.drinkType} onValueChange={value=>setDraft({...draft,drinkType:value as Draft["drinkType"]})} options={[{value:"",label:"未分类"},...DRINK_TYPE_OPTIONS.map(([value,label])=>({value,label}))]}/></div>}
         <div className="field wide"><FoodLinkPicker label="归属店铺（通用食品留空）" options={places.map(place=>({id:place.id,name:place.name,detail:place.branch}))} selected={draft.foodPlaceId?[Number(draft.foodPlaceId)]:[]} onSearch={setPlaceQuery} onChange={ids=>setDraft({...draft,foodPlaceId:ids[0]?.toString()??""})}/></div>
       </div></section>
+      {draft.category==="drink"&&<section className={styles.formSection}>
+        <VariantFields rows={draft.drinkVariants??[]} english={english} onChange={drinkVariants=>setDraft({...draft,drinkVariants})}/>
+      </section>}
       <section className={styles.formSection} aria-labelledby="library-nutrition"><h3 id="library-nutrition">营养参考</h3><div className="form-grid">
         <div className="field wide"><span>热量基准</span><SearchableSelect label="热量基准" searchable={false} value={draft.referenceType} onValueChange={(value) => setDraft({ ...draft, referenceType: value as FoodReferenceType })} options={[{value:"per_serving",label:"每份"},{value:"per_100g",label:"每 100 克"},{value:"per_100ml",label:"每 100 毫升"}]}/></div>
         <div className="field wide"><span>默认计量方式</span><SearchableSelect label="默认计量方式" presentation="dropdown" searchable={false} value={availableUnits.includes(draft.defaultQuantityUnit as FoodQuantityUnit)?draft.defaultQuantityUnit:""} onValueChange={value=>setDraft({...draft,defaultQuantityUnit:value as Draft["defaultQuantityUnit"]})} options={[{value:"",label:`${t("自动")} · ${t(unitLabels[initialFoodPortion({...draftNutrition,category:draft.category,dataSource:draft.dataSource,defaultPortion:draft.defaultPortion}).unit])}`},...availableUnits.map(value=>({value,label:t(unitLabels[value])}))]}/></div>

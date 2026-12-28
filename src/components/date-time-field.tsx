@@ -43,11 +43,37 @@ export function currentLocalTime(now = new Date()) {
   return [now.getHours(), now.getMinutes()].map(value => String(value).padStart(2, "0")).join(":");
 }
 
+const timeCharacters = (raw: string) => raw.normalize("NFKC").replace(/[^0-9:]/g, "").slice(0, 5);
+
 export function formatTimeEntry(raw: string) {
-  const value = raw.normalize("NFKC").replace(/[^0-9:]/g, "").slice(0, 5);
+  const value = timeCharacters(raw);
   if (/^\d{4}$/.test(value)) return value.slice(0, 2) + ":" + value.slice(2);
   if (/^\d:\d{2}$/.test(value)) return "0" + value;
   return value;
+}
+
+/** Keep browser edits intact when removing digits or the separator. */
+export function readTimeEdit(input: HTMLInputElement, previous: string, event: Event) {
+  const raw = input.value;
+  const type = (event as InputEvent).inputType;
+  if (type?.startsWith("delete") || (!type && raw.length < previous.length)) return raw;
+
+  const next = formatTimeEntry(raw);
+  if (next !== raw) {
+    // React would otherwise replace the text after onChange and move the caret to the end.
+    const start = input.selectionStart ?? raw.length;
+    const end = input.selectionEnd ?? start;
+    const direction = input.selectionDirection ?? "none";
+    const normalized = timeCharacters(raw);
+    const offset = (position: number) => {
+      const n = timeCharacters(raw.slice(0, position)).length;
+      if (next.length === normalized.length) return n;
+      return n + Number(normalized.includes(":") ? n > 0 : n > 2);
+    };
+    input.value = next;
+    input.setSelectionRange(offset(start), offset(end), direction);
+  }
+  return next;
 }
 
 /** Keep partial edits visible, but let the form reject an invalid hour or minute. */
@@ -61,7 +87,7 @@ export function TimeInput({value,onValueChange,labelledBy, inputRef,onEscape}:{
     title={english ? "Use 24-hour time" : "请输入 24 小时时间"}
     aria-labelledby={labelledBy} ref={inputRef} value={partial ?? value}
     onChange={event => {
-      const next = formatTimeEntry(event.target.value);
+      const next = readTimeEdit(event.currentTarget, partial ?? value, event.nativeEvent);
       if (!next || new RegExp(`^${timePattern}$`).test(next)) {
         setPartial(null);
         onValueChange(next);

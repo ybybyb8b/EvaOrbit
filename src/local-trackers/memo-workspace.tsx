@@ -26,7 +26,10 @@ export function MemoWorkspace({account,platform}:{account:LocalAccount;platform:
   const [graph, setGraph] = useState(initialPath === "/memo/graph");
   useEffect(()=>{
     let alive=true,running=false;
-    async function refresh(){if(running)return;running=true;if(alive)setBusy(true);try{const value=await platform.memoSnapshot(account,true);if(alive&&value){setSnapshot(value);setError("");}}catch(e){if(alive)setError(e instanceof Error?e.message:"Could not refresh Memo; cache preserved");}finally{running=false;if(alive)setBusy(false);}}
+    async function refresh(){
+      if(running||!alive)return;
+      if(!navigator.onLine){setBusy(false);return;}
+      running=true;setBusy(true);try{const value=await platform.memoSnapshot(account,true);if(alive&&value){setSnapshot(value);setError("");}}catch(e){if(alive)setError(e instanceof Error?e.message:"Could not refresh Memo; cache preserved");}finally{running=false;if(alive)setBusy(false);}}
     void platform.memoSnapshot(account).then(value=>{if(alive)setSnapshot(value);}).catch(e=>{if(alive)setError(String(e));}).finally(()=>{if(alive)void refresh();});
     const stopPullRefresh=registerLocalRefresh(refresh);
   const active=(event:Event)=>{const detail=(event as CustomEvent).detail;if(event.type===onlineBusinessChanged&&detail?.accountId!==account.accountId)return;if(event.type===onlineBusinessChanged&&detail?.snapshotUpdated&&detail?.resource==="memos"){void platform.memoSnapshot(account).then(value=>{if(alive&&value){setSnapshot(value);setError("");}}).catch(()=>{});return;}if(alive&&navigator.onLine)void refresh();};
