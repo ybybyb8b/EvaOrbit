@@ -44,11 +44,11 @@ final class TrackerLocalController: NSObject, URLSessionTaskDelegate {
         return created
     }
 
-    init(baseURL: URL, database: TrackerLocalDatabase, protocolClasses: [AnyClass]? = nil) {
+    init(baseURL: URL, database: TrackerLocalDatabase, protocolClasses: [AnyClass]? = nil, cookieStorage: HTTPCookieStorage = .shared) {
         self.baseURL = baseURL
         self.database = database
         self.protocolClasses = protocolClasses
-        cookies = HTTPCookieStorage.shared
+        cookies = cookieStorage
         super.init()
     }
 

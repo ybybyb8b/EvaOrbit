@@ -82,10 +82,15 @@ final class OnlineBusinessTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let database = try TrackerLocalDatabase(path: directory.appendingPathComponent("test.sqlite3").path)
         try await database.setAccount(id: account, email: "a@example.invalid")
-        let controller = TrackerLocalController(baseURL: baseURL, database: database, protocolClasses: [BusinessURLProtocol.self])
+        // Do not contend with the running Host/WebKit over its process-wide cookie store.
+        let cookieConfiguration = URLSessionConfiguration.ephemeral
+        let cookieStorage = try XCTUnwrap(cookieConfiguration.httpCookieStorage)
+        let controller = TrackerLocalController(baseURL: baseURL, database: database, protocolClasses: [BusinessURLProtocol.self], cookieStorage: cookieStorage)
         let cookie = try XCTUnwrap(HTTPCookie(properties: [.name: "session", .value: "fixture-a", .domain: baseURL.host!, .path: "/", .secure: "TRUE"]))
-        HTTPCookieStorage.shared.setCookie(cookie)
-        defer { HTTPCookieStorage.shared.deleteCookie(cookie) }
+        cookieStorage.setCookie(cookie)
+        defer { cookieStorage.deleteCookie(cookie) }
+        XCTAssertEqual(cookieStorage.cookies(for: baseURL)?.map(\.value), ["fixture-a"])
+        let authenticated = expectation(description: "Fixture session response delivered")
         let dispatched = expectation(description: "Frozen request dispatched")
         BusinessURLProtocol.setHandler({ transport in
             if transport.request.url?.path == "/api/native/session" {
@@ -94,8 +99,10 @@ final class OnlineBusinessTests: XCTestCase {
                 {"authenticated":true,"accountId":"\(account)","onlineBusinessProtocol":1,"onlineBusinessAccountAllowed":true}
                 """.utf8))
                 transport.finish()
+                authenticated.fulfill()
                 return
             }
+            XCTAssertEqual(transport.request.url?.path, "/api/memory-graph")
             XCTAssertEqual(transport.request.value(forHTTPHeaderField: "Cookie"), "session=fixture-a")
             XCTAssertEqual(transport.request.value(forHTTPHeaderField: "X-EvaOrbit-Account"), account)
             transport.respond()
@@ -107,8 +114,16 @@ final class OnlineBusinessTests: XCTestCase {
             try await controller.businessRequest(accountId: account, path: "/api/memory-graph", method: "GET", contentType: "application/json", bodyBase64: nil, offline: false)
         }
         defer { request.cancel() }
-        await fulfillment(of: [dispatched], timeout: 4)
+        // The session check and the account-scoped request are separate network phases.
+        // Keep each bounded by its actual request/resource contract rather than one shared 4s clock.
+        guard await XCTWaiter.fulfillment(of: [authenticated], timeout: 20) == .completed else {
+            XCTFail("The fixture session response was not delivered"); return
+        }
+        guard await XCTWaiter.fulfillment(of: [dispatched], timeout: 8) == .completed else {
+            XCTFail("The frozen account request was not dispatched"); return
+        }
         try await controller.signOut()
+        XCTAssertTrue(cookieStorage.cookies(for: baseURL)?.isEmpty ?? true)
         do {
             _ = try await request.value
             XCTFail("An old account response crossed the generation boundary")
