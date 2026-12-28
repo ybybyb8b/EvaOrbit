@@ -204,7 +204,6 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
                 field.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
                 field.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
                 title.heightAnchor.constraint(equalTo: artworkView.widthAnchor, multiplier: 0.10),
-                artworkView.heightAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.heightAnchor, multiplier: 0.78),
             ])
             orbit.onFrame = { [weak title, weak field] elapsed in
                 title?.update(elapsed: elapsed)
@@ -219,6 +218,8 @@ final class LoadingOverlayView: UIView, LoadingExperiencePresenting {
             // Raise the planet and wordmark together without moving the sky.
             // In compact landscape, preserve artwork size and keep the brand inside the safe area.
             brandCenterY.priority = UILayoutPriority(749)
+            // Cross-hierarchy constraints require the brand container to be attached first.
+            artworkView.heightAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.heightAnchor, multiplier: 0.78).isActive = true
             brandContainer.topAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.topAnchor, constant: 8).isActive = true
         }
         NSLayoutConstraint.activate([
